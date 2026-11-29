@@ -1141,10 +1141,9 @@ namespace GK2Coop
                 item.Shown = text;
                 item.Text.text = text;
             }
-            // Buttons keep their natural width, centred, as in the game's dialogs; a width asks
-            // for at least that much, for rows of options that should line up.
+            // Header tabs share an exact width. Other buttons can grow to fit their labels.
             item.Layout.minWidth = preferredWidth > 0f ? preferredWidth * 0.5f : -1f;
-            item.Layout.preferredWidth = -1f;
+            item.Layout.preferredWidth = Parent == fixedHeader ? item.Layout.minWidth : -1f;
             item.Layout.flexibleWidth = 0f;
             item.Layout.flexibleHeight = 0f;
             // Options that are not chosen are drawn dimmed, like the game's inactive tabs.

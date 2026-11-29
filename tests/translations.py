@@ -529,10 +529,9 @@ row("OK",
 row("The night passes when",
     "La nuit passe quand", "La noche pasa cuando", "A noite passa quando", "Noc mija, gdy", "Ночь проходит, когда", "Gece şu durumda geçer:",
     "夜が明ける条件", "夜晚过去的条件", "밤이 지나가는 조건")
-row("Everyone sleeps",
+row("Everyone Sleeps",
     "Tout le monde dort", "Todos duermen", "Todos dormem", "Wszyscy śpią", "Спят все", "Herkes uyuyunca",
     "全員が眠る", "所有人都睡着", "모두 잠들 때")
-T["Everyone Sleeps"] = T["Everyone sleeps"].copy()
 row("Leader Sleeps", "Le chef dort", "El líder duerme", "O líder dorme", "Lider śpi", "Спит лидер", "Lider uyuyunca", "リーダーが眠る", "队长睡着", "리더가 잠들 때")
 row("Your sleep passes the night for everyone. The others' clock jumps ahead with yours.",
     "Ton sommeil fait passer la nuit pour tous. L'horloge des autres avance avec la tienne.",
@@ -712,12 +711,23 @@ row("Crop growth speed", "Vitesse de croissance", "Velocidad de crecimiento", "V
 row("Timed crafting speed", "Vitesse de fabrication automatique", "Velocidad de fabricación automática", "Velocidade de produção automática", "Tempo automatycznej produkcji", "Скорость автоматического ремесла", "Süreli üretim hızı", "自動製作速度", "自动制作速度", "자동 제작 속도")
 row("Manual crafting speed", "Vitesse de fabrication manuelle", "Velocidad de fabricación manual", "Velocidade de produção manual", "Tempo ręcznej produkcji", "Скорость ручного ремесла", "Elle üretim hızı", "手作業の製作速度", "手动制作速度", "수동 제작 속도")
 row("Work energy cost", "Coût énergétique du travail", "Coste de energía al trabajar", "Custo de energia do trabalho", "Koszt energii przy pracy", "Затраты энергии на работу", "Çalışma enerjisi maliyeti", "作業のエネルギー消費", "工作能量消耗", "작업 에너지 소모량")
-row("The host sleeps", "L’hôte dort", "Duerme el anfitrión", "O anfitrião dorme", "Host śpi", "Ведущий спит", "Sunucu uyur", "ホストが寝る", "主机玩家睡觉", "호스트가 잠듦")
 row("On", "Activé", "Activado", "Ativado", "Wł.", "Вкл.", "Açık", "オン", "开启", "켜짐")
 row("Off", "Désactivé", "Desactivado", "Desativado", "Wył.", "Выкл.", "Kapalı", "オフ", "关闭", "꺼짐")
 row("Guest teleport to party members", "Téléportation des invités vers le groupe", "Invitados se teletransportan al grupo", "Convidados podem ir ao grupo", "Teleportacja gości do drużyny", "Телепортация гостей к группе", "Misafirler gruba ışınlanabilir", "ゲストが仲間にテレポート", "允许访客传送到队友", "게스트의 파티원 순간이동")
 row("Shared money and tech points", "Argent et points techniques communs", "Dinero y puntos de tecnología compartidos", "Dinheiro e pontos de tecnologia compartilhados", "Wspólne pieniądze i punkty techniki", "Общие деньги и тех. очки", "Ortak para ve teknoloji puanları", "お金と技術ポイントを共有", "共享金钱和科技点", "돈과 기술 점수 공유")
-row("Economy changes take effect the next time you host this world.", "L’économie change à la prochaine session de ce monde.", "La economía cambia cuando vuelvas a alojar este mundo.", "A economia muda ao hospedar este mundo novamente.", "Ekonomia zmieni się przy następnym hostowaniu tego świata.", "Экономика изменится при следующем запуске этого мира.", "Ekonomi ayarları bu dünyayı tekrar açınca uygulanır.", "経済設定は次にこのワールドをホストするときに反映されます。", "经济设置会在下次主持此世界时生效。", "경제 변경은 이 월드를 다시 호스트할 때 적용됩니다.")
+row("Guests can use Go to from the Co-op pause menu when both players are free of cutscenes, combat, and sleep.",
+    "Les invités peuvent rejoindre un joueur depuis le menu Coop en pause quand aucun des deux n’est en cinématique, en combat ou endormi.",
+    "Los invitados pueden usar Ir a un jugador en el menú de pausa Cooperativo si ninguno está en una cinemática, combatiendo o durmiendo.",
+    "Convidados podem usar Ir até no menu de pausa Cooperativo quando nenhum dos dois estiver em uma cena, em combate ou dormindo.",
+    "Goście mogą użyć opcji Przenieś się do w menu pauzy Kooperacja, gdy żaden z graczy nie ogląda sceny, nie walczy ani nie śpi.",
+    "Гости могут перейти к другому игроку через меню совместной игры на паузе, когда оба вне сцен, боя и сна.",
+    "İki oyuncu da sahnede, savaşta veya uykuda değilse misafirler Eşli oyun duraklatma menüsünden oyuncunun yanına gidebilir.",
+    "両方のプレイヤーがイベント中、戦闘中、睡眠中でなければ、ゲストは協力プレイのポーズメニューから仲間の場所に移動できます。",
+    "双方均未处于过场、战斗或睡眠时，访客可以在合作暂停菜单中使用前往队友的功能。",
+    "두 플레이어 모두 컷신, 전투, 수면 중이 아닐 때 게스트는 협동 일시 정지 메뉴에서 다른 플레이어에게 이동할 수 있습니다.")
+row("Separate balances are coming soon.", "Les soldes individuels arrivent bientôt.", "Los saldos individuales estarán disponibles pronto.",
+    "Saldos individuais estarão disponíveis em breve.", "Oddzielne salda pojawią się wkrótce.", "Раздельные балансы появятся позже.",
+    "Ayrı bakiyeler yakında geliyor.", "個別の残高は今後追加されます。", "独立余额即将推出。", "개인 잔액은 곧 제공됩니다.")
 row("Default", "Par défaut", "Predeterminado", "Padrão", "Domyślne", "По умолчанию", "Varsayılan", "デフォルト", "默认", "기본값")
 
 row("{0} of {1} asleep", "{0} sur {1} dorment", "{0} de {1} durmiendo", "{0} de {1} dormindo", "Śpi {0} z {1}", "Спят {0} из {1}", "{1} kişiden {0} kişi uyuyor", "{1}人中{0}人が就寝中", "{1} 人中有 {0} 人已入睡", "{1}명 중 {0}명 수면 중")
@@ -736,8 +746,6 @@ row("Apply", "Appliquer", "Aplicar", "Aplicar", "Zastosuj", "Применить"
 row("Shrinking waits for occupied slots to empty.", "La taille diminue lorsque les cases occupées se libèrent.", "El tamaño se reduce cuando se liberan las casillas ocupadas.", "O tamanho diminui quando os espaços ocupados são liberados.", "Ekwipunek zmniejsza się po zwolnieniu zajętych miejsc.", "Инвентарь уменьшится после освобождения занятых ячеек.", "Dolu yuvalar boşalınca envanter küçülür.", "使用中のスロットが空くと持ち物欄が縮みます。", "占用的栏位腾空后，背包才会缩小。", "사용 중인 칸이 비면 인벤토리가 줄어듭니다.")
 row("Shift-to-run speed", "Vitesse de sprint (Maj)", "Velocidad de carrera (Mayús)", "Velocidade de corrida (Shift)", "Prędkość sprintu (Shift)", "Скорость бега (Shift)", "Koşma hızı (Shift)", "ダッシュ速度（Shift）", "奔跑速度（Shift）", "달리기 속도(Shift)")
 row("Item stack limits", "Limites de pile", "Límites de apilado", "Limites de pilha", "Limity stosów", "Лимиты стопок", "Yığın sınırları", "アイテムのスタック上限", "物品堆叠上限", "아이템 스택 한도")
-row("Default stack limit {0}", "Limite par défaut {0}", "Límite predeterminado {0}", "Limite padrão {0}", "Domyślny limit {0}", "Лимит по умолчанию {0}", "Varsayılan sınır {0}", "既定の上限 {0}", "默认堆叠上限 {0}", "기본 스택 한도 {0}")
-row("Back to player settings", "Retour aux options du joueur", "Volver a los ajustes del jugador", "Voltar às opções do jogador", "Wróć do ustawień gracza", "Назад к настройкам игрока", "Oyuncu ayarlarına dön", "プレイヤー設定に戻る", "返回玩家设置", "플레이어 설정으로 돌아가기")
 row("Find an item", "Rechercher un objet", "Buscar un objeto", "Buscar um item", "Znajdź przedmiot", "Найти предмет", "Eşya bul", "アイテムを検索", "查找物品", "아이템 찾기")
 row("No matching items.", "Aucun objet trouvé.", "No se encontraron objetos.", "Nenhum item encontrado.", "Brak pasujących przedmiotów.", "Ничего не найдено.", "Eşleşen eşya yok.", "該当するアイテムはありません。", "没有匹配的物品。", "일치하는 아이템이 없습니다.")
 

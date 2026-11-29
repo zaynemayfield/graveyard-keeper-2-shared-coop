@@ -33,8 +33,7 @@ namespace GK2Coop
         private static EnergySystem storySleeper;
         private static string lastSleepState;
         private static float nextSleepReport;
-        private static bool HostSleepPassesNight => CoopWorldSettings.Rule(CoopWorldSettings.Option.HostRest,
-            string.Equals(HostNightRule?.Value, "Host", StringComparison.OrdinalIgnoreCase));
+        private static bool HostSleepPassesNight => string.Equals(HostNightRule?.Value, "Host", StringComparison.OrdinalIgnoreCase);
         private static bool InSession => Enabled && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && MainGame.PlayerData != null;
         private static bool LocalFull() => (NetworkManager.Singleton?.IsHost == true || !CoopPlayerProfiles.Enabled || CoopPlayerProfiles.Ready) && PlayerEnergyGameResSystem.GetSystem()?.HasMax() == true;
         private static bool LocalAsleep() => MainGame.PlayerData?.energySystem?.IsSleeping ?? false;

@@ -20,13 +20,19 @@ foreach ($peer in 0,1) { Probe $peer 'world-ui|choose|Player' | Out-Null }
 Check (Wait-ForRule 5 { (Probe 0 'world-ui|inspect') -match 'Inventory slots \(20\).*Shift-to-run speed.*Item stack limits' }) 'The Player tab shows capacity, sprint speed and the stack editor'
 Check ((Probe 1 'world-ui|choose|Apply') -match 'no Apply') 'A guest cannot edit inventory settings'
 foreach ($peer in 0,1) { Probe $peer 'world-ui|choose|Item stack limits' | Out-Null }
-Check (Wait-ForRule 4 { (Probe 0 'world-ui|inspect') -match 'Find an item.*1 / (?:[2-9]|\d{2,})\b' }) 'The item list can be searched and browsed across pages'
+Check (Wait-ForRule 4 { (Probe 0 'world-ui|inspect') -match 'Find an item.*<<>.*1 / (?:[2-9]|\d{2,})\b.*<>>' }) 'The item list has a search field and visible page arrows'
+Probe 0 'world-ui|choose|>' | Out-Null
+Check (Wait-ForRule 4 { (Probe 0 'world-ui|inspect') -match '2 / \d+' }) 'Next advances the item list'
+Probe 0 'world-ui|choose|<' | Out-Null
+Check (Wait-ForRule 4 { (Probe 0 'world-ui|inspect') -match '1 / \d+' }) 'Previous returns to the first page'
 Probe 0 'inventory-rules|filter|1h_stone' | Out-Null
 $native = [regex]::Match((Probe 0 'inventory-rules|stack|1h_stone'), '(?m)^STACK (.*?) native=(\d+)').Groups
 $button = $native[1].Value + ' ×' + $native[2].Value
 Check ((Probe 0 "world-ui|choose|$button") -match 'chose') 'The host opens the native stone stack entry'
-Check (Wait-ForRule 5 { (Probe 0 'world-ui|inspect') -match 'Default stack limit.*<Apply>' }) 'The stone editor shows the native value and an Apply control'
+Check (Wait-ForRule 5 { (Probe 0 'world-ui|inspect') -match ([regex]::Escape("<$button> | {$($native[2].Value)} | <Apply> | <Default>")) }) 'The stone editor opens directly below the item with Apply and Default'
 Probe 0 "shot|$evidence\stack-editor.png" | Out-Null
+Check ((Probe 0 "world-ui|choose|$button") -match 'chose') 'The same item button closes its inline editor'
+Check (Wait-ForRule 5 { (Probe 0 'world-ui|inspect') -notmatch '<Apply>' }) 'The item editor collapses without leaving the list'
 foreach ($peer in 0,1) { Probe $peer 'world-ui|close' | Out-Null }
 
 Check ((Probe 1 'inventory-rules|stack|1h_stone|99') -match 'set=False') 'The guest cannot set a stack limit'

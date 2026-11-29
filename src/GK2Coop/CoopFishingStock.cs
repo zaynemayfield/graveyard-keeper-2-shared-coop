@@ -28,6 +28,12 @@ namespace GK2Coop
         private const string SavedInterval = "gk2coop_fish_interval";
         private const string NativeStock = "gk2coop_fish_base_";
 
+        internal static float DefaultCustomRefillDays(string reservoirId)
+        {
+            var native = GameBalance.Me.GetDataOrNull<GameLogicDef>(reservoirId + "_restore");
+            return native != null && native.periodTime > 0f ? native.periodTime : 1f;
+        }
+
         internal static void Install(Harmony harmony, ManualLogSource source)
         {
             log = source;
@@ -119,11 +125,7 @@ namespace GK2Coop
             int added = Value(Option.FishRefill);
             int hours = Value(Option.FishHours);
             float interval = hours / 24f;
-            if (interval == 0f)
-            {
-                var native = GameBalance.Me.GetDataOrNull<GameLogicDef>(spot.id + "_restore");
-                interval = native != null && native.periodTime > 0f ? native.periodTime : 1f;
-            }
+            if (interval == 0f) interval = DefaultCustomRefillDays(spot.id);
             float now = world.environmentData.Day + world.environmentData.TimeOfDay;
             float due = spot.GetGameRes(NextRefill);
             if (due <= 0f || Math.Abs(spot.GetGameRes(SavedInterval) - interval) > 0.0001f)

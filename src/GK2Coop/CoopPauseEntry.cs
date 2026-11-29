@@ -148,14 +148,20 @@ namespace GK2Coop
         private static void Draw()
         {
             string title = saveQuitPage ? L.T("Save and quit") : worldSettingsPage ? L.T("World settings") : recoveryPage ? L.T("Host recovery") : testPage ? CoopTestTools.Title : quickPage ? L.T("Quick message") : L.T("Co-op");
-            if (!panel.Begin(title, new Vector2(0f, 0f), recoveryPage ? 410f : worldSettingsPage ? 320f : 250f))
+            bool began = worldSettingsPage
+                ? panel.BeginCentered(title, CoopMenu.MenuWidthFraction, CoopMenu.MenuHeaderHeight)
+                : panel.Begin(title, Vector2.zero, recoveryPage ? 410f : 250f);
+            if (!began)
             {
                 return;
             }
             RectTransform window = panel.Window;
-            window.anchorMin = window.anchorMax = new Vector2(0.5f, 0.5f);
-            window.pivot = new Vector2(0.5f, 0.5f);
-            window.anchoredPosition = Vector2.zero;
+            if (!worldSettingsPage)
+            {
+                window.anchorMin = window.anchorMax = new Vector2(0.5f, 0.5f);
+                window.pivot = new Vector2(0.5f, 0.5f);
+                window.anchoredPosition = Vector2.zero;
+            }
             RefreshLabel();
             if (saveQuitPage)
             {
@@ -173,9 +179,16 @@ namespace GK2Coop
             if (worldSettingsPage)
             {
                 if (worldSettingsUi == null) worldSettingsUi = CoopMenu.ForPanel(panel);
+                panel.BeginHeader();
+                bool back = CoopWorldSettingsMenu.DrawTabs(worldSettingsUi);
+                panel.EndHeader();
                 CoopWorldSettingsMenu.Draw(worldSettingsUi, lobby: false, readOnly: !CoopWorldSettings.Hosting);
-                if (panel.Button(L.T("Back")) || panel.BackPressed()) { worldSettingsPage = false; panel.ScrollToTop(); }
                 panel.End();
+                if (back || panel.BackPressed() && !CoopWorldSettingsMenu.CloseStackLimits(worldSettingsUi))
+                {
+                    worldSettingsPage = false;
+                    panel.ScrollToTop();
+                }
                 if (panel.CloseClicked()) { worldSettingsPage = false; open = false; }
                 return;
             }

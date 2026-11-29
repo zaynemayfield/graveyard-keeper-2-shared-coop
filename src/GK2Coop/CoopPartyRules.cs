@@ -24,7 +24,7 @@ namespace GK2Coop
 
         internal static int MaxPlayers => Mathf.Clamp(PlayersSetting?.Value ?? PlayerLimit, 2, PlayerLimit);
         internal static bool LeaderOnly => NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !NetworkManager.Singleton.IsHost
-            ? !received || remoteLeaderOnly : CoopWorldSettings.Rule(CoopWorldSettings.Option.LeaderOnly, LeaderOnlySetting?.Value ?? false);
+            ? !received || remoteLeaderOnly : LeaderOnlySetting?.Value ?? false;
         internal static bool IsJoiner => NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !NetworkManager.Singleton.IsHost;
         internal static bool RestrictsGuestStory => IsJoiner && LeaderOnly;
 

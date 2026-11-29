@@ -9,6 +9,7 @@ namespace GK2Coop
     {
         private static int tab;
         private const int PageSize = 20;
+        private const float CompactInputWidth = 102f;
         private static bool browsingStacks;
         private static int page, lastSlots = -1;
         private static bool lastLobby;
@@ -17,53 +18,127 @@ namespace GK2Coop
         private static (string id, string name)[] items = Array.Empty<(string, string)>();
         private static (string id, string name)[] filtered = Array.Empty<(string, string)>();
 
+        internal static bool DrawTabs(CoopMenu.IMenuUi ui)
+        {
+            float width = Math.Min(208f, (ui.ContentWidth - 60f) / 5f);
+            int previousTab = tab;
+            if (ui.Button(L.T("Resources"), width, tab == 0)) tab = 0;
+            if (ui.Button(L.T("Pacing"), width, tab == 1)) tab = 1;
+            if (ui.Button(L.T("Party"), width, tab == 2)) tab = 2;
+            if (ui.Button(L.T("Player"), width, tab == 3)) { tab = 3; CloseStackLimits(ui); }
+            if (tab != previousTab) ui.ScrollToTop();
+            return ui.Button("Back", width) && !CloseStackLimits(ui);
+        }
+
+        internal static bool CloseStackLimits(CoopMenu.IMenuUi ui)
+        {
+            if (tab != 3 || !browsingStacks) return false;
+            browsingStacks = false;
+            selected = null;
+            ui.ScrollToTop();
+            return true;
+        }
+
         internal static void Draw(CoopMenu.IMenuUi ui, bool lobby, bool readOnly)
         {
-            ui.Title("World settings");
             ui.Label(lobby ? L.T("Defaults for worlds without their own settings.") :
                 readOnly ? L.T("These rules are set by the host.") : L.T("Changes are saved for this world."), GameUi.TextKind.Hint);
-            ui.BeginRow();
-            if (ui.Button(L.T("Resources"), 88f, tab == 0)) tab = 0;
-            if (ui.Button(L.T("Pacing"), 74f, tab == 1)) tab = 1;
-            if (ui.Button(L.T("Party"), 68f, tab == 2)) tab = 2;
-            if (ui.Button(L.T("Player"), 78f, tab == 3)) { tab = 3; ui.ScrollToTop(); }
-            ui.EndRow();
             ui.Space(6f);
             if (tab == 0)
             {
-                Number(ui, L.T("Fish per species per spot"), Option.FishStock, 1, lobby, readOnly);
-                Number(ui, L.T("Fish refill interval (game hours)"), Option.FishHours, 1, lobby, readOnly);
-                Number(ui, L.T("Fish added per refill"), Option.FishRefill, 1, lobby, readOnly);
-                Number(ui, L.T("Mushroom regrowth (days)"), Option.MushroomDays, 1, lobby, readOnly);
-                Number(ui, L.T("Berry regrowth (days)"), Option.BerryDays, 1, lobby, readOnly);
-                Number(ui, L.T("Herb regrowth (days)"), Option.HerbDays, 1, lobby, readOnly);
-                Number(ui, L.T("Starter iron respawn (days)"), Option.IronDays, 1, lobby, readOnly);
-                Number(ui, L.T("Ore per starter iron deposit"), Option.IronYield, 1, lobby, readOnly);
-                Number(ui, L.T("Tree regrowth (days)"), Option.TreeDays, 1, lobby, readOnly);
-                Number(ui, L.T("Stone respawn (days)"), Option.StoneDays, 1, lobby, readOnly);
-                Number(ui, L.T("Clay respawn (days)"), Option.ClayDays, 1, lobby, readOnly);
-                Number(ui, L.T("Gathering yield"), Option.Yield, 25, lobby, readOnly, percent: true, minimum: 100);
+                ResourceNumber(ui, L.T("Fish per species per spot"), Option.FishStock, lobby, readOnly);
+                ResourceNumber(ui, L.T("Fish refill interval (game hours)"), Option.FishHours, lobby, readOnly);
+                ResourceNumber(ui, L.T("Fish added per refill"), Option.FishRefill, lobby, readOnly);
+                ResourceNumber(ui, L.T("Mushroom regrowth (days)"), Option.MushroomDays, lobby, readOnly);
+                ResourceNumber(ui, L.T("Berry regrowth (days)"), Option.BerryDays, lobby, readOnly);
+                ResourceNumber(ui, L.T("Herb regrowth (days)"), Option.HerbDays, lobby, readOnly);
+                ResourceNumber(ui, L.T("Starter iron respawn (days)"), Option.IronDays, lobby, readOnly);
+                ResourceNumber(ui, L.T("Ore per starter iron deposit"), Option.IronYield, lobby, readOnly);
+                ResourceNumber(ui, L.T("Tree regrowth (days)"), Option.TreeDays, lobby, readOnly);
+                ResourceNumber(ui, L.T("Stone respawn (days)"), Option.StoneDays, lobby, readOnly);
+                ResourceNumber(ui, L.T("Clay respawn (days)"), Option.ClayDays, lobby, readOnly);
+                ResourceNumber(ui, L.T("Gathering yield"), Option.Yield, lobby, readOnly);
             }
             else if (tab == 1)
             {
-                Number(ui, L.T("Crop growth speed"), Option.CropSpeed, 25, lobby, readOnly, percent: true, minimum: 25);
-                Number(ui, L.T("Timed crafting speed"), Option.CraftSpeed, 25, lobby, readOnly, percent: true, minimum: 25);
-                Number(ui, L.T("Manual crafting speed"), Option.ManualSpeed, 100, lobby, readOnly, percent: true, minimum: 100);
-                Number(ui, L.T("Work energy cost"), Option.WorkEnergy, 25, lobby, readOnly, percent: true, minimum: 25);
+                NumberRow(ui, L.T("Crop growth speed"), Option.CropSpeed, lobby, readOnly, 100, 25, 25, percent: true);
+                NumberRow(ui, L.T("Timed crafting speed"), Option.CraftSpeed, lobby, readOnly, 100, 25, 25, percent: true);
+                NumberRow(ui, L.T("Manual crafting speed"), Option.ManualSpeed, lobby, readOnly, 100, 100, 100, percent: true);
+                NumberRow(ui, L.T("Work energy cost"), Option.WorkEnergy, lobby, readOnly, 100, 25, 25, percent: true);
             }
             else if (tab == 2)
             {
-                Choice(ui, L.T("Shared rest starts when"), Option.HostRest, L.T("The host sleeps"), L.T("Everyone sleeps"), lobby, readOnly);
-                Choice(ui, L.T("Only the leader can advance the story."), Option.LeaderOnly, L.T("On"), L.T("Off"), lobby, readOnly);
-                Choice(ui, L.T("Guest teleport to party members"), Option.Teleport, L.T("On"), L.T("Off"), lobby, readOnly);
-                Choice(ui, L.T("Shared money and tech points"), Option.SharedEconomy, L.T("On"), L.T("Off"), lobby, readOnly);
-                if (!lobby) ui.Label(L.T("Economy changes take effect the next time you host this world."), GameUi.TextKind.Hint);
-                if (lobby && !readOnly && CoopIntroSkip.NewGamesSetting != null &&
-                    ui.Button(L.T("Skip opening tutorial for new games"), 0f, CoopIntroSkip.NewGamesSetting.Value))
-                    CoopIntroSkip.NewGamesSetting.Value = !CoopIntroSkip.NewGamesSetting.Value;
+                DrawParty(ui, lobby, readOnly);
             }
             else DrawPlayer(ui, lobby, readOnly);
             ui.Space(4f);
+        }
+
+        private static void ResourceNumber(CoopMenu.IMenuUi ui, string label, Option option, bool lobby, bool readOnly)
+        {
+            bool percent = option == Option.Yield;
+            int baseline = readOnly ? 0 : ResourceBaseline(option, lobby);
+            NumberRow(ui, label, option, lobby, readOnly, baseline, percent ? 25 : 1,
+                percent ? 100 : baseline == 0 ? 0 : 1, percent);
+        }
+
+        private static void NumberRow(CoopMenu.IMenuUi ui, string label, Option option, bool lobby, bool readOnly,
+            int baseline, int step, int minimum, bool percent)
+        {
+            int value = Value(option, lobby);
+            bool sprint = option == Option.SprintSpeed;
+            string display = value == 0 || percent && value == baseline ? L.T(sprint ? "Off" : "Default")
+                : value.ToString(CultureInfo.InvariantCulture) + (percent ? "%" : "");
+            ui.BeginRow();
+            ui.Label(label, GameUi.TextKind.Body, NumberLabelWidth(ui));
+            if (readOnly)
+            {
+                ui.Label(display, GameUi.TextKind.Hint, 144f);
+            }
+            else
+            {
+                int limit = Limit(option);
+                baseline = Math.Min(limit, baseline);
+                int current = value == 0 ? baseline : Math.Max(minimum, value);
+                int lower = sprint && current <= minimum ? 0 : Math.Max(minimum, current - step);
+                int higher = sprint && current == 0 ? 150 : Math.Min(limit, current + step);
+                if (ui.Button("-", 64f, lower != current) && lower != current)
+                    Set(option, lower == baseline ? 0 : lower, lobby);
+                if (ui.Button(display, 144f) && value != 0) Set(option, 0, lobby);
+                if (ui.Button("+", 64f, higher != current) && higher != current)
+                    Set(option, higher == baseline ? 0 : higher, lobby);
+            }
+            ui.EndRow();
+        }
+
+        private static float NumberLabelWidth(CoopMenu.IMenuUi ui) => Math.Min(560f, Math.Max(120f, ui.ContentWidth - 320f));
+
+        private static void DrawParty(CoopMenu.IMenuUi ui, bool lobby, bool readOnly)
+        {
+            int teleport = Value(Option.Teleport, lobby);
+            bool allowTravel = teleport == 0 ? CoopPartyTools.AllowPlayerTeleport : teleport == 1;
+            ui.BeginRow();
+            ui.Label(L.T("Guest teleport to party members"), GameUi.TextKind.Body, 420f);
+            if (readOnly)
+            {
+                ui.Label(allowTravel ? L.T("On") : L.T("Off"), GameUi.TextKind.Hint, 160f);
+            }
+            else
+            {
+                if (ui.Button(L.T("On"), 100f, allowTravel) && !allowTravel) Set(Option.Teleport, 1, lobby);
+                if (ui.Button(L.T("Off"), 100f, !allowTravel) && allowTravel) Set(Option.Teleport, 2, lobby);
+            }
+            ui.EndRow();
+            ui.Label(L.T("Guests can use Go to from the Co-op pause menu when both players are free of cutscenes, combat, and sleep."), GameUi.TextKind.Hint);
+            ui.Space(12f);
+
+            int economy = lobby ? Value(Option.SharedEconomy, lobby: true) : 0;
+            bool sharing = economy == 0 ? CoopSharedGems.Shared : economy == 1;
+            ui.BeginRow();
+            ui.Label(L.T("Shared money and tech points"), GameUi.TextKind.Body, 420f);
+            ui.Label(sharing ? L.T("On") : L.T("Off"), GameUi.TextKind.Hint, 160f);
+            ui.EndRow();
+            ui.Label(L.T("Separate balances are coming soon."), GameUi.TextKind.Hint);
         }
 
         private static void DrawPlayer(CoopMenu.IMenuUi ui, bool lobby, bool readOnly)
@@ -74,7 +149,9 @@ namespace GK2Coop
                 return;
             }
             int slots = Value(Option.InventorySlots, lobby);
-            ui.Label(L.F("Inventory slots ({0})", slots == 0 ? CoopInventoryRules.DefaultSlots : slots));
+            ui.BeginRow();
+            ui.Label(L.F("Inventory slots ({0})", slots == 0 ? CoopInventoryRules.DefaultSlots : slots),
+                GameUi.TextKind.Body, NumberLabelWidth(ui));
             if (!readOnly)
             {
                 if (lastSlots != slots || lastLobby != lobby)
@@ -83,15 +160,15 @@ namespace GK2Coop
                     lastSlots = slots;
                     slotsInput = null;
                 }
-                slotsInput = ui.Input(slotsInput ?? (slots == 0 ? CoopInventoryRules.DefaultSlots : slots).ToString(CultureInfo.InvariantCulture), 2);
-                ui.BeginRow();
+                slotsInput = ui.Input(slotsInput ?? (slots == 0 ? CoopInventoryRules.DefaultSlots : slots).ToString(CultureInfo.InvariantCulture),
+                    2, CompactInputWidth);
                 if (ui.Button(L.T("Apply")) && int.TryParse(slotsInput, out int count) && count >= 1)
                     Set(Option.InventorySlots, count, lobby);
                 if (ui.Button(L.T("Default")) && Set(Option.InventorySlots, 0, lobby)) slotsInput = null;
-                ui.EndRow();
-                ui.Label(L.T("Shrinking waits for occupied slots to empty."), GameUi.TextKind.Hint);
             }
-            Number(ui, L.T("Shift-to-run speed"), Option.SprintSpeed, 25, lobby, readOnly, percent: true, minimum: 100);
+            ui.EndRow();
+            if (!readOnly) ui.Label(L.T("Shrinking waits for occupied slots to empty."), GameUi.TextKind.Hint);
+            NumberRow(ui, L.T("Shift-to-run speed"), Option.SprintSpeed, lobby, readOnly, 0, 25, 100, percent: true);
             if (ui.Button(L.T("Item stack limits")))
             {
                 browsingStacks = true;
@@ -103,36 +180,15 @@ namespace GK2Coop
 
         private static void DrawStacks(CoopMenu.IMenuUi ui, bool lobby, bool readOnly)
         {
-            if (selected != null && !readOnly)
-            {
-                var item = items.First(entry => entry.id == selected);
-                ui.Label(item.name);
-                ui.Label(L.F("Default stack limit {0}", CoopInventoryRules.NativeStack(item.id)), GameUi.TextKind.Hint);
-                stackInput = ui.Input(stackInput, 4);
-                ui.BeginRow();
-                if (ui.Button(L.T("Apply")) && int.TryParse(stackInput, out int amount) &&
-                    CoopInventoryRules.SetStack(item.id, amount, lobby)) selected = null;
-                if (ui.Button(L.T("Default")) && CoopInventoryRules.SetStack(item.id, CoopInventoryRules.NativeStack(item.id), lobby))
-                    selected = null;
-                ui.EndRow();
-                if (ui.Button("‹ " + L.T("Item stack limits"))) selected = null;
-                return;
-            }
             ui.Label(L.T("Item stack limits"));
-            if (ui.Button(L.T("Back to player settings")))
-            {
-                browsingStacks = false;
-                ui.ScrollToTop();
-                return;
-            }
             ui.Label(L.T("Find an item"));
             search = ui.Input(search, 60);
             RefreshItems();
             int pages = Math.Max(1, (filtered.Length + PageSize - 1) / PageSize);
             ui.BeginRow();
-            if (ui.Button("‹", 32f) && page > 0) { page--; ui.ScrollToTop(); }
-            ui.Label($"{page + 1} / {pages}");
-            if (ui.Button("›", 32f) && page + 1 < pages) { page++; ui.ScrollToTop(); }
+            if (ui.Button("<", 64f, page > 0) && page > 0) { page--; selected = null; ui.ScrollToTop(); }
+            ui.Label($"{page + 1} / {pages}", GameUi.TextKind.Body, 100f);
+            if (ui.Button(">", 64f, page + 1 < pages) && page + 1 < pages) { page++; selected = null; ui.ScrollToTop(); }
             ui.EndRow();
             if (filtered.Length == 0) ui.Label(L.T("No matching items."), GameUi.TextKind.Hint);
             for (int i = page * PageSize; i < Math.Min(filtered.Length, (page + 1) * PageSize); i++)
@@ -141,14 +197,29 @@ namespace GK2Coop
                 int limit = CoopInventoryRules.StackLimit(item.id, lobby);
                 string label = $"{item.name} ×{limit}";
                 if (readOnly || !CoopInventoryRules.CanEdit(item.id))
-                    ui.Label(label, readOnly ? GameUi.TextKind.Body : GameUi.TextKind.Hint);
-                else if (ui.Button(label))
                 {
-                    selected = item.id;
-                    stackInput = limit.ToString(CultureInfo.InvariantCulture);
-                    ui.ScrollToTop();
+                    ui.Label(label, readOnly ? GameUi.TextKind.Body : GameUi.TextKind.Hint);
+                    continue;
                 }
+                if (ui.Button(label))
+                {
+                    selected = selected == item.id ? null : item.id;
+                    stackInput = limit.ToString(CultureInfo.InvariantCulture);
+                }
+                if (selected == item.id) DrawStackLimit(ui, item.id, lobby);
             }
+        }
+
+        private static void DrawStackLimit(CoopMenu.IMenuUi ui, string itemId, bool lobby)
+        {
+            ui.BeginRow();
+            stackInput = ui.Input(stackInput, 4, CompactInputWidth);
+            if (ui.Button(L.T("Apply")) && int.TryParse(stackInput, out int amount))
+                CoopInventoryRules.SetStack(itemId, amount, lobby);
+            int native = CoopInventoryRules.NativeStack(itemId);
+            if (ui.Button(L.T("Default")) && CoopInventoryRules.SetStack(itemId, native, lobby))
+                stackInput = native.ToString(CultureInfo.InvariantCulture);
+            ui.EndRow();
         }
 
         private static void RefreshItems()
@@ -163,35 +234,12 @@ namespace GK2Coop
             }
             if (search == lastSearch) return;
             lastSearch = search;
+            selected = null;
             string query = search.Trim();
             filtered = items.Where(item => item.name.IndexOf(query, StringComparison.CurrentCultureIgnoreCase) >= 0 ||
                 item.id.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
             page = 0;
         }
 
-        private static void Number(CoopMenu.IMenuUi ui, string label, Option option, int step, bool lobby,
-            bool readOnly, bool percent = false, int minimum = 1)
-        {
-            int value = Value(option, lobby);
-            string display = value == 0 ? (option == Option.SprintSpeed ? L.T("Off") : L.T("Default"))
-                : value.ToString(CultureInfo.InvariantCulture) + (percent ? "%" : "");
-            ui.Label(label);
-            if (readOnly) { ui.Label(display, GameUi.TextKind.Hint); return; }
-            ui.BeginRow();
-            if (ui.Button("−", 34f) && value > 0) Set(option, value <= minimum ? 0 : Math.Max(minimum, value - step), lobby);
-            if (ui.Button(display, 100f) && value != 0) Set(option, 0, lobby);
-            if (ui.Button("+", 34f) && value < Limit(option))
-                Set(option, value == 0 ? (option == Option.SprintSpeed ? 150 : percent ? 100 : minimum) : Math.Min(Limit(option), value + step), lobby);
-            ui.EndRow();
-        }
-
-        private static void Choice(CoopMenu.IMenuUi ui, string label, Option option, string first, string second, bool lobby, bool readOnly)
-        {
-            int value = Value(option, lobby);
-            string current = value == 1 ? first : value == 2 ? second : L.T("Default");
-            ui.Label(label);
-            if (readOnly) { ui.Label(current, GameUi.TextKind.Hint); return; }
-            if (ui.Button(current)) Set(option, (value + 1) % 3, lobby);
-        }
     }
 }

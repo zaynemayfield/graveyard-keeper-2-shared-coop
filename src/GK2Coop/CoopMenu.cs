@@ -30,7 +30,7 @@ namespace GK2Coop
         {
             /// <summary>True when the window has its own close cross, so pages need no Close button.</summary>
             bool HasOwnClose { get; }
-            void Title(string text);
+            float ContentWidth { get; }
             void Label(string text, GameUi.TextKind kind = GameUi.TextKind.Body, float width = 0f);
             bool Button(string text, float width = 0f, bool selected = true);
             string Input(string value, int characterLimit, float width = 0f);
@@ -43,7 +43,7 @@ namespace GK2Coop
         private sealed class ImguiUi : IMenuUi
         {
             public bool HasOwnClose => false;
-            public void Title(string text) { GUILayout.Label(L.T(text), titleStyle); }
+            public float ContentWidth { get; set; }
 
             public void Label(string text, GameUi.TextKind kind = GameUi.TextKind.Body, float width = 0f)
             {
@@ -83,9 +83,8 @@ namespace GK2Coop
         private sealed class GameStyleUi : IMenuUi
         {
             internal GameUiPanel Panel;
-            internal string Heading = string.Empty;
             public bool HasOwnClose => true;
-            public void Title(string text) { Heading = L.T(text); }
+            public float ContentWidth => Panel.Window.rect.width * 2f - 68f;
             public void Label(string text, GameUi.TextKind kind = GameUi.TextKind.Body, float width = 0f) { Panel.Label(L.T(text), kind, width); }
             public bool Button(string text, float width = 0f, bool selected = true) { return Panel.Button(L.T(text), width, selected); }
             public string Input(string value, int characterLimit, float width = 0f) { return Panel.Input(value, characterLimit, width); }
@@ -197,28 +196,27 @@ namespace GK2Coop
             }
 
             noticePanel.Hide();
-            if (!gameUi.Panel.BeginCentered(L.T("Co-op"), MenuWidthFraction, 36f))
+            if (!gameUi.Panel.BeginCentered(MenuHeading(page), MenuWidthFraction, MenuHeaderHeight))
             {
                 return;
             }
             ShowMenuShade(gameUi.Panel.Window);
             gameUi.Panel.BeginHeader();
-            DrawTabs(gameUi, Mathf.Min(260f, gameUi.Panel.Window.rect.width - 40f));
+            DrawMenuTabs(gameUi, page);
             gameUi.Panel.EndHeader();
             if (page != shownPage)
             {
                 shownPage = page;
                 gameUi.Panel.ScrollToTop();
             }
-            gameUi.Heading = L.T("Co-op");
             DrawPage(gameUi, page);
-            gameUi.Panel.SetTitle(gameUi.Heading);
+            gameUi.Panel.SetTitle(MenuHeading(page));
             gameUi.Panel.End();
             if (gameUi.Panel.CloseClicked())
             {
                 page = Page.Closed;
             }
-            if (gameUi.Panel.BackPressed())
+            if (gameUi.Panel.BackPressed() && (page != Page.WorldSettings || !CoopWorldSettingsMenu.CloseStackLimits(gameUi)))
             {
                 // B on a controller: a section back to the start, the start closes the window.
                 page = page == Page.WorldSettings ? Page.Host : page == Page.Root ? Page.Closed : Page.Root;
@@ -354,7 +352,8 @@ namespace GK2Coop
             Join
         }
 
-        private const float MenuWidthFraction = 0.75f;
+        internal const float MenuWidthFraction = 0.75f;
+        internal const float MenuHeaderHeight = 36f;
         private const float NoticeWidth = 430f;
         private const float FormRowWidth = 360f;
         private const float FormLabelWidth = 140f;
@@ -519,11 +518,12 @@ namespace GK2Coop
             float height = Mathf.Min(drawingPage == Page.Root ? 230f : 620f, screenHeight - 24f);
             var area = new Rect((screenWidth - width) * 0.5f, (screenHeight - height) * 0.5f, width, height);
             GUI.Box(area, GUIContent.none, panelStyle);
+            imgui.ContentWidth = area.width - 28f;
             GUILayout.BeginArea(new Rect(area.x + 14f, area.y + 12f, area.width - 28f, area.height - 24f));
-            imgui.Title("Co-op");
+            GUILayout.Label(MenuHeading(drawingPage), titleStyle);
             GUILayout.BeginHorizontal();
             GUILayout.FlexibleSpace();
-            DrawTabs(imgui, Mathf.Min(260f, (width - 48f) * 0.5f));
+            DrawMenuTabs(imgui, drawingPage);
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
             GUILayout.Space(8f);
@@ -553,6 +553,17 @@ namespace GK2Coop
 
         private static bool Steam => CoopSteamTransportSwitch.SteamAvailable();
 
+        private static string MenuHeading(Page drawingPage) => drawingPage == Page.WorldSettings ? L.T("World settings") : L.T("Co-op");
+
+        private static void DrawMenuTabs(IMenuUi ui, Page drawingPage)
+        {
+            if (drawingPage == Page.WorldSettings)
+            {
+                if (CoopWorldSettingsMenu.DrawTabs(ui)) page = Page.Host;
+            }
+            else DrawTabs(ui, Mathf.Min(260f, (ui.ContentWidth - 12f) * 0.5f));
+        }
+
         private static void DrawTabs(IMenuUi ui, float width)
         {
             bool hostSelected = page == Page.Host || page == Page.HostResult || page == Page.WorldSettings;
@@ -578,7 +589,7 @@ namespace GK2Coop
             {
                 case Page.Root: DrawRoot(ui); break;
                 case Page.Host: DrawHost(ui); break;
-                case Page.WorldSettings: DrawWorldSettings(ui); break;
+                case Page.WorldSettings: CoopWorldSettingsMenu.Draw(ui, lobby: true, readOnly: false); break;
                 case Page.HostResult: DrawHostResult(ui); break;
                 case Page.Join: DrawJoin(ui); break;
             }
@@ -720,12 +731,6 @@ namespace GK2Coop
             ui.Label("Port", GameUi.TextKind.Body, FormLabelWidth);
             portField = ui.Input(portField, 5, 72f);
             ui.EndRow();
-        }
-
-        private static void DrawWorldSettings(IMenuUi ui)
-        {
-            CoopWorldSettingsMenu.Draw(ui, lobby: true, readOnly: false);
-            if (ui.Button(L.T("Back"))) page = Page.Host;
         }
 
         private static bool hostSetupSucceeded;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -18,7 +19,9 @@ namespace GK2Coop
         {
             FishStock, FishHours, FishRefill, MushroomDays, BerryDays, HerbDays,
             IronDays, IronYield, TreeDays, StoneDays, ClayDays, Yield,
-            CropSpeed, CraftSpeed, ManualSpeed, WorkEnergy, HostRest, LeaderOnly, Teleport, SharedEconomy,
+            CropSpeed, CraftSpeed, ManualSpeed, WorkEnergy,
+            // Keep the old rest and story indexes so existing settings files and messages still load.
+            HostRest, LeaderOnly, Teleport, SharedEconomy,
             InventorySlots, SprintSpeed
         }
 
@@ -30,6 +33,9 @@ namespace GK2Coop
         private static string loadedSlot;
         private static ManualLogSource log;
         private static bool enabled;
+        private static GameBalance resourceBalance;
+        private static int nativeFishStock, nativeFishHours, customFishHours, nativeIronYield;
+        private static float nativeDayMinutes;
 
         internal static bool Hosting => enabled && NetworkManager.Singleton?.IsListening == true && NetworkManager.Singleton.IsHost;
         private static bool Online => enabled && NetworkManager.Singleton?.IsListening == true;
@@ -137,6 +143,78 @@ namespace GK2Coop
             return Online ? remote?[(int)option] ?? 0 : 0;
         }
 
+        internal static int ResourceBaseline(Option option, bool lobby)
+        {
+            // Zero restores native behavior. A category without a fixed game-wide timer starts
+            // at zero for editing, so the first increment sets a one-day co-op timer.
+            switch (option)
+            {
+                case Option.Yield: return 100;
+                case Option.FishStock:
+                case Option.FishHours:
+                case Option.FishRefill:
+                case Option.IronYield:
+                    ReadResourceBaselines();
+                    break;
+                default: return 0;
+            }
+            int capacity = Value(Option.FishStock, lobby);
+            switch (option)
+            {
+                case Option.FishStock: return nativeFishStock;
+                case Option.FishHours: return capacity > 0 || Value(Option.FishRefill, lobby) > 0 ? customFishHours : nativeFishHours;
+                case Option.FishRefill:
+                    if (capacity > 0) return capacity;
+                    return Value(Option.FishHours, lobby) > 0 ? nativeFishStock : 1;
+                default: return nativeIronYield;
+            }
+        }
+
+        private static void ReadResourceBaselines()
+        {
+            const float defaultDayMinutes = 5f;
+            float dayMinutes = MainGame.Instance?.GameSave?.environmentData?.EnvironmentEngine?.gameplayDayInMinutes ?? defaultDayMinutes;
+            if (!(dayMinutes > 0f)) dayMinutes = defaultDayMinutes;
+            var balance = GameBalance.Me;
+            if (balance?.fishingDefs == null || balance.fishingDefs.Count == 0 ||
+                balance == resourceBalance && dayMinutes == nativeDayMinutes) return;
+
+            nativeFishStock = CommonPositiveValue(balance.fishingDefs.Select(fish => fish.baseCount));
+            nativeFishHours = CommonPositiveValue(balance.fishingDefs.Select(fish => Mathf.RoundToInt(24f * fish.regenTime / dayMinutes)));
+            customFishHours = CommonPositiveValue(balance.fishingDefs.Select(fish => fish.reservoirId).Distinct()
+                .Select(id => Mathf.RoundToInt(24f * CoopFishingStock.DefaultCustomRefillDays(id))));
+            nativeIronYield = CommonPositiveValue(new[] { "common_ores_01", "common_ores_02" }
+                .SelectMany(id => NativeDrops(balance.GetDataOrNull<WGODef>(id)?.deathChanceItems))
+                .Where(item => item.id == "iron_ore" || item.id == "1h_iron_ore")
+                .Select(NativeDropCount));
+            resourceBalance = balance;
+            nativeDayMinutes = dayMinutes;
+        }
+
+        private static int CommonPositiveValue(IEnumerable<int> values) => values.Where(value => value > 0).GroupBy(value => value)
+            .OrderByDescending(group => group.Count()).ThenByDescending(group => group.Key).Select(group => group.Key).FirstOrDefault();
+
+        private static IEnumerable<ChanceOutputItem> NativeDrops(OutputItems drops) => drops == null ? Enumerable.Empty<ChanceOutputItem>()
+            : drops.chanceOutputItems.Concat(drops.groupChanceOutputItems.SelectMany(group => group.chanceItems));
+
+        private static int NativeDropCount(ChanceOutputItem item)
+        {
+            if (!item.HasMinValueExpression) return ReadDropCount(item.count);
+            int minimum = ReadDropCount(item.minValue);
+            int maximum = ReadDropCount(item.maxValue);
+            return minimum > 0 && maximum >= minimum ? minimum + (maximum - minimum) / 2 : 0;
+        }
+
+        private static int ReadDropCount(LazyExpression expression)
+        {
+            const string miningPerk = "+PPar(\"perk_miner\")";
+            string countExpression = expression?.GetRawExpressionString();
+            // Use the base drop as the editing starting point. Default still uses the player's perk.
+            if (countExpression?.EndsWith(miningPerk, StringComparison.Ordinal) == true)
+                countExpression = countExpression.Substring(0, countExpression.Length - miningPerk.Length);
+            return int.TryParse(countExpression, NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) ? count : 0;
+        }
+
         internal static bool Rule(Option option, bool fallback)
         {
             int setting = Value(option);
@@ -205,7 +283,14 @@ namespace GK2Coop
             if (local == null) return;
             using (var writer = new FastBufferWriter(Count * 4, Allocator.Temp))
             {
-                for (int i = 0; i < Count; i++) writer.WriteValueSafe(local[i]);
+                for (int i = 0; i < Count; i++)
+                {
+                    // Guests need the host's effective travel choice, including when it comes from config.
+                    int value = i == (int)Option.Teleport && local[i] == 0
+                        ? CoopPartyTools.AllowPlayerTeleport ? 1 : 2
+                        : local[i];
+                    writer.WriteValueSafe(value);
+                }
                 NetworkManager.Singleton.CustomMessagingManager.SendNamedMessage(Message, peer, writer, NetworkDelivery.ReliableSequenced);
             }
         }

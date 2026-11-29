@@ -38,6 +38,17 @@ Start-Sleep -Seconds 1
 Check ((Probe 0 'world-ui|choose|World settings') -match 'chose World settings') 'Host opens World settings through Pause Co-op'
 Check ((Probe 1 'world-ui|choose|World settings') -match 'no World settings') 'Guest has no host settings button'
 Check ((Probe 1 'world-ui|choose|World rules') -match 'chose World rules') 'Guest opens the read-only world rules'
+Check ((Probe 0 'world-ui|inspect') -match '<Resources>.*<Pacing>.*<Party>.*<Player>.*<Back>.*Fish per species per spot.*<->.*<Default>.*<\+>') 'World Settings has its Back button in the tabs and a single row for fish stock'
+Check ((Probe 0 'world-ui|choose|+') -match 'chose \+') 'The host can increment fish stock from Default'
+Check (Until 5 { (Probe 1 'world-option|FishStock') -match 'FishStock=[1-9]\d*\b' }) 'The guest receives the new fish stock override'
+Check ((Probe 0 'world-ui|choose|-') -match 'chose -') 'The host can decrement fish stock toward Default'
+Check (Until 5 { (Probe 1 'world-option|FishStock') -match 'FishStock=0\b' }) 'Stepping back restores and syncs Default'
+Check ((Probe 0 'world-ui|choose|Party') -match 'chose Party') 'The host can open the Party tab'
+$partyMenu = Probe 0 'world-ui|inspect'
+Check ($partyMenu -match 'Guest teleport to party members.*<On>.*<Off>' -and $partyMenu -notmatch 'Shared rest starts when|Only the leader can advance the story|Skip opening tutorial') 'Party offers explicit travel controls and leaves rest, story and tutorial on the Host screen'
+Check ($partyMenu -match 'Shared money and tech points.*\| On \|.*Separate balances are coming soon') 'The economy shows its current state without a toggle'
+Check ((Probe 0 'world-ui|choose|Off') -match 'chose Off') 'The host can turn guest travel off'
+Check (Until 5 { (Probe 1 'world-option|Teleport') -match 'Teleport=2\b' }) 'The guest receives explicit travel permission'
 foreach ($peer in 0,1) { Probe $peer 'world-ui|close' | Out-Null }
 Set-WorldOption BerryDays 1
 Set-WorldOption MushroomDays 1
@@ -114,11 +125,14 @@ Check (Until 10 {
     $hostNode -and $hostNode -eq $guestNode
 }) 'Starter iron returns as a full two-stage vein on both copies'
 
+$hostRules = Probe 0 'world-party-rules'
+$guestRules = Probe 1 'world-party-rules'
 Set-WorldOption HostRest 1
 Set-WorldOption LeaderOnly 1
 Set-WorldOption Teleport 2
-Check ((Probe 0 world-party-rules) -match 'rest=True leaderOnly=True') 'The host uses the selected sleep and story rules'
-Check (Until 6 { (Probe 1 world-party-rules) -match 'leaderOnly=True' }) 'The guest receives the effective story permission'
+Check ((Probe 0 'world-party-rules') -eq $hostRules) 'Legacy world overrides leave the Host tab sleep and story choices in effect'
+Check ((Probe 1 'world-party-rules') -eq $guestRules) 'The guest retains the effective Host tab story permission'
+Set-WorldOption HostRest 0
 Set-WorldOption LeaderOnly 0
 
 $horse = Native-Node 'sawhorse'
