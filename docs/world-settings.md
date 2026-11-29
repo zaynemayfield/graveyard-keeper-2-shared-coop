@@ -1,7 +1,7 @@
 # Host world settings
 
 Open **Co-op → Host a game → World settings** for defaults. In a hosted game,
-open **Pause → Co-op → World settings** to edit that world's values. Guests can
+open **Pause → Co-op → World → World settings** to edit that world's values. Guests can
 read them under **World rules**. The middle value button resets that setting to
 **Default**. Use **Back** beside the tabs to leave World Settings. Time entries use the in-game clock.
 

@@ -2250,6 +2250,8 @@ try {
         Start-Sleep -Milliseconds 800
         Probe Host 'pause-coop|click|Koop' | Out-Null
         Start-Sleep -Seconds 1
+        Probe Host 'pause-coop|choose|Help & Recovery' | Out-Null
+        Start-Sleep -Milliseconds 400
         Probe Host 'pause-coop|choose|Test tools' | Out-Null
         Start-Sleep -Seconds 1
         $page = Line Host 'pause-coop' 'PAUSE-COOP'
@@ -2379,7 +2381,10 @@ try {
         $log.Add("A: $p")
         Probe Client "shot|$(Join-Path $OutputPath 'pause-2-coop.png')" | Out-Null
         Check ($p -match 'open=True' -and $p -notmatch 'pad=none') "A opens the co-op window with the controller in it ($p)"
-        $tagsBefore = $p -match '<Namensschilder ausblenden>|<Hide name tags>'
+        $appearance = PadTo 'Aussehen und HUD|Appearance & HUD'
+        Check ($appearance -match 'pad=<(Aussehen und HUD|Appearance & HUD)>') 'The controller reaches Appearance & HUD'
+        Pad 'A'
+        Start-Sleep -Seconds 1
         $where0 = Line Client 'where' 'WHERE'
         $p = PadTo 'Namensschilder|Hide name tags|Show name tags'
         $log.Add("to name tags: $p")
@@ -2401,6 +2406,10 @@ try {
         $log.Add("A at 3 fps: $p3")
         Check ($p3 -ne $p2) "A on a choice in the co-op window does it in a slow game too, three frames a second ($p3)"
         Start-Sleep -Seconds 1
+        Pad 'B'
+        Start-Sleep -Seconds 1
+        $p = Line Client 'pause-coop' 'PAUSE-COOP'
+        Check ($p -match 'open=True.*<(Aussehen und HUD|Appearance & HUD)>') 'B returns from Appearance & HUD to Co-op'
         Pad 'B'
         Start-Sleep -Seconds 1
         $p = Line Client 'pause-coop' 'PAUSE-COOP'

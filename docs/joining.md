@@ -25,7 +25,7 @@ the game's synchronous `SaveSystem.Save` and verifies its success callback and
 both output files. A failure prevents hosting and is displayed as an error.
 This first save does not advance the day; existing saved worlds are not rewritten
 by this check. Shared sleep still saves as normal. The host can also use
-**Pause → Co-op → Save world** to write the current slot during normal play,
+**Pause → Co-op → World → Save world** to write the current slot during normal play,
 including the tutorial, without sleeping or advancing the day. Wait for an
 active cutscene or scene transition to finish before saving. Next time, choose
 **Continue Hosted Game** or pick a particular slot with **Host Saved Game**.

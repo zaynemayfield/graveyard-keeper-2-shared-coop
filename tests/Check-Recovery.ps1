@@ -1,6 +1,8 @@
 for($i=0;$i -lt $PlayerCount;$i++){Probe $i close-windows | Out-Null}
 Probe 0 'pause-coop|click|entry' | Out-Null
 Start-Sleep -Seconds 1
+Probe 0 'pause-coop|choose|Help & Recovery' | Out-Null
+Start-Sleep -Milliseconds 400
 Check ((Probe 0 pause-coop) -match 'Host recovery' ) 'The host has a recovery entry in the native Co-op menu'
 Probe 0 'pause-coop|choose|Host recovery' | Out-Null
 Start-Sleep -Seconds 2
@@ -33,11 +35,15 @@ function CheckReport([int]$peer){
 CheckReport 0
 Probe 1 'pause-coop|click|entry' | Out-Null
 Start-Sleep -Seconds 1
+Probe 1 'pause-coop|choose|Help & Recovery' | Out-Null
+Start-Sleep -Milliseconds 400
 $guest=Probe 1 pause-coop
 Check ($guest -match 'Export diagnostics' -and $guest -notmatch 'Host recovery') 'Guests can export diagnostics and do not receive host recovery controls'
 Probe 1 'pause-coop|choose|Export diagnostics' | Out-Null
 Start-Sleep -Seconds 1
 CheckReport 1
+Probe 1 'pause-coop|choose|Back' | Out-Null
+Start-Sleep -Milliseconds 400
 Probe 1 'pause-coop|choose|Close' | Out-Null
 
 function CollectF9 {

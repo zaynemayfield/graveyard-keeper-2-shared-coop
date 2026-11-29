@@ -1,4 +1,5 @@
 using System;
+using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using LazyBearTechnology;
@@ -19,6 +20,17 @@ namespace GK2Coop
         private static string hint, lastRefusal, workRefusal, previousBlock;
         private static Recovery displayedRecovery;
         private static string displayedText;
+
+        internal static ConfigEntry<bool> Setting { get; set; }
+        internal static bool Enabled
+        {
+            get => Setting?.Value == true;
+            set
+            {
+                if (Setting != null) Setting.Value = value;
+                if (!value) Reset();
+            }
+        }
 
         internal static void Install(Harmony harmony, ManualLogSource source)
         {
@@ -46,7 +58,7 @@ namespace GK2Coop
         }
 
         internal static string Describe() => "Control help, last blocked input: " + (lastRefusal ?? "none");
-        internal static void Open() => open = true;
+        internal static void Open() => open = Enabled;
 
         private static bool Live(PlayerController player) => NetworkManager.Singleton?.IsListening == true &&
             MainGame.Instance?.gameState == MainGame.GameState.InGame && player != null;
@@ -57,6 +69,7 @@ namespace GK2Coop
 
         private static void CheckInteraction(PlayerInputHandler __instance)
         {
+            if (!Enabled || CoopPauseEntry.IsOpen) return;
             var player = LocalPlayer;
             if (!Live(player) || player.PlayerInputHandler != __instance || !player.IsControlsEnabled ||
                 !LazyInput.GetKeyDown(GameKey.Interaction)) return;
@@ -71,6 +84,7 @@ namespace GK2Coop
 
         private static void WorkChecked(ToolComponent __instance, Item toolItem, bool __result)
         {
+            if (!Enabled || CoopPauseEntry.IsOpen) return;
             var player = LocalPlayer;
             if (__result || CoopPlayerContext.IsActive || !Live(player) || player.PlayerWorkComponent?.ToolComponent != __instance) return;
             string reason;
@@ -192,6 +206,18 @@ namespace GK2Coop
 
         internal static void Update()
         {
+            if (!Enabled)
+            {
+                if (open || displayedText != null || lastRefusal != null) Reset();
+                return;
+            }
+            if (CoopPauseEntry.IsOpen)
+            {
+                if (open || displayedText != null) Close();
+                movementSince = -1f;
+                workAt = -10f;
+                return;
+            }
             var player = LocalPlayer;
             if (!Live(player))
             {
@@ -205,7 +231,7 @@ namespace GK2Coop
                 if (recovery != Recovery.None) Recover();
                 else Close();
             }
-            else if (ask) open = true;
+            else if (ask) Open();
 
             float now = Time.unscaledTime;
             if (!CoopChat.IsOpen && !GameUiPanel.PadOwned)
@@ -248,7 +274,7 @@ namespace GK2Coop
                 if (width < 160f || !panel.Begin(L.T("Control help"), new Vector2(14f, layer.rect.height * 0.5f), width)) return;
                 panel.Window.SetAsLastSibling();
                 panel.Label(displayedText);
-                if (displayedRecovery != Recovery.None) panel.Button(RecoveryLabel(), onClick: Recover);
+                if (displayedRecovery != Recovery.None) panel.Button(RecoveryLabel(displayedRecovery), onClick: Recover);
                 if (open) panel.Label(L.T("F9 saves diagnostics."), GameUi.TextKind.Hint);
                 panel.End();
                 styled = panel.Window.gameObject.activeInHierarchy;
@@ -262,21 +288,31 @@ namespace GK2Coop
             }
         }
 
+        internal static void DrawMenu(GameUiPanel menu)
+        {
+            var player = LocalPlayer;
+            if (!Enabled || !Live(player)) return;
+            string block = CurrentBlock(player, out Recovery recovery);
+            menu.Label(block ?? L.T("No input lock detected."));
+            if (recovery != Recovery.None && menu.Button(RecoveryLabel(recovery))) Recover();
+            menu.Label(L.T("F9 saves diagnostics."), GameUi.TextKind.Hint);
+        }
+
         internal static void DrawPlain()
         {
-            if (styled || displayedText == null) return;
+            if (!Enabled || styled || displayedText == null) return;
             var area = new Rect(14f, Screen.height * 0.5f, Mathf.Min(370f, Screen.width - 28f), 140f);
             GUILayout.BeginArea(area, GUI.skin.box);
             GUILayout.Label(L.T("Control help"));
             GUILayout.Label(displayedText);
-            if (displayedRecovery != Recovery.None && GUILayout.Button(RecoveryLabel())) Recover();
+            if (displayedRecovery != Recovery.None && GUILayout.Button(RecoveryLabel(displayedRecovery))) Recover();
             if (GUILayout.Button(L.T("Close"))) Close();
             GUILayout.EndArea();
         }
 
-        private static string RecoveryLabel()
+        private static string RecoveryLabel(Recovery recovery)
         {
-            switch (displayedRecovery)
+            switch (recovery)
             {
                 case Recovery.Wake: return L.T("Wake up");
                 case Recovery.StopRest: return L.T("Stop resting");
@@ -297,7 +333,7 @@ namespace GK2Coop
         private static void Recover()
         {
             var player = LocalPlayer;
-            if (!Live(player)) return;
+            if (!Enabled || !Live(player)) return;
             CurrentBlock(player, out Recovery action);
             switch (action)
             {

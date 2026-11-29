@@ -202,6 +202,11 @@ row("You play in a copy of the host's world. Your own saves are not touched.",
 row("Watch {0}'s scene",
     "Regarder la scène de {0}", "Ver la escena de {0}", "Assistir à cena de {0}", "Obejrzyj scenę: {0}", "Смотреть сцену: {0}", "{0} adlı oyuncunun sahnesini izle", "{0}のシーンを見る", "观看 {0} 的剧情", "{0} 님의 장면 보기")
 row("Messages", "Messages", "Mensajes", "Mensagens", "Wiadomości", "Сообщения", "Mesajlar", "メッセージ", "消息", "메시지")
+row("World", "Monde", "Mundo", "Mundo", "Świat", "Мир", "Dünya", "ワールド", "世界", "월드")
+row("Appearance & HUD", "Apparence et interface", "Aspecto e interfaz", "Aparência e HUD", "Wygląd i interfejs", "Внешность и интерфейс", "Görünüm ve arayüz", "外見とHUD", "外观和界面", "외형 및 HUD")
+row("Help & Recovery", "Aide et dépannage", "Ayuda y recuperación", "Ajuda e recuperação", "Pomoc i odzyskiwanie", "Помощь и восстановление", "Yardım ve kurtarma", "ヘルプと復旧", "帮助和恢复", "도움말 및 복구")
+row("Open Control Help", "Ouvrir l’aide aux commandes", "Abrir la ayuda de controles", "Abrir a ajuda dos controles", "Otwórz pomoc sterowania", "Открыть помощь с управлением", "Kontrol yardımını aç", "操作ヘルプを開く", "打开操作帮助", "조작 도움말 열기")
+row("No other players are connected.", "Aucun autre joueur n’est connecté.", "No hay otros jugadores conectados.", "Nenhum outro jogador está conectado.", "Żaden inny gracz nie jest połączony.", "Других игроков в игре нет.", "Bağlı başka oyuncu yok.", "ほかのプレイヤーは接続していません。", "没有其他玩家连接。", "연결된 다른 플레이어가 없습니다.")
 row("Quick messages",
     "Messages rapides", "Mensajes rápidos", "Mensagens rápidas", "Szybkie wiadomości", "Быстрые сообщения", "Hızlı mesajlar", "クイックメッセージ", "快捷消息", "빠른 메시지")
 row("Send", "Envoyer", "Enviar", "Enviar", "Wyślij", "Отправить", "Gönder", "送信", "发送", "보내기")

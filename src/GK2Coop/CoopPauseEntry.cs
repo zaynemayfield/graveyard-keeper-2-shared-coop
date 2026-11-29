@@ -1,34 +1,29 @@
 using System;
-using System.Reflection;
 using BepInEx.Logging;
 using HarmonyLib;
 using LazyBearTechnology;
 using TMPro;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace GK2Coop
 {
     /// <summary>
-    /// A "Co-op" entry in the game's pause menu, for what the keyboard does with F6, F7, F10 and
-    /// F11: a small window with invite friends, change your look, and the status and name tags on
-    /// or off. It is how a controller reaches those; the entry is a copy
-    /// of the pause menu's own Settings button, wired to the game's controller navigation as the
-    /// pause menu wires its own.
+    /// Co-op actions grouped into pages reached from the game's pause menu. The entry is a copy
+    /// of Settings, wired to the same controller navigation as the rest of the pause menu.
     /// </summary>
     internal static class CoopPauseEntry
     {
+        private enum Page { Root, Messages, Party, World, WorldSettings, SaveQuit, Appearance, Help, ControlHelp, Recovery, Tests }
+
         private static ManualLogSource log;
         private static GameObject entry;
         private static Component pauseWindow;
         private static bool entryClicked;
         private static bool open;
-        private static bool messagesPage;
+        private static Page page;
         private static string messageDraft = string.Empty;
-        private static bool testPage;
-        private static bool recoveryPage;
-        private static bool worldSettingsPage;
-        private static bool saveQuitPage;
         private static CoopMenu.IMenuUi worldSettingsUi;
         private static float nextLook;
         private static readonly GameUiPanel panel = new GameUiPanel("GK2Coop.InGame") { PadNavigation = true };
@@ -39,7 +34,7 @@ namespace GK2Coop
         }
 
         internal static bool IsOpen => open;
-        internal static bool TypingMessage => open && messagesPage && panel.InputHasFocus;
+        internal static bool TypingMessage => open && page == Page.Messages && panel.InputHasFocus;
 
         /// <summary>From the plugin's Update.</summary>
         internal static void Update(bool inSession)
@@ -61,7 +56,8 @@ namespace GK2Coop
             if (entryClicked)
             {
                 entryClicked = false;
-                open = true;
+                open = inSession;
+                OpenPage(Page.Root);
                 try
                 {
                     (pauseWindow as UIGamePauseWindow)?.Close();
@@ -74,7 +70,7 @@ namespace GK2Coop
             if (!inSession)
             {
                 open = false;
-                saveQuitPage = worldSettingsPage = recoveryPage = messagesPage = testPage = false;
+                page = Page.Root;
                 messageDraft = string.Empty;
                 CoopRecovery.Reset();
             }
@@ -148,153 +144,226 @@ namespace GK2Coop
             }
         }
 
+        private static string Title(Page current, bool host)
+        {
+            switch (current)
+            {
+                case Page.Messages: return L.T("Messages");
+                case Page.Party: return L.T("Party");
+                case Page.World: return L.T("World");
+                case Page.WorldSettings: return host ? L.T("World settings") : L.T("World rules");
+                case Page.SaveQuit: return L.T("Save and quit");
+                case Page.Appearance: return L.T("Appearance & HUD");
+                case Page.Help: return L.T("Help & Recovery");
+                case Page.ControlHelp: return L.T("Control help");
+                case Page.Recovery: return L.T("Host recovery");
+                case Page.Tests: return CoopTestTools.Title;
+                default: return L.T("Co-op");
+            }
+        }
+
+        private static void OpenPage(Page next)
+        {
+            if (next != Page.Messages) messageDraft = string.Empty;
+            page = next;
+            panel.ResetNavigation();
+        }
+
+        private static Page ParentPage(Page current, bool host)
+        {
+            switch (current)
+            {
+                case Page.WorldSettings: return host ? Page.World : Page.Root;
+                case Page.SaveQuit: return Page.World;
+                case Page.ControlHelp:
+                case Page.Recovery:
+                case Page.Tests: return Page.Help;
+                default: return Page.Root;
+            }
+        }
+
         private static void Draw()
         {
-            string title = saveQuitPage ? L.T("Save and quit") : worldSettingsPage ? L.T("World settings") : recoveryPage ? L.T("Host recovery") : testPage ? CoopTestTools.Title : messagesPage ? L.T("Messages") : L.T("Co-op");
-            float width = messagesPage ? Mathf.Min(410f, GameUi.Layer.rect.width - 24f) : recoveryPage ? 410f : 250f;
-            bool began = worldSettingsPage
+            Page current = page;
+            var network = NetworkManager.Singleton;
+            bool host = network?.IsHost == true;
+            string title = Title(current, host);
+            bool settings = current == Page.WorldSettings;
+            float maxWidth = current == Page.Messages || current == Page.Recovery ? 410f :
+                current == Page.Root ? 250f : 300f;
+            bool began = settings
                 ? panel.BeginCentered(title, CoopMenu.MenuWidthFraction, CoopMenu.MenuHeaderHeight)
-                : panel.Begin(title, Vector2.zero, width);
-            if (!began)
+                : panel.Begin(title, Vector2.zero, Mathf.Min(maxWidth, GameUi.Layer.rect.width - 24f));
+            if (!began) return;
+
+            if (!settings)
             {
-                return;
-            }
-            RectTransform window = panel.Window;
-            if (!worldSettingsPage)
-            {
+                RectTransform window = panel.Window;
                 window.anchorMin = window.anchorMax = new Vector2(0.5f, 0.5f);
                 window.pivot = new Vector2(0.5f, 0.5f);
                 window.anchoredPosition = Vector2.zero;
             }
             RefreshLabel();
-            if (saveQuitPage)
+
+            bool back = false;
+            switch (current)
             {
-                panel.Label(L.T("Save the world and return to the main menu? Everyone will disconnect."));
-                if (panel.Button(L.T("Cancel"))) saveQuitPage = false;
-                if (panel.Button(L.T("Save and quit")))
-                {
-                    saveQuitPage = false;
-                    if (CoopSaveBootstrap.SaveHostWorld(quit: true)) open = false;
-                }
-                panel.End();
-                if (panel.CloseClicked() || panel.BackPressed()) saveQuitPage = false;
-                return;
+                case Page.Root:
+                    DrawRoot(host);
+                    break;
+                case Page.Messages:
+                    DrawMessages();
+                    break;
+                case Page.Party:
+                    DrawParty(network);
+                    break;
+                case Page.World:
+                    DrawWorld();
+                    break;
+                case Page.WorldSettings:
+                    back = DrawWorldSettings();
+                    break;
+                case Page.SaveQuit:
+                    panel.Label(L.T("Save the world and return to the main menu? Everyone will disconnect."));
+                    if (panel.Button(L.T("Save and quit")))
+                    {
+                        if (CoopSaveBootstrap.SaveHostWorld(quit: true)) open = false;
+                        else OpenPage(Page.World);
+                    }
+                    break;
+                case Page.Appearance:
+                    DrawAppearance();
+                    break;
+                case Page.Help:
+                    DrawHelp(host);
+                    break;
+                case Page.ControlHelp:
+                    CoopControlHelp.DrawMenu(panel);
+                    break;
+                case Page.Recovery:
+                    if (host) CoopRecovery.Draw(panel);
+                    break;
+                case Page.Tests:
+                    CoopTestTools.Draw(panel, out bool closeForTest, out back);
+                    if (closeForTest) open = false;
+                    break;
             }
-            if (worldSettingsPage)
+
+            // World Settings and the test tools already supply Back.
+            if (current != Page.Root && !settings && current != Page.Tests) back = panel.Button(L.T("Back"));
+            panel.End();
+            bool close = panel.CloseClicked();
+            bool controllerBack = panel.BackPressed();
+            if (close || !open || current == Page.Root && controllerBack)
             {
-                if (worldSettingsUi == null) worldSettingsUi = CoopMenu.ForPanel(panel);
-                panel.BeginHeader();
-                bool back = CoopWorldSettingsMenu.DrawTabs(worldSettingsUi);
-                panel.EndHeader();
-                CoopWorldSettingsMenu.Draw(worldSettingsUi, lobby: false, readOnly: !CoopWorldSettings.Hosting);
-                panel.End();
-                if (back || panel.BackPressed() && !CoopWorldSettingsMenu.CloseStackLimits(worldSettingsUi))
-                {
-                    worldSettingsPage = false;
-                    panel.ScrollToTop();
-                }
-                if (panel.CloseClicked()) { worldSettingsPage = false; open = false; }
-                return;
+                open = false;
+                OpenPage(Page.Root);
             }
-            if (recoveryPage)
+            else if (back || controllerBack && (!settings || !CoopWorldSettingsMenu.CloseStackLimits(worldSettingsUi)))
             {
-                if (Unity.Netcode.NetworkManager.Singleton?.IsHost == true) CoopRecovery.Draw(panel);
-                else recoveryPage = false;
-                if (panel.Button(L.T("Back"))) recoveryPage = false;
-                panel.End();
-                if (panel.CloseClicked()) { recoveryPage = false; open = false; }
-                if (panel.BackPressed()) recoveryPage = false;
-                return;
+                OpenPage(ParentPage(current, host));
             }
-            if (testPage)
-            {
-                CoopTestTools.Draw(panel, out bool closeForTest, out bool backFromTest);
-                panel.End();
-                if (closeForTest || panel.CloseClicked())
-                {
-                    testPage = false;
-                    open = false;
-                }
-                if (backFromTest || panel.BackPressed())
-                {
-                    testPage = false;
-                }
-                return;
-            }
-            if (messagesPage)
-            {
-                DrawMessages();
-                return;
-            }
+        }
+
+        private static void DrawRoot(bool host)
+        {
             if (CoopSceneShare.CanWatchLate(out string sceneOf) && panel.Button(L.F("Watch {0}'s scene", sceneOf)))
             {
                 open = false;
                 CoopSceneShare.WatchLate();
             }
-            if (CoopChat.Enabled && panel.Button(L.T("Messages")))
+            if (CoopChat.Enabled && panel.Button(L.T("Messages"))) OpenPage(Page.Messages);
+            if (panel.Button(L.T("Party"))) OpenPage(Page.Party);
+            if (host)
             {
-                messagesPage = true;
-                panel.ScrollToTop();
+                if (panel.Button(L.T("World"))) OpenPage(Page.World);
             }
-            if (Unity.Netcode.NetworkManager.Singleton?.IsHost == true)
-            {
-                if (panel.Button(L.T("Save world"))) CoopSaveBootstrap.SaveHostWorld();
-                if (panel.Button(L.T("Save and quit")))
-                {
-                    saveQuitPage = true;
-                    panel.ScrollToTop();
-                }
-                if (panel.Button(L.T("Host recovery"))) recoveryPage = true;
-            }
-            if (panel.Button(CoopWorldSettings.Hosting ? L.T("World settings") : L.T("World rules")))
-            {
-                worldSettingsPage = true;
-                panel.ScrollToTop();
-            }
-            if (panel.Button(L.T("Control help"))) { open = false; CoopControlHelp.Open(); }
-            if (panel.Button(L.T("Export diagnostics"))) CoopRecovery.Export();
-            CoopRecovery.DrawExportResult(panel);
-            if (panel.Button(L.T("Unstuck: return home"))) { open = false; CoopPartyTools.Unstuck(); }
+            else if (panel.Button(L.T("World rules"))) OpenPage(Page.WorldSettings);
+            if (panel.Button(L.T("Appearance & HUD"))) OpenPage(Page.Appearance);
+            if (panel.Button(L.T("Help & Recovery"))) OpenPage(Page.Help);
+            if (panel.Button(L.T("Close"))) open = false;
+
+            panel.Space(6f);
+            panel.Label(CoopSaveBootstrap.LastSaveText(), GameUi.TextKind.Hint);
+            panel.Label(L.F("Version {0}", Plugin.Version), GameUi.TextKind.Hint);
+        }
+
+        private static void DrawParty(NetworkManager network)
+        {
+            if (CoopSteamLobby.CanInvite && panel.Button(L.T("Invite friends")))
+                CoopSteamLobby.OpenInviteDialog("Pause > Co-op > Party");
+            if (network == null) return;
+
+            bool otherPlayers = false;
             foreach (ulong player in CoopSession.MemberIds)
             {
-                if (player == Unity.Netcode.NetworkManager.Singleton.LocalClientId) continue;
-                if (panel.Button(L.F("Go to {0}", CoopSession.NameFor(player)))) { open = false; CoopPartyTools.TeleportTo(player); }
-                if (Unity.Netcode.NetworkManager.Singleton.IsHost && panel.Button(L.F("Bring {0} here", CoopSession.NameFor(player)))) { open = false; CoopPartyTools.Bring(player); }
+                if (player == network.LocalClientId) continue;
+                otherPlayers = true;
+                string playerName = CoopSession.NameFor(player);
+                if (panel.Button(L.F("Go to {0}", playerName)))
+                {
+                    open = false;
+                    CoopPartyTools.TeleportTo(player);
+                }
+                if (network.IsHost && panel.Button(L.F("Bring {0} here", playerName)))
+                {
+                    open = false;
+                    CoopPartyTools.Bring(player);
+                }
             }
-            if (CoopSteamLobby.CanInvite && panel.Button(L.T("Invite friends")))
-            {
-                CoopSteamLobby.OpenInviteDialog("Pause > Co-op");
-            }
+            if (!otherPlayers) panel.Label(L.T("No other players are connected."), GameUi.TextKind.Hint);
+        }
+
+        private static void DrawWorld()
+        {
+            if (panel.Button(L.T("Save world"))) CoopSaveBootstrap.SaveHostWorld();
+            if (panel.Button(L.T("Save and quit"))) OpenPage(Page.SaveQuit);
+            if (panel.Button(L.T("World settings"))) OpenPage(Page.WorldSettings);
+        }
+
+        private static bool DrawWorldSettings()
+        {
+            if (worldSettingsUi == null) worldSettingsUi = CoopMenu.ForPanel(panel);
+            panel.BeginHeader();
+            bool back = CoopWorldSettingsMenu.DrawTabs(worldSettingsUi);
+            panel.EndHeader();
+            CoopWorldSettingsMenu.Draw(worldSettingsUi, lobby: false, readOnly: !CoopWorldSettings.Hosting);
+            return back;
+        }
+
+        private static void DrawAppearance()
+        {
             if (panel.Button(L.T("Change your look")))
             {
                 open = false;
                 CoopAppearanceSync.OpenCustomizationWindow();
             }
             if (panel.Button(CoopHud.ShowNameTags ? L.T("Hide name tags") : L.T("Show name tags")))
-            {
                 CoopHud.ShowNameTags = !CoopHud.ShowNameTags;
-            }
             if (panel.Button(CoopHud.ShowStatus ? L.T("Hide the status") : L.T("Show the status")))
-            {
                 CoopHud.ShowStatus = !CoopHud.ShowStatus;
+        }
+
+        private static void DrawHelp(bool host)
+        {
+            panel.BeginRow();
+            panel.Label(L.T("Control help"), fixedWidth: 200f);
+            if (panel.Button(CoopControlHelp.Enabled ? L.T("On") : L.T("Off")))
+                CoopControlHelp.Enabled = !CoopControlHelp.Enabled;
+            panel.EndRow();
+            if (CoopControlHelp.Enabled && panel.Button(L.T("Open Control Help"))) OpenPage(Page.ControlHelp);
+            if (panel.Button(L.T("Unstuck: return home")))
+            {
+                open = false;
+                CoopPartyTools.Unstuck();
             }
+            if (panel.Button(L.T("Export diagnostics"))) CoopRecovery.Export();
+            CoopRecovery.DrawExportResult(panel);
+            if (host && panel.Button(L.T("Host recovery"))) OpenPage(Page.Recovery);
             if (CoopTestTools.Enabled && panel.Button("Test tools"))
             {
                 CoopTestTools.Reset();
-                testPage = true;
-            }
-            if (panel.Button(L.T("Close")))
-            {
-                open = false;
-            }
-            // As on the main menu's Co-op window: a player reporting a problem looks for it here.
-            panel.Space(6f);
-            panel.Label(CoopSaveBootstrap.LastSaveText(), GameUi.TextKind.Hint);
-            panel.Label(L.F("Version {0}", Plugin.Version), GameUi.TextKind.Hint);
-            panel.End();
-            if (panel.CloseClicked() || panel.BackPressed())
-            {
-                open = false;
+                OpenPage(Page.Tests);
             }
         }
 
@@ -315,17 +384,7 @@ namespace GK2Coop
             if (panel.Button(L.T("Send"), selected: canSend && !string.IsNullOrWhiteSpace(messageDraft)))
                 sent = CoopChat.SendText(messageDraft);
             panel.EndRow();
-            bool back = panel.Button(L.T("Back"));
-            panel.End();
-            bool close = panel.CloseClicked();
-            bool controllerBack = panel.BackPressed();
-            if (sent || close || back || controllerBack)
-            {
-                messagesPage = false;
-                messageDraft = string.Empty;
-                panel.ScrollToTop();
-                if (sent || close) open = false;
-            }
+            if (sent) open = false;
         }
 
         // ---------------------------------------------------------------- tests

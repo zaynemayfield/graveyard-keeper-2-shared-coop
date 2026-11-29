@@ -35,6 +35,8 @@ Check ((Probe 0 'world-option|FishStock') -match 'FishStock=0\b' -and
 foreach($peer in 0,1){ Probe $peer close-windows | Out-Null }
 foreach ($peer in 0,1) { Probe $peer 'world-ui|click' | Out-Null }
 Start-Sleep -Seconds 1
+Probe 0 'world-ui|choose|World' | Out-Null
+Start-Sleep -Milliseconds 400
 Check ((Probe 0 'world-ui|choose|World settings') -match 'chose World settings') 'Host opens World settings through Pause Co-op'
 Check ((Probe 1 'world-ui|choose|World settings') -match 'no World settings') 'Guest has no host settings button'
 Check ((Probe 1 'world-ui|choose|World rules') -match 'chose World rules') 'Guest opens the read-only world rules'

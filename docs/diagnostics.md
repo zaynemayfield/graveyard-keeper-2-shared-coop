@@ -6,7 +6,7 @@ Host recovery shows elapsed time for observed loading, world copies, item receip
 battle entry and rest waits. Those timers measure how long the host has observed the
 wait, including time before the panel was opened.
 
-Version 0.66.8 adds **Pause → Co-op → Export diagnostics** for host and guests.
+Hosts and guests can use **Pause → Co-op → Help & Recovery → Export diagnostics**.
 Each local report is an atomically written ZIP in `BepInEx/GK2Coop-Diagnostics`, containing
 `session.txt`, `BepInEx-recent.log` and `Unity-recent.log`. Each log tail is limited to
 256 KiB; a missing or locked log is described inside the report. The session snapshot
@@ -98,7 +98,7 @@ save wrote into the player's slot.
 ## Test tools
 
 [CoopTestTools.cs](../src/GK2Coop/CoopTestTools.cs), only with `[Testing] TestTools = true` (test
-copies, never players): Pause > Co-op > Test tools builds a test yard (chest, stations, autopsy
+copies, never players): Pause > Co-op > Help & Recovery > Test tools builds a test yard (chest, stations, autopsy
 table, graves with bodies, a garden bed, a working zombie), hands out a kit, starts scenes and
 sermons, teleports, sets the weather. English only. `[Testing] ContinueSlot` makes Continue open
 a given slot (the playground).

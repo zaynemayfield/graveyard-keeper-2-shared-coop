@@ -232,7 +232,7 @@ the delivery and departure actions.
 
 ## Research
 
-If the host and a guest independently start the same global script and event, the guest ends the duplicate local scene and can join the host's scene. This leaves each distinct conversation available to its player. F5 opens Control help with an option to release your shared scene view while the owner continues.
+If the host and a guest independently start the same global script and event, the guest ends the duplicate local scene and can join the host's scene. This leaves each distinct conversation available to its player. Once Control Help is enabled in **Pause → Co-op → Help & Recovery**, F5 offers to release your shared scene view while the owner continues.
 
 A player in bed can accept an offered scene. The mod remembers that choice and waits for the player to finish or leave party sleep before entering the scene or moving them to its end position.
 

@@ -219,6 +219,7 @@ namespace GK2Coop
             workshopItemId = Config.Bind("Updates", "WorkshopItemId", 0UL, "Workshop item to update from. 0 uses the official co-op mod item built into this version. Only change this if you know the item is trustworthy: its files replace this mod's code.");
             workshopFolderOverride = Config.Bind("Testing", "WorkshopFolderOverride", "", "Automation only: read updates from this folder instead of the Steam Workshop download folder.");
             appearanceKey = Config.Bind("UI", "ChangeLookKey", KeyCode.F11, "During a co-op game, open the game's character customization to change your look. The other players see the new look.");
+            CoopControlHelp.Setting = Config.Bind("UI", "ControlHelp", false, "Show hints for blocked controls and enable the F5 Control Help panel during co-op.");
             showStatus = Config.Bind("UI", "ShowSessionStatus", true, "Show the small multiplayer status panel.");
             showCoopMenu = Config.Bind("UI", "ShowCoopMenu", true, "Show the co-op setup panel on the main menu, so hosting or joining needs no config editing.");
             showNameTags = Config.Bind("UI", "ShowNameTags", true, "Show player names above characters.");

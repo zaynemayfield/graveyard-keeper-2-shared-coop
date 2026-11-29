@@ -104,6 +104,7 @@ Check ((Probe 1 sleep-state) -match 'flow=True') 'Declining leaves the guest in 
 
 if ($CheckControlHelp) {
     Probe 1 close-windows | Out-Null
+    Probe 1 'control-help|enable|true' | Out-Null
     Probe 1 'control-help|input|Interaction' | Out-Null
     Start-Sleep -Milliseconds 430
     Check ((Probe 1 'control-help|state') -match 'Nothing to interact with') 'E explains the absence of an interaction target'
@@ -122,4 +123,5 @@ if ($CheckControlHelp) {
     Start-Sleep -Seconds 2
     Check ((Probe 1 'control-help|state') -match 'action=None.*controls=True paused=False') 'Releasing a native scene restores guest controls'
     Check ((Probe 0 sleep-state) -match 'flow=False') 'The host stays in the conversation when the guest releases their view'
+    Probe 1 'control-help|enable|false' | Out-Null
 }

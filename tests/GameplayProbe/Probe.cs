@@ -3572,6 +3572,7 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                 PlayerController local = MainGame.PlayerController;
                 switch (args[1])
                 {
+                    case "enable": helper.GetProperty("Enabled", Flags).SetValue(null, bool.Parse(args[2])); break;
                     case "open": helper.GetMethod("Open", Flags).Invoke(null, null); break;
                     case "reset": helper.GetMethod("Reset", Flags).Invoke(null, null); break;
                     case "lock": local.SetControlTakenType((TakenControlType)Enum.Parse(typeof(TakenControlType), args[2]), false); break;
@@ -3588,7 +3589,8 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                         break;
                 }
                 return "CONTROL-HELP text=" + G(helper, "displayedText") + " action=" + G(helper, "displayedRecovery") +
-                    " styled=" + G(helper, "styled") + " controls=" + local.IsControlsEnabled + " paused=" + local.PlayerInteractionComponent.IsPaused;
+                    " styled=" + G(helper, "styled") + " controls=" + local.IsControlsEnabled + " paused=" + local.PlayerInteractionComponent.IsPaused +
+                    " enabled=" + G(helper, "Enabled");
             }
             case "scene-fall-test":
             {
@@ -3996,7 +3998,6 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                 if (args[1] == "close")
                 {
                     pause.GetField("open", Flags).SetValue(null, false);
-                    pause.GetField("worldSettingsPage", Flags).SetValue(null, false);
                     return "WORLD-UI closed";
                 }
                 if (args[1] == "inspect")

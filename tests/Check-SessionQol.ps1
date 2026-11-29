@@ -48,11 +48,13 @@ foreach ($peer in $peers) {
 }
 Check (([IO.File]::GetLastWriteTimeUtc($saveInfo)) -gt $originalSaveTime) 'Shared rest writes the native host save'
 
+Probe 0 'world-ui|choose|World' | Out-Null
+Start-Sleep -Milliseconds 400
 Probe 0 'world-ui|choose|Save and quit' | Out-Null
 Check (Wait-ForSessionUi 5 { (Probe 0 'world-ui|inspect') -match 'Everyone will disconnect' }) 'Save and quit asks for confirmation'
 Probe 0 "shot|$evidence\save-confirm.png" | Out-Null
-Probe 0 'world-ui|choose|Cancel' | Out-Null
-Check (Wait-ForSessionUi 5 { (Probe 0 'world-ui|inspect') -match 'World saved just now' }) 'Cancel returns to the co-op menu while hosting'
+Probe 0 'world-ui|choose|Back' | Out-Null
+Check (Wait-ForSessionUi 5 { (Probe 0 'world-ui|inspect') -match '\[World\].*<Save world>' }) 'Back returns from the confirmation to World while hosting'
 
 Probe 0 'save-destination|block' | Out-Null
 try {
@@ -69,6 +71,8 @@ $beforeQuit = [IO.File]::GetLastWriteTimeUtc($saveInfo)
 Probe 0 'close-windows' | Out-Null
 Probe 0 'world-ui|click' | Out-Null
 Start-Sleep -Milliseconds 500
+Probe 0 'world-ui|choose|World' | Out-Null
+Start-Sleep -Milliseconds 400
 Probe 0 'world-ui|choose|Save and quit' | Out-Null
 Start-Sleep -Milliseconds 400
 Probe 0 'world-ui|choose|Save and quit' | Out-Null

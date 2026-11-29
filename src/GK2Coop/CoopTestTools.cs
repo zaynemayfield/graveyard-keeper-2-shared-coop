@@ -8,7 +8,7 @@ using UnityEngine;
 namespace GK2Coop
 {
     /// <summary>
-    /// Tools for testing the co-op features by hand, in Pause > Co-op > Test tools, only when
+    /// Tools for testing the co-op features by hand, in Pause > Co-op > Help & Recovery, only when
     /// <c>[Testing] TestTools = true</c> (off by default; for test copies, not for players). One
     /// press builds a test yard around the player — a chest, crafting stations, an autopsy table
     /// and graves with bodies, a garden bed, a zombie at work — hands out a kit, starts story

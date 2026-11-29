@@ -13,6 +13,8 @@ foreach ($peer in 0,1) {
     Probe $peer 'world-ui|click' | Out-Null
 }
 Start-Sleep -Seconds 1
+Probe 0 'world-ui|choose|World' | Out-Null
+Start-Sleep -Milliseconds 400
 Check ((Probe 0 'world-ui|choose|World settings') -match 'chose') 'The host opens World settings'
 Check ((Probe 1 'world-ui|choose|World rules') -match 'chose') 'The guest opens read-only World rules'
 Start-Sleep -Seconds 1

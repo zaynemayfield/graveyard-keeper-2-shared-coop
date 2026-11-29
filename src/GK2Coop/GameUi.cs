@@ -1547,6 +1547,13 @@ namespace GK2Coop
             }
         }
 
+        internal void ResetNavigation()
+        {
+            padFocus = 0;
+            navHeld = 0;
+            ScrollToTop();
+        }
+
         /// <summary>Tests: the first button whose text contains <paramref name="text"/>.</summary>
         internal Button FindButton(string text)
         {

@@ -1,14 +1,15 @@
 # Menus, HUD, controller and translations
 
-Version 0.66.8 adds Export diagnostics to Pause > Co-op for every player and a
-host-only Host recovery page. The page lists observed connections, the scene
+**Help & Recovery** includes Export diagnostics for every player and a host-only
+Host recovery page. The page lists observed connections, the scene
 controller, world-copy transfer progress and pending item, battle and rest waits.
 It uses the existing viewing-release and return-home actions. See
 [diagnostics](diagnostics.md) for report contents and the limits of loading status.
 
 Version 0.66.7 adds party icons and names to the native world map. Their coordinates use
 the game's projection outdoors and its world-zone anchors indoors. Departed/stale players
-are hidden. Pause > Co-op has Go to, host-only Bring here and Unstuck: return home.
+are hidden. **Pause → Co-op → Party** has Go to and host-only Bring here.
+**Help & Recovery** has Unstuck: return home.
 The host's `AllowPlayerTeleport` setting controls guest travel. Travel is unavailable while
 either participant is in a scene, a fight or sleep. Denied requests show an in-game reason.
 Right-click inventory items to give a chosen quantity to a nearby player; quest/protected
@@ -26,8 +27,8 @@ toggle, the story advancement rule and a 2–8 player limit. Choose **Steam** or
 select **Host New Game** to start a new world, **Continue Hosted Game** to resume the last
 world this installation hosted, or **Host Saved Game** to pick an existing save. Hosting opens
 when the world is ready.
-For LAN, the menu displays the local IP addresses and port guests can use. The session listens
-on all IPv4 adapters. The connection preferences are written to the settings
+For LAN, the menu shows the IP addresses and port guests can use. If `[Network] ListenAddress`
+is set to a specific interface, the menu shows that address. The connection preferences are written to the settings
 (`[Network] Address`, `Port`, `Transport`, `MaxPlayers`, `NightPasses`), which the
 plugin acts on (see [architecture](README.md#architecture)). Guests can select a Steam friend or
 open **Join by LAN** to enter the host's IP address and port or fill them from a recent address.
@@ -40,11 +41,13 @@ shows the progress.
   Name tags sit over the drawn head and are left out for players in another scene.
 - **Notices.** [CoopStatus.cs](../src/GK2Coop/CoopStatus.cs): `Announce` shows a short notice;
   `Set` sets the session status shown in the panel and the join window.
-- **Pause > Co-op.** [CoopPauseEntry.cs](../src/GK2Coop/CoopPauseEntry.cs) includes Messages,
-  invitations, appearance, status and name tags, and test tools on test copies. The footer shows
-  the last world save time and the mod version. A controller can reach the F-key actions here.
+- **Pause → Co-op.** [CoopPauseEntry.cs](../src/GK2Coop/CoopPauseEntry.cs) shows **Watch scene**
+  first when someone has a joinable scene. The regular order is **Messages**, **Party**, **World**
+  for hosts or **World Rules** for guests, **Appearance & HUD**, **Help & Recovery**, then **Close**.
+  Each submenu has **Back**, and the footer shows the last save time and mod version.
 - **Host controls.** This menu shows the last world save to everyone. The host can
-  use **Save world**, **Save and quit**, **Host recovery**, and **World settings**.
+  use **Save world**, **Save and quit**, and **World settings** under **World**, and **Host recovery**
+  under **Help & Recovery**.
   Guests can read the active settings under **World rules**.
 - **Sleep status.** The HUD and bed panel report how many players are asleep, who
   is still awake and whose energy is still filling during rest.
@@ -80,7 +83,10 @@ placeholders. Developer-only screens (F8, test tools) stay English.
 (F6), `ShowNameTags` (true), `NameTagKey` (F7), `InviteKey` (F10), `ChangeLookKey` (F11),
 `ChatKey` (T), `OverlayKey` (F8, [diagnostics](diagnostics.md)); `[Coop] RecentAddresses`.
 
-**Control help** (F5 or Pause → Co-op) reports the current input lock. It also shows a brief hint for recognized movement, interaction, and work refusals. Press F5 again or click the action to release an active sleep, work, or scene lock when a recovery is available. F9 includes the last detected reason.
+**Control Help** defaults to off (`[UI] ControlHelp`). Turn it on in **Pause → Co-op → Help & Recovery**
+to see brief hints for blocked movement, interaction, and work. Choose **Open Control Help** or press
+**F5** during play to inspect the current input lock. Use the displayed recovery action or press
+F5 again when recovery is available. F9 includes the last detected reason.
 
 ## Tests
 

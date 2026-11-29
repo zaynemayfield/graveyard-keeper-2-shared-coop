@@ -89,6 +89,8 @@ try {
         Probe Host 'pause-coop|open' | Out-Null
         Probe Host 'pause-coop|click|entry' | Out-Null
         Start-Sleep -Seconds 1
+        Probe Host 'pause-coop|choose|World' | Out-Null
+        Start-Sleep -Milliseconds 400
         Check ((Probe Host 'pause-coop') -match 'Save world') 'The host has Save world in the tutorial pause menu'
         $saveFile = Join-Path $evidence "saves0\$testSlot.dat"
         $beforeSave = (Get-FileHash -LiteralPath $saveFile).Hash
@@ -104,6 +106,8 @@ try {
             $confirmed = Select-String -LiteralPath "$($paths[0])\BepInEx\LogOutput.log" -SimpleMatch 'World saved. Use Continue'
         } while (-not $confirmed -and (Get-Date) -lt $deadline)
         Check ($confirmed -and (Get-FileHash -LiteralPath $saveFile).Hash -ne $beforeSave) 'Save world writes the current host slot and confirms success'
+        Probe Host 'pause-coop|choose|Back' | Out-Null
+        Start-Sleep -Milliseconds 400
         Probe Host 'pause-coop|choose|Close' | Out-Null
         Probe Host 'fire-script-event|Event_02_Intro-Scout|131_history_start_before_1' | Out-Null
         $deadline = (Get-Date).AddSeconds(30)

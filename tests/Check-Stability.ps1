@@ -58,8 +58,12 @@ Check ((Probe 1 'count|nails_copper') -match ('player=' + ($initial-1) + '\b')) 
 
 Probe 0 'pause-coop|click|entry' | Out-Null
 Start-Sleep -Seconds 1
+Probe 0 'pause-coop|choose|Help & Recovery' | Out-Null
+Start-Sleep -Milliseconds 400
 Probe 0 'pause-coop|choose|Export diagnostics' | Out-Null
 Check (Until 8 { (Probe 0 'pause-coop') -match 'Open diagnostics folder.*Copy report path' }) 'Export displays both report shortcuts'
+Probe 0 'pause-coop|choose|Back' | Out-Null
+Start-Sleep -Milliseconds 400
 Probe 0 'pause-coop|choose|Close' | Out-Null
 
 for($i=1;$i -lt 3;$i++){Probe $i go-to-menu | Out-Null}
