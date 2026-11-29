@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace GK2Coop
 {
@@ -32,9 +33,9 @@ namespace GK2Coop
             void Title(string text);
             void Label(string text, GameUi.TextKind kind = GameUi.TextKind.Body, float width = 0f);
             bool Button(string text, float width = 0f, bool selected = true);
-            string Input(string value, int characterLimit);
+            string Input(string value, int characterLimit, float width = 0f);
             void Space(float pixels);
-            void BeginRow();
+            void BeginRow(float width = 0f);
             void EndRow();
             void ScrollToTop();
         }
@@ -46,7 +47,8 @@ namespace GK2Coop
 
             public void Label(string text, GameUi.TextKind kind = GameUi.TextKind.Body, float width = 0f)
             {
-                GUIStyle style = kind == GameUi.TextKind.Hint ? hintStyle : kind == GameUi.TextKind.Notice ? noticeStyle : bodyStyle;
+                GUIStyle style = kind == GameUi.TextKind.Hint ? hintStyle : kind == GameUi.TextKind.Notice ? noticeStyle :
+                    kind == GameUi.TextKind.Emphasis ? emphasisStyle : bodyStyle;
                 text = L.T(text);
                 if (width > 0f) GUILayout.Label(text, style, GUILayout.Width(width + 10f));
                 else GUILayout.Label(text, style);
@@ -62,9 +64,18 @@ namespace GK2Coop
                 return GUILayout.Toggle(selected, text, "Button", GUILayout.Height(30f)) != selected;
             }
 
-            public string Input(string value, int characterLimit) { return GUILayout.TextField(value ?? string.Empty, characterLimit); }
+            public string Input(string value, int characterLimit, float width = 0f)
+            {
+                return width > 0f
+                    ? GUILayout.TextField(value ?? string.Empty, characterLimit, GUILayout.Width(width))
+                    : GUILayout.TextField(value ?? string.Empty, characterLimit);
+            }
             public void Space(float pixels) { GUILayout.Space(pixels); }
-            public void BeginRow() { GUILayout.BeginHorizontal(); }
+            public void BeginRow(float width = 0f)
+            {
+                if (width > 0f) GUILayout.BeginHorizontal(GUILayout.Width(width));
+                else GUILayout.BeginHorizontal();
+            }
             public void EndRow() { GUILayout.EndHorizontal(); }
             public void ScrollToTop() { scroll = Vector2.zero; }
         }
@@ -77,10 +88,10 @@ namespace GK2Coop
             public void Title(string text) { Heading = L.T(text); }
             public void Label(string text, GameUi.TextKind kind = GameUi.TextKind.Body, float width = 0f) { Panel.Label(L.T(text), kind, width); }
             public bool Button(string text, float width = 0f, bool selected = true) { return Panel.Button(L.T(text), width, selected); }
-            public string Input(string value, int characterLimit) { return Panel.Input(value, characterLimit); }
+            public string Input(string value, int characterLimit, float width = 0f) { return Panel.Input(value, characterLimit, width); }
             // Page spacing is written in 1080p pixels; the game's UI units are twice that size.
             public void Space(float pixels) { Panel.Space(pixels * 0.5f); }
-            public void BeginRow() { Panel.BeginRow(); }
+            public void BeginRow(float width = 0f) { Panel.BeginRow(width); }
             public void EndRow() { Panel.EndRow(); }
             public void ScrollToTop() { Panel.ScrollToTop(); }
         }
@@ -97,6 +108,7 @@ namespace GK2Coop
             return gameUi.Panel.DescribePad() + " owned=" + GameUiPanel.PadOwned;
         }
         private static bool usingGameUi;
+        private static Image menuShade;
         private static GameObject entryButton;
         private static UnityEngine.UI.Button entryClick;
         private static TMPro.TextMeshProUGUI entryLabel;
@@ -119,6 +131,7 @@ namespace GK2Coop
             usingGameUi = GameUi.Ready;
             if (!usingGameUi)
             {
+                HideMenuShade();
                 return;
             }
             if (!reportedGameUi)
@@ -130,6 +143,7 @@ namespace GK2Coop
             {
                 page = Page.Closed;
                 gameUi.Panel.Hide();
+                HideMenuShade();
                 noticePanel.Hide();
                 return;
             }
@@ -152,13 +166,14 @@ namespace GK2Coop
             if (entryClicked)
             {
                 entryClicked = false;
-                page = page == Page.Closed ? Page.Root : Page.Closed;
-                confirmation = string.Empty;
+                if (page == Page.Closed) OpenChooser();
+                else page = Page.Closed;
             }
 
             if (page == Page.Closed)
             {
                 gameUi.Panel.Hide();
+                HideMenuShade();
                 bool noticeWanted = !string.IsNullOrEmpty(CoopWorkshopUpdater.Notice);
                 if (!entryShown || noticeWanted)
                 {
@@ -168,8 +183,7 @@ namespace GK2Coop
                         if (noticeWanted) noticePanel.Label(CoopWorkshopUpdater.Notice, GameUi.TextKind.Notice);
                         if (!entryShown && noticePanel.Button(CurrentModeLabel()))
                         {
-                            page = Page.Root;
-                            confirmation = string.Empty;
+                            OpenChooser();
                         }
                         noticePanel.End();
                         noticePanel.CloseClicked();
@@ -183,23 +197,21 @@ namespace GK2Coop
             }
 
             noticePanel.Hide();
-            if (!gameUi.Panel.Begin(gameUi.Heading, new Vector2(12f, 32f), 270f))
+            if (!gameUi.Panel.BeginCentered(L.T("Co-op"), MenuWidthFraction, 36f))
             {
                 return;
             }
+            ShowMenuShade(gameUi.Panel.Window);
+            gameUi.Panel.BeginHeader();
+            DrawTabs(gameUi, Mathf.Min(260f, gameUi.Panel.Window.rect.width - 40f));
+            gameUi.Panel.EndHeader();
             if (page != shownPage)
             {
                 shownPage = page;
                 gameUi.Panel.ScrollToTop();
             }
-            switch (page)
-            {
-                case Page.Root: DrawRoot(gameUi); break;
-                case Page.Host: DrawHost(gameUi); break;
-                case Page.WorldSettings: DrawWorldSettings(gameUi); break;
-                case Page.HostResult: DrawHostResult(gameUi); break;
-                case Page.Join: DrawJoin(gameUi); break;
-            }
+            gameUi.Heading = L.T("Co-op");
+            DrawPage(gameUi, page);
             gameUi.Panel.SetTitle(gameUi.Heading);
             gameUi.Panel.End();
             if (gameUi.Panel.CloseClicked())
@@ -211,6 +223,35 @@ namespace GK2Coop
                 // B on a controller: a section back to the start, the start closes the window.
                 page = page == Page.WorldSettings ? Page.Host : page == Page.Root ? Page.Closed : Page.Root;
             }
+        }
+
+        private static void OpenChooser()
+        {
+            page = Page.Root;
+            confirmation = string.Empty;
+            localAddresses = null;
+            showAddressHosting = !Steam || !CoopSteamTransportSwitch.UseSteam;
+        }
+
+        private static void ShowMenuShade(RectTransform window)
+        {
+            if (menuShade != null && menuShade.gameObject.activeSelf) return;
+            if (menuShade == null)
+            {
+                // Block the main-menu controls visible around the centered window.
+                RectTransform shade = GameUi.NewRect(window.parent, "GK2Coop.MenuShade");
+                GameUi.Stretch(shade, 0f, 0f, 0f, 0f);
+                menuShade = shade.gameObject.AddComponent<Image>();
+                menuShade.color = new Color(0f, 0f, 0f, 0.4f);
+            }
+            menuShade.gameObject.SetActive(true);
+            menuShade.transform.SetAsLastSibling();
+            window.SetAsLastSibling();
+        }
+
+        private static void HideMenuShade()
+        {
+            if (menuShade != null && menuShade.gameObject.activeSelf) menuShade.gameObject.SetActive(false);
         }
 
         /// <summary>
@@ -313,7 +354,10 @@ namespace GK2Coop
             Join
         }
 
-        private const float PanelWidth = 430f;
+        private const float MenuWidthFraction = 0.75f;
+        private const float NoticeWidth = 430f;
+        private const float FormRowWidth = 360f;
+        private const float FormLabelWidth = 140f;
 
         private static ManualLogSource log;
         private static ConfigEntry<string> startupMode;
@@ -327,13 +371,14 @@ namespace GK2Coop
         private static string portField = string.Empty;
         private static string nameField = string.Empty;
         private static string confirmation = string.Empty;
-        private static List<string> localAddresses;
+        private static List<(string Network, string Address)> localAddresses;
         private static Vector2 scroll;
         private static bool reportedFirstDraw;
 
         private static GUIStyle panelStyle;
         private static GUIStyle titleStyle;
         private static GUIStyle bodyStyle;
+        private static GUIStyle emphasisStyle;
         private static GUIStyle hintStyle;
         private static GUIStyle noticeStyle;
         private static bool followBootstrap;
@@ -365,12 +410,12 @@ namespace GK2Coop
             ui.Space(6f);
             ui.Label("Shared rest starts when", GameUi.TextKind.Body);
             ui.BeginRow();
-            if (ui.Button("Everyone sleeps", 180f, !hostSleep) && hostSleep)
+            if (ui.Button("Everyone Sleeps", 180f, !hostSleep) && hostSleep)
             {
                 NightSetting.Value = "Everyone";
                 hostSleep = false;
             }
-            if (ui.Button("I sleep", 180f, hostSleep) && !hostSleep)
+            if (ui.Button("Leader Sleeps", 180f, hostSleep) && !hostSleep)
             {
                 NightSetting.Value = "Host";
                 hostSleep = true;
@@ -443,7 +488,7 @@ namespace GK2Coop
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             try
             {
-                DrawScaled(Screen.height / scale);
+                DrawScaled(Screen.width / scale, Screen.height / scale);
             }
             finally
             {
@@ -454,37 +499,38 @@ namespace GK2Coop
         /// <summary>1 at 1080p and below, growing with the screen height.</summary>
         internal static float UiScale => Mathf.Clamp(Screen.height / 1080f, 1f, 3f);
 
-        private static void DrawScaled(float screenHeight)
+        private static void DrawScaled(float screenWidth, float screenHeight)
         {
             if (page == Page.Closed)
             {
                 if (GUI.Button(new Rect(PanelLeft, PanelTop, 170f, 34f), CurrentModeLabel()))
                 {
-                    page = Page.Root;
-                    confirmation = string.Empty;
+                    OpenChooser();
                 }
                 if (!string.IsNullOrEmpty(CoopWorkshopUpdater.Notice))
                 {
-                    GUI.Label(new Rect(PanelLeft, PanelTop + 40f, PanelWidth, 60f), CoopWorkshopUpdater.Notice, noticeStyle);
+                    GUI.Label(new Rect(PanelLeft, PanelTop + 40f, NoticeWidth, 60f), CoopWorkshopUpdater.Notice, noticeStyle);
                 }
                 return;
             }
 
-            var area = new Rect(PanelLeft, PanelTop, PanelWidth, Mathf.Min(620f, screenHeight - PanelTop - 24f));
+            Page drawingPage = page;
+            float width = screenWidth * MenuWidthFraction;
+            float height = Mathf.Min(drawingPage == Page.Root ? 230f : 620f, screenHeight - 24f);
+            var area = new Rect((screenWidth - width) * 0.5f, (screenHeight - height) * 0.5f, width, height);
             GUI.Box(area, GUIContent.none, panelStyle);
             GUILayout.BeginArea(new Rect(area.x + 14f, area.y + 12f, area.width - 28f, area.height - 24f));
+            imgui.Title("Co-op");
+            GUILayout.BeginHorizontal();
+            GUILayout.FlexibleSpace();
+            DrawTabs(imgui, Mathf.Min(260f, (width - 48f) * 0.5f));
+            GUILayout.FlexibleSpace();
+            GUILayout.EndHorizontal();
+            GUILayout.Space(8f);
             // Scrollbars appear only when the page is taller than the panel.
             scroll = GUILayout.BeginScrollView(scroll, false, false);
 
-            switch (page)
-            {
-                case Page.Root: DrawRoot(imgui); break;
-                case Page.Host: DrawHost(imgui); break;
-                case Page.WorldSettings: DrawWorldSettings(imgui); break;
-                case Page.HostResult: DrawHostResult(imgui); break;
-                case Page.Join: DrawJoin(imgui); break;
-            }
-
+            DrawPage(imgui, drawingPage);
             GUILayout.EndScrollView();
             GUILayout.EndArea();
         }
@@ -501,32 +547,46 @@ namespace GK2Coop
         /// <summary>The invite key's name, for the text that mentions it (set by the plugin).</summary>
         internal static string InviteKeyName { get; set; } = "F10";
 
-        // Sections a player opens on purpose: hosting or joining without Steam, and this PC's
-        // addresses, which stay hidden until asked for (they are easy to leak on a stream).
+        // Direct hosting is a transport selection. Direct joining expands a separate form.
         private static bool showAddressHosting;
         private static bool showAddressJoin;
-        private static bool showAddresses;
 
         private static bool Steam => CoopSteamTransportSwitch.SteamAvailable();
 
-        private static void DrawRoot(IMenuUi ui)
+        private static void DrawTabs(IMenuUi ui, float width)
         {
-            ui.Title("Co-op");
-            ui.Label("Play in one world together. One player hosts, the others join.");
-            ui.Space(10f);
-            if (ui.Button("Host a game"))
+            bool hostSelected = page == Page.Host || page == Page.HostResult || page == Page.WorldSettings;
+            bool joinSelected = page == Page.Join;
+            if (ui.Button("Host a game", width, !joinSelected) && !hostSelected)
             {
                 page = Page.Host;
-                localAddresses = null;
-                showAddresses = false;
-                showAddressHosting = !Steam || !CoopSteamTransportSwitch.UseSteam;
+                confirmation = string.Empty;
+                followBootstrap = false;
+                ui.ScrollToTop();
             }
-            ui.Space(4f);
-            if (ui.Button("Join a game"))
+            if (ui.Button("Join a game", width, !hostSelected) && !joinSelected)
             {
                 page = Page.Join;
+                confirmation = string.Empty;
+                ui.ScrollToTop();
             }
+        }
 
+        private static void DrawPage(IMenuUi ui, Page drawingPage)
+        {
+            switch (drawingPage)
+            {
+                case Page.Root: DrawRoot(ui); break;
+                case Page.Host: DrawHost(ui); break;
+                case Page.WorldSettings: DrawWorldSettings(ui); break;
+                case Page.HostResult: DrawHostResult(ui); break;
+                case Page.Join: DrawJoin(ui); break;
+            }
+        }
+
+        private static void DrawRoot(IMenuUi ui)
+        {
+            ui.Label("Play in one world together. One player hosts, the others join.");
             string plan = PlannedSession();
             if (plan != null)
             {
@@ -572,97 +632,94 @@ namespace GK2Coop
 
         private static void DrawHost(IMenuUi ui)
         {
-            ui.Title("Host a game");
             DrawNameField(ui);
             DrawNightSetting(ui);
-            if (SkipTutorialSetting != null && ui.Button("Skip opening tutorial for new games", 0f, SkipTutorialSetting.Value))
-                SkipTutorialSetting.Value = !SkipTutorialSetting.Value;
-            if (SkipTutorialSetting?.Value == true) ui.Label("Start at the crossroads with starter gear. Later tutorials still play.", GameUi.TextKind.Hint);
-            if (LeaderOnlySetting != null && ui.Button("Only the leader can advance the story.", 0f, LeaderOnlySetting.Value))
-                LeaderOnlySetting.Value = !LeaderOnlySetting.Value;
-
+            if (SkipTutorialSetting != null)
             {
                 ui.Space(6f);
-                int players = MaxPlayersSetting != null ? Mathf.Clamp(MaxPlayersSetting.Value, 2, 8) : 8;
-                ui.BeginRow();
-                ui.Label("Players", GameUi.TextKind.Body, 120f);
-                for (int option = 2; option <= 8; option++)
-                {
-                    if (ui.Button(option.ToString(), 40f, players == option) && players != option)
-                    {
-                        players = option;
-                        if (MaxPlayersSetting != null) MaxPlayersSetting.Value = option;
-                        CoopSteamLobby.MaxPlayers = option;
-                    }
-                }
-                ui.EndRow();
-                ui.Space(4f);
+                ui.Label("Skip opening tutorial for new games", GameUi.TextKind.Emphasis);
+                if (ui.Button(SkipTutorialSetting.Value ? L.T("Enabled") : L.T("Disabled"), 150f))
+                    SkipTutorialSetting.Value = !SkipTutorialSetting.Value;
+                if (SkipTutorialSetting.Value) ui.Label("Start at the crossroads with starter gear. Later tutorials still play.", GameUi.TextKind.Hint);
             }
-            if (Steam)
-            {
-                if (ui.Button("Host on Steam", 0f, !showAddressHosting))
-                {
-                    showAddressHosting = false;
-                }
-                ui.Space(4f);
-                if (ui.Button("Host without Steam", 0f, showAddressHosting))
-                {
-                    showAddressHosting = true;
-                }
-                ui.Label("Choose one connection method, then press Host.", GameUi.TextKind.Hint);
-                if (!showAddressHosting)
-                    ui.Label("Friends join from their Steam friends list or through an invite.", GameUi.TextKind.Hint);
-            }
-
-            if (!Steam || showAddressHosting)
+            if (LeaderOnlySetting != null)
             {
                 ui.Space(6f);
-                ui.Label("Others connect to this PC. That works on the same network, over a VPN such as Tailscale, or over the internet if your router forwards the port.", GameUi.TextKind.Hint);
-                string listenAddress = ListenAddressSetting?.Value.Trim();
-                if (string.IsNullOrEmpty(listenAddress))
+                ui.Label("Who can advance the story?", GameUi.TextKind.Emphasis);
+                if (ui.Button(LeaderOnlySetting.Value ? L.T("Leader Only") : L.T("Anyone"), 150f))
+                    LeaderOnlySetting.Value = !LeaderOnlySetting.Value;
+            }
+
+            ui.Space(6f);
+            int players = MaxPlayersSetting != null ? Mathf.Clamp(MaxPlayersSetting.Value, 2, 8) : 8;
+            ui.BeginRow();
+            ui.Label("Max Players:", GameUi.TextKind.Body, 160f);
+            for (int option = 2; option <= 8; option++)
+            {
+                if (ui.Button(option.ToString(), 40f, players == option) && players != option)
                 {
-                    ui.Label("Listens on both your home network and Tailscale.", GameUi.TextKind.Hint);
+                    players = option;
+                    if (MaxPlayersSetting != null) MaxPlayersSetting.Value = option;
+                    CoopSteamLobby.MaxPlayers = option;
                 }
-                else
-                {
-                    ui.BeginRow();
-                    ui.Label("Address", GameUi.TextKind.Body, 120f);
-                    ui.Label(listenAddress, GameUi.TextKind.Body);
-                    ui.EndRow();
-                }
-                ui.BeginRow();
-                ui.Label("Port", GameUi.TextKind.Body, 120f);
-                portField = ui.Input(portField, 5);
-                ui.EndRow();
-                if (ui.Button(showAddresses ? L.T("Hide my addresses") : L.T("Show my addresses")))
-                {
-                    showAddresses = !showAddresses;
-                    localAddresses = null;
-                }
-                if (showAddresses)
-                {
-                    if (localAddresses == null)
-                    {
-                        localAddresses = CollectLocalAddresses();
-                    }
-                    foreach (string entry in localAddresses)
-                    {
-                        int split = entry.LastIndexOf(' ');
-                        ui.BeginRow();
-                        ui.Label(entry);
-                        if (split > 0 && ui.Button("Copy", 56f))
-                        {
-                            GUIUtility.systemCopyBuffer = entry.Substring(split + 1).Trim();
-                            confirmation = L.T("Address copied.");
-                        }
-                        ui.EndRow();
-                    }
-                }
+            }
+            ui.EndRow();
+
+            bool steamAvailable = Steam;
+            ui.Space(6f);
+            ui.BeginRow(FormRowWidth);
+            ui.Label("Host:", GameUi.TextKind.Body, FormLabelWidth);
+            if (steamAvailable && ui.Button("Steam", 96f, !showAddressHosting)) showAddressHosting = false;
+            if (ui.Button("LAN", 96f, !steamAvailable || showAddressHosting)) showAddressHosting = true;
+            ui.EndRow();
+            if (!steamAvailable || showAddressHosting)
+            {
+                ui.Space(6f);
+                DrawPortField(ui);
+                DrawHostAddresses(ui);
+            }
+            else
+            {
+                ui.Label("Friends join from their Steam friends list or through an invite.", GameUi.TextKind.Hint);
             }
             ui.Space(4f);
             if (ui.Button(L.T("World settings"))) page = Page.WorldSettings;
             if (ui.Button("Host")) ConfigureHost();
             DrawFooter(ui);
+        }
+
+        private static void DrawHostAddresses(IMenuUi ui)
+        {
+            var listenAddress = ListenAddressSetting?.Value?.Trim();
+            var addresses = string.IsNullOrEmpty(listenAddress) || listenAddress == "0.0.0.0"
+                ? localAddresses ?? (localAddresses = CollectLocalAddresses())
+                : new List<(string Network, string Address)> { ("", listenAddress) };
+            if (addresses.Count == 0)
+            {
+                ui.Label("No usable address found.", GameUi.TextKind.Hint);
+                return;
+            }
+            foreach (var entry in addresses)
+            {
+                ui.BeginRow();
+                ui.Label("IP Address:", GameUi.TextKind.Body, FormLabelWidth);
+                ui.Label(entry.Address, GameUi.TextKind.Body, 164f);
+                if (addresses.Count > 1) ui.Label(L.T(entry.Network), GameUi.TextKind.Hint, 156f);
+                if (ui.Button("Copy"))
+                {
+                    GUIUtility.systemCopyBuffer = entry.Address;
+                    confirmation = L.T("Address copied.");
+                }
+                ui.EndRow();
+            }
+        }
+
+        private static void DrawPortField(IMenuUi ui)
+        {
+            ui.BeginRow(FormRowWidth);
+            ui.Label("Port", GameUi.TextKind.Body, FormLabelWidth);
+            portField = ui.Input(portField, 5, 72f);
+            ui.EndRow();
         }
 
         private static void DrawWorldSettings(IMenuUi ui)
@@ -700,7 +757,6 @@ namespace GK2Coop
 
         private static void DrawHostResult(IMenuUi ui)
         {
-            ui.Title("Host a game");
             ui.Label(confirmation, GameUi.TextKind.Notice);
             if (hostSetupSucceeded)
             {
@@ -749,8 +805,10 @@ namespace GK2Coop
 
         private static void DrawJoin(IMenuUi ui)
         {
-            ui.Title("Join a game");
             DrawNameField(ui);
+            ui.Space(8f);
+            if (ui.Button("Join by LAN", 0f, showAddressJoin)) showAddressJoin = !showAddressJoin;
+            if (showAddressJoin) DrawLanJoin(ui);
 
             if (Steam)
             {
@@ -776,85 +834,62 @@ namespace GK2Coop
                     }
                     ui.EndRow();
                 }
-                ui.Space(8f);
-                if (ui.Button("Join by address", 0f, !showAddressJoin))
-                {
-                    showAddressJoin = !showAddressJoin;
-                }
-            }
-
-            if (!Steam || showAddressJoin)
-            {
-                ui.Space(6f);
-                ui.Label("Address");
-                addressField = ui.Input(addressField ?? string.Empty, 64);
-                List<string> recent = Recent();
-                if (recent.Count > 0)
-                {
-                    // Joined before: one press fills the address and port.
-                    ui.Label("Recent", GameUi.TextKind.Hint);
-                    foreach (string entry in recent)
-                    {
-                        int colon = entry.LastIndexOf(':');
-                        string host = colon > 0 ? entry.Substring(0, colon) : entry;
-                        string portText = colon > 0 ? entry.Substring(colon + 1) : portField;
-                        if (ui.Button(entry))
-                        {
-                            addressField = host;
-                            portField = portText;
-                        }
-                    }
-                }
-                ui.BeginRow();
-                ui.Label("Port", GameUi.TextKind.Body, 120f);
-                portField = ui.Input(portField, 5);
-                ui.EndRow();
-                ui.Space(4f);
-                if (ui.Button("Join"))
-                {
-                    string wanted = (addressField ?? string.Empty).Trim();
-                    if (wanted.Length == 0)
-                    {
-                        confirmation = L.T("Enter the host's address first.");
-                    }
-                    else
-                    {
-                        UseTransport(wanted.StartsWith(CoopSteamTransportSwitch.SteamAddressPrefix, StringComparison.OrdinalIgnoreCase) ? "Steam" : "IP");
-                        Apply("Connect", wanted);
-                        try
-                        {
-                            CoopSaveBootstrap.Begin(wanted, (ushort)port.Value);
-                            confirmation = string.Empty;
-                            followBootstrap = true;
-                            Remember(wanted, port.Value);
-                        }
-                        catch (Exception ex)
-                        {
-                            confirmation = ex.GetBaseException().Message;
-                            log.LogWarning("Could not start save bootstrap: " + confirmation);
-                        }
-                    }
-                }
-                ui.Label("You play in a copy of the host's world. Your own saves are not touched.", GameUi.TextKind.Hint);
-                ui.Space(6f);
-                // The old path, for two PCs that already have the same save; kept small.
-                if (ui.Button("Join without copying"))
-                {
-                    string wanted = (addressField ?? string.Empty).Trim();
-                    if (wanted.Length == 0)
-                    {
-                        confirmation = L.T("Enter the host's address first.");
-                    }
-                    else
-                    {
-                        Apply("Connect", wanted);
-                        followBootstrap = false;
-                        confirmation = L.F("Done. Load the same save as the host to join {0}.", wanted);
-                    }
-                }
-                ui.Label("Only when you both have the same save.", GameUi.TextKind.Hint);
             }
             DrawFooter(ui);
+        }
+
+        private static void DrawLanJoin(IMenuUi ui)
+        {
+            ui.Space(6f);
+            ui.BeginRow(FormRowWidth);
+            ui.Label("IP Address:", GameUi.TextKind.Body, FormLabelWidth);
+            addressField = ui.Input(addressField ?? string.Empty, 64, 176f);
+            ui.EndRow();
+            DrawPortField(ui);
+            ui.Space(4f);
+            if (ui.Button("Join")) JoinByAddress();
+            ui.Label("You play in a copy of the host's world. Your own saves are not touched.", GameUi.TextKind.Hint);
+
+            List<string> recent = Recent();
+            if (recent.Count > 0)
+            {
+                ui.Space(6f);
+                ui.Label("Recent", GameUi.TextKind.Hint);
+                foreach (string entry in recent)
+                {
+                    if (!ui.Button(entry)) continue;
+                    int colon = entry.LastIndexOf(':');
+                    addressField = colon > 0 ? entry.Substring(0, colon) : entry;
+                    if (colon > 0) portField = entry.Substring(colon + 1);
+                }
+            }
+        }
+
+        private static void JoinByAddress()
+        {
+            followBootstrap = false;
+            string wanted = (addressField ?? string.Empty).Trim();
+            if (wanted.Length == 0)
+            {
+                confirmation = L.T("Enter the host's address first.");
+                return;
+            }
+            if (!ushort.TryParse(portField, out ushort wantedPort) || wantedPort == 0)
+            {
+                confirmation = L.T("Enter a port from 1 to 65535.");
+                return;
+            }
+            try
+            {
+                UseTransport(wanted.StartsWith(CoopSteamTransportSwitch.SteamAddressPrefix, StringComparison.OrdinalIgnoreCase) ? "Steam" : "IP");
+                CopyAndJoin(wanted);
+                Remember(wanted, wantedPort);
+            }
+            catch (Exception ex)
+            {
+                confirmation = Plugin.Unwrap(ex).Message;
+                log.LogWarning("Could not start save bootstrap: " + confirmation);
+            }
         }
 
         private static void DrawNameField(IMenuUi ui)
@@ -863,9 +898,9 @@ namespace GK2Coop
             {
                 try { nameField = Steamworks.SteamFriends.GetPersonaName(); } catch (Exception) { }
             }
-            ui.BeginRow();
-            ui.Label("Your name", GameUi.TextKind.Body, 120f);
-            nameField = ui.Input(nameField ?? string.Empty, 24);
+            ui.BeginRow(FormRowWidth);
+            ui.Label("Your name", GameUi.TextKind.Body, FormLabelWidth);
+            nameField = ui.Input(nameField ?? string.Empty, 24, 208f);
             ui.EndRow();
         }
 
@@ -885,19 +920,11 @@ namespace GK2Coop
                 ui.Space(8f);
                 ui.Label(confirmation, GameUi.TextKind.Notice);
             }
-            ui.Space(8f);
-            ui.BeginRow();
-            if (ui.Button("Back"))
+            if (!ui.HasOwnClose)
             {
-                page = Page.Root;
-                confirmation = string.Empty;
-                followBootstrap = false;
+                ui.Space(8f);
+                if (ui.Button("Close")) page = Page.Closed;
             }
-            if (!ui.HasOwnClose && ui.Button("Close"))
-            {
-                page = Page.Closed;
-            }
-            ui.EndRow();
         }
 
         /// <summary>
@@ -943,9 +970,9 @@ namespace GK2Coop
         /// address is deliberately not fetched, because that would mean contacting a third party
         /// without being asked.
         /// </summary>
-        private static List<string> CollectLocalAddresses()
+        private static List<(string Network, string Address)> CollectLocalAddresses()
         {
-            var found = new List<string>();
+            var found = new List<(string Network, string Address)>();
             try
             {
                 foreach (NetworkInterface adapter in NetworkInterface.GetAllNetworkInterfaces())
@@ -970,7 +997,7 @@ namespace GK2Coop
                         string label = Describe(adapter, text);
                         if (label != null)
                         {
-                            found.Add(L.T(label) + "  " + text);
+                            found.Add((label, text));
                         }
                     }
                 }
@@ -979,10 +1006,7 @@ namespace GK2Coop
             {
                 log.LogWarning("Could not read this machine's addresses: " + ex.Message);
             }
-            if (found.Count == 0)
-            {
-                found.Add(L.T("No usable address found."));
-            }
+            found.Sort((left, right) => string.CompareOrdinal(left.Network, right.Network));
             return found;
         }
 
@@ -1032,6 +1056,7 @@ namespace GK2Coop
 
             bodyStyle = new GUIStyle(GUI.skin.label) { fontSize = 13, wordWrap = true };
             bodyStyle.normal.textColor = new Color(0.92f, 0.92f, 0.94f);
+            emphasisStyle = new GUIStyle(bodyStyle) { fontStyle = FontStyle.Bold };
 
             hintStyle = new GUIStyle(bodyStyle) { fontSize = 11, fontStyle = FontStyle.Italic };
             hintStyle.normal.textColor = new Color(0.72f, 0.74f, 0.78f);

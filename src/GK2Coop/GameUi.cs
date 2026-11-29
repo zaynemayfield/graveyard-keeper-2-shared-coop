@@ -32,7 +32,8 @@ namespace GK2Coop
             Body,
             Hint,
             Header,
-            Notice
+            Notice,
+            Emphasis
         }
 
         private static ManualLogSource log;
@@ -510,6 +511,7 @@ namespace GK2Coop
         {
             // Colour after the style: the body style's grey is the game's hint colour.
             label.color = kind == TextKind.Header ? Color.white : kind == TextKind.Hint ? HintColour : kind == TextKind.Notice ? NoticeColour : BodyColour;
+            if (kind == TextKind.Emphasis) label.fontStyle |= FontStyles.Bold;
         }
 
         /// <summary>A copy of the game's dialog button: its sprite, hover and pressed text styles and sounds.</summary>
@@ -818,6 +820,7 @@ namespace GK2Coop
         private readonly List<Item> items = new List<Item>();
         private readonly Stack<Transform> parents = new Stack<Transform>();
         private RectTransform window;
+        private RectTransform fixedHeader;
         private RectTransform content;
         private ScrollRect scroll;
         private float topPadding;
@@ -827,6 +830,7 @@ namespace GK2Coop
         private bool closeClicked;
         private int cursor;
         private float width;
+        private bool centered;
 
         // Controller navigation: the panel that has it, what is focused
         private static GameUiPanel padOwner;
@@ -905,6 +909,37 @@ namespace GK2Coop
 
         internal RectTransform Window => window;
 
+        internal bool BeginCentered(string heading, float widthFraction, float headerHeight)
+        {
+            // A zero fixed width lets the horizontal anchor span size the frame with the canvas.
+            if (!Begin(heading, Vector2.zero, 0f)) return false;
+            centered = true;
+            float margin = (1f - widthFraction) * 0.5f;
+            window.anchorMin = new Vector2(margin, 0.5f);
+            window.anchorMax = new Vector2(1f - margin, 0.5f);
+            window.pivot = new Vector2(0.5f, 0.5f);
+            if (fixedHeader == null)
+            {
+                fixedHeader = GameUi.NewRect(window, "FixedHeader");
+                fixedHeader.anchorMin = new Vector2(0f, 1f);
+                fixedHeader.anchorMax = Vector2.one;
+                fixedHeader.offsetMin = new Vector2(16f, -topPadding - headerHeight);
+                fixedHeader.offsetMax = new Vector2(-14f, -topPadding);
+                fixedHeader.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
+                var row = fixedHeader.gameObject.AddComponent<HorizontalLayoutGroup>();
+                row.spacing = 6f;
+                row.childAlignment = TextAnchor.UpperCenter;
+                row.childControlWidth = row.childControlHeight = true;
+                row.childForceExpandWidth = row.childForceExpandHeight = false;
+                topPadding += headerHeight;
+                scroll.viewport.offsetMax = new Vector2(scroll.viewport.offsetMax.x, -topPadding);
+            }
+            return true;
+        }
+
+        internal void BeginHeader() { parents.Push(fixedHeader); }
+        internal void EndHeader() { parents.Pop(); }
+
         /// <summary>Starts a frame's contents. False when the game's UI parts are not available.</summary>
         internal bool Begin(string heading, Vector2 topLeft, float panelWidth)
         {
@@ -918,6 +953,7 @@ namespace GK2Coop
                 Destroy();
                 Build(layer, panelWidth);
             }
+            centered = false;
             window.gameObject.SetActive(true);
             window.anchoredPosition = new Vector2(topLeft.x, -topLeft.y);
             if (title != null && title.text != heading)
@@ -983,6 +1019,7 @@ namespace GK2Coop
                 UnityEngine.Object.Destroy(window.gameObject);
             }
             window = null;
+            fixedHeader = null;
             content = null;
             items.Clear();
         }
@@ -1064,7 +1101,8 @@ namespace GK2Coop
             // Kept every frame: reapplying the game's style on a language change resets the colour
             // and the alignment.
             GameUi.SetKind(item.Text, kind);
-            if (item.Text.alignment != TextAlignmentOptions.TopLeft) item.Text.alignment = TextAlignmentOptions.TopLeft;
+            TextAlignmentOptions alignment = centered && parents.Count == 1 ? TextAlignmentOptions.Top : TextAlignmentOptions.TopLeft;
+            if (item.Text.alignment != alignment) item.Text.alignment = alignment;
         }
 
         internal void Space(float height)
@@ -1125,9 +1163,9 @@ namespace GK2Coop
         }
 
         /// <summary>A text field showing <paramref name="value"/>; returns what the player typed.</summary>
-        internal string Input(string value, int characterLimit)
+        internal string Input(string value, int characterLimit, float fixedWidth = 0f)
         {
-            Item item = Next("input");
+            Item item = Next("input:" + characterLimit);
             if (item.Go == null)
             {
                 item.Input = GameUi.NewInput(Parent, characterLimit);
@@ -1144,8 +1182,9 @@ namespace GK2Coop
                 item.Layout = item.Go.GetComponent<LayoutElement>() ?? item.Go.AddComponent<LayoutElement>();
                 item.Layout.minHeight = 20f;
                 item.Layout.preferredHeight = 20f;
-                item.Layout.flexibleWidth = 1f;
             }
+            item.Layout.minWidth = item.Layout.preferredWidth = fixedWidth > 0f ? fixedWidth * 0.5f : -1f;
+            item.Layout.flexibleWidth = fixedWidth > 0f ? 0f : 1f;
             if (item.Input == null)
             {
                 item.Text.text = value ?? string.Empty;
@@ -1164,7 +1203,7 @@ namespace GK2Coop
             return item.Input.text;
         }
 
-        internal void BeginRow()
+        internal void BeginRow(float fixedWidth = 0f)
         {
             Item item = Next("row");
             if (item.Go == null)
@@ -1178,6 +1217,11 @@ namespace GK2Coop
                 group.childForceExpandHeight = false;
                 group.childAlignment = TextAnchor.MiddleLeft;
                 item.Go = row.gameObject;
+            }
+            if (fixedWidth > 0f || item.Layout != null)
+            {
+                if (item.Layout == null) item.Layout = item.Go.AddComponent<LayoutElement>();
+                item.Layout.preferredWidth = fixedWidth > 0f ? fixedWidth * 0.5f : -1f;
             }
             parents.Push(item.Go.transform);
         }
@@ -1202,14 +1246,14 @@ namespace GK2Coop
                 }
                 items.RemoveAt(i);
             }
-            // The frame fits its page, up to what the screen has room for below its top edge.
+            // A centered frame leaves a margin on both sides of its vertical span.
             float contentHeight = LayoutUtility.GetPreferredHeight(content);
             RectTransform layer = GameUi.Layer;
-            float room = layer == null ? maxHeight : layer.rect.height - (-window.anchoredPosition.y) - 12f;
+            float room = layer == null ? maxHeight : layer.rect.height - (centered ? 24f : 12f - window.anchoredPosition.y);
             float wanted = Mathf.Min(contentHeight + topPadding + 16f, Mathf.Max(120f, room));
             if (Mathf.Abs(window.sizeDelta.y - wanted) > 0.5f)
             {
-                window.sizeDelta = new Vector2(width, wanted);
+                window.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, wanted);
             }
             if (PadNavigation)
             {
@@ -1315,10 +1359,11 @@ namespace GK2Coop
                 padHint.textWrappingMode = TextWrappingModes.NoWrap;
                 padHint.alignment = TextAlignmentOptions.Center;
                 RectTransform rect = padHint.rectTransform;
-                rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0f);
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = new Vector2(1f, 0f);
                 rect.pivot = new Vector2(0.5f, 1f);
                 rect.anchoredPosition = new Vector2(0f, -4f);
-                rect.sizeDelta = new Vector2(width, 18f);
+                rect.sizeDelta = new Vector2(0f, 18f);
                 padHint.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
             }
             string text = (CoopInput.Icon(GameKey.Select) ?? "A ") + (L.Game("tip_select") ?? L.T("Select")) + "    " +
@@ -1366,14 +1411,22 @@ namespace GK2Coop
         /// The choice the direction leads to: the nearest one that way on screen (rows of buttons,
         /// a keyboard); when there is none that way, the previous or next in the page's order.
         /// </summary>
-        private static int Move(List<Item> choices, int from, int direction)
+        private int Move(List<Item> choices, int from, int direction)
         {
+            bool fromHeader = fixedHeader != null && choices[from].Go.transform.parent == fixedHeader;
+            if (fromHeader && direction == 1) return from;
+            if (fromHeader && direction == 2)
+            {
+                int firstBodyChoice = choices.FindIndex(item => item.Go.transform.parent != fixedHeader);
+                return firstBodyChoice < 0 ? from : firstBodyChoice;
+            }
             Vector2 origin = Centre(choices[from]);
             int best = -1;
             float bestScore = float.MaxValue;
             for (int i = 0; i < choices.Count; i++)
             {
                 if (i == from) continue;
+                if (fromHeader && choices[i].Go.transform.parent != fixedHeader) continue;
                 Vector2 d = Centre(choices[i]) - origin;
                 float along = direction == 1 ? d.y : direction == 2 ? -d.y : direction == 3 ? -d.x : d.x;
                 float across = direction <= 2 ? Mathf.Abs(d.x) : Mathf.Abs(d.y);
@@ -1389,6 +1442,7 @@ namespace GK2Coop
             {
                 return best;
             }
+            if (fromHeader) return from;
             int step = direction == 1 || direction == 3 ? -1 : 1;
             return (from + step + choices.Count) % choices.Count;
         }
@@ -1441,7 +1495,7 @@ namespace GK2Coop
         /// <summary>Scrolls the page so the focused choice is in view.</summary>
         private void KeepInView(Item focused)
         {
-            if (scroll == null || content == null || scroll.viewport == null)
+            if (scroll == null || content == null || scroll.viewport == null || !focused.Go.transform.IsChildOf(content))
             {
                 return;
             }

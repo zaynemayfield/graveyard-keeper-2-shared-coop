@@ -19,18 +19,17 @@ INSTALL
 
 PLAY OVER STEAM
 3. Host: in the main menu press "{B:Co-op}", then "{B:Host a game}". Choose the
-   number of players and press "{B:Host on Steam}". Load a save or start a new
+   number of players and press "{B:Steam}" > "{B:Host}". Load a save or start a new
    game. In the game, press F10 to invite friends.
-   In a new game, sleep one time first: friends can join only after the first
-   save.
+   Friends can join once the world is ready.
 4. Friends: accept the invite in Steam, or open "{B:Co-op}" > "{B:Join a game}"
    and press "{B:Join}" next to the host. You play in a copy of the host's world;
    your own saves are not touched.
 
 PLAY WITHOUT STEAM
-5. Host: "{B:Host a game}" > "{B:Host without Steam}" > "{B:Host}". Press
-   "{B:Show my addresses}" and give one of them to the others.
-6. Friends: "{B:Join a game}" > "{B:Join by address}", enter the address, press
+5. Host: "{B:Host a game}" > "{B:LAN}" > "{B:Host}". Share the displayed IP
+   address and port with friends, then load a save or start a new game.
+6. Friends: "{B:Join a game}" > "{B:Join by LAN}", enter the address, press
    "{B:Join}". Over the internet the host's router has to forward UDP port 8889,
    or use a VPN such as Tailscale.
 
@@ -43,7 +42,7 @@ Shared: the world, crafting, gardens, zombies, conveyors, vendors, reputation,
 the weather, the tech tree and the gems. Each player keeps their own
 inventory, money, energy, health, look, talents and position. The night passes
 only when everyone sleeps.
-The host can choose "{B:I sleep}" under "{B:Host a game}"; then the host's sleep
+The host can choose "{B:Leader Sleeps}" under "{B:Host a game}"; then the host's sleep
 passes the night for everyone.
 
 Story scenes and sermons: when a scene starts for one player, the others are asked whether
@@ -107,18 +106,17 @@ INSTALLATION
 
 ÜBER STEAM SPIELEN
 3. Host: Im Hauptmenü auf „{B:Co-op}“ und dann „{B:Host a game}“ drücken. Die
-   Spielerzahl wählen und „{B:Host on Steam}“ drücken. Einen Spielstand laden oder
+   Spielerzahl wählen und „{B:Steam}“ > „{B:Host}“ drücken. Einen Spielstand laden oder
    ein neues Spiel beginnen. Im Spiel lädt F10 Freunde ein.
-   In einem neuen Spiel zuerst einmal schlafen: Freunde können erst nach dem
-   ersten Speichern beitreten.
+   Freunde können beitreten, sobald die Welt bereit ist.
 4. Freunde: Die Einladung in Steam annehmen oder „{B:Co-op}“ > „{B:Join a game}“
    öffnen und neben dem Host „{B:Join}“ drücken. Ihr spielt in einer Kopie der
    Welt des Hosts; eure eigenen Spielstände bleiben unberührt.
 
 OHNE STEAM SPIELEN
-5. Host: „{B:Host a game}“ > „{B:Host without Steam}“ > „{B:Host}“. „{B:Show my addresses}“
-   drücken und den anderen eine davon geben.
-6. Freunde: „{B:Join a game}“ > „{B:Join by address}“, die Adresse eingeben,
+5. Host: „{B:Host a game}“ > „{B:LAN}“ > „{B:Host}“. Gib deinen Freunden die
+   angezeigte IP-Adresse und den Port. Lade dann einen Spielstand oder starte ein neues Spiel.
+6. Freunde: „{B:Join a game}“ > „{B:Join by LAN}“, die Adresse eingeben,
    „{B:Join}“ drücken. Übers Internet muss der Router des Hosts den UDP-Port 8889
    weiterleiten, oder ihr nutzt ein VPN wie Tailscale.
 
@@ -131,7 +129,7 @@ Gemeinsam: die Welt, Herstellung, Gärten, Zombies, Förderbänder, Händler, Ru
 das Wetter, der Technologiebaum und die Edelsteine. Jeder behält sein eigenes
 Inventar, Geld, Energie, Gesundheit, Aussehen, Talente und seinen Ort. Die Nacht
 vergeht erst, wenn alle schlafen.
-Der Host kann unter „{B:Host a game}“ „{B:I sleep}“ wählen; dann lässt sein Schlaf
+Der Host kann unter „{B:Host a game}“ „{B:Leader Sleeps}“ wählen; dann lässt sein Schlaf
 die Nacht für alle vergehen.
 
 Story-Szenen und Predigten: Beginnt bei einem Spieler eine Szene, werden die anderen
@@ -196,18 +194,17 @@ INSTALLATION
 
 JOUER VIA STEAM
 3. Hôte : dans le menu principal, appuie sur « {B:Co-op} », puis « {B:Host a game} ».
-   Choisis le nombre de joueurs et appuie sur « {B:Host on Steam} ». Charge une
+   Choisis le nombre de joueurs et appuie sur « {B:Steam} » > « {B:Host} ». Charge une
    sauvegarde ou commence une partie. En jeu, F10 invite tes amis.
-   Dans une nouvelle partie, dors d'abord une fois : tes amis ne peuvent
-   rejoindre qu'après la première sauvegarde.
+   Tes amis peuvent rejoindre dès que le monde est prêt.
 4. Amis : acceptez l'invitation dans Steam, ou ouvrez « {B:Co-op} » > « {B:Join a game} »
    et appuyez sur « {B:Join} » à côté de l'hôte. Vous jouez dans une copie du
    monde de l'hôte ; vos propres sauvegardes ne sont pas touchées.
 
 JOUER SANS STEAM
-5. Hôte : « {B:Host a game} » > « {B:Host without Steam} » > « {B:Host} ». Appuie sur
-   « {B:Show my addresses} » et donne l'une d'elles aux autres.
-6. Amis : « {B:Join a game} » > « {B:Join by address} », entrez l'adresse, appuyez sur
+5. Hôte : « {B:Host a game} » > « {B:LAN} » > « {B:Host} ». Donne l’adresse IP
+   et le port affichés à tes amis, puis charge une sauvegarde ou commence une partie.
+6. Amis : « {B:Join a game} » > « {B:Join by LAN} », entrez l'adresse, appuyez sur
    « {B:Join} ». Par Internet, la box de l'hôte doit rediriger le port UDP 8889,
    ou utilisez un VPN comme Tailscale.
 
@@ -220,7 +217,7 @@ Partagé : le monde, l'artisanat, les jardins, les zombies, les convoyeurs, les
 marchands, la réputation, la météo, l'arbre technologique et les gemmes.
 Chacun garde son inventaire, son argent, son énergie, sa santé, son apparence,
 ses talents et sa position. La nuit ne passe que quand tout le monde dort.
-L'hôte peut choisir « {B:I sleep} » dans « {B:Host a game} » ; son sommeil fait
+L'hôte peut choisir « {B:Leader Sleeps} » dans « {B:Host a game} » ; son sommeil fait
 alors passer la nuit pour tous.
 
 Scènes de l'histoire et sermons : quand une scène commence pour un joueur, les autres
@@ -286,18 +283,17 @@ INSTALACIÓN
 
 JUGAR POR STEAM
 3. Anfitrión: en el menú principal pulsa «{B:Co-op}» y luego «{B:Host a game}». Elige
-   el número de jugadores y pulsa «{B:Host on Steam}». Carga una partida o empieza
+   el número de jugadores y pulsa «{B:Steam}» > «{B:Host}». Carga una partida o empieza
    una nueva. En el juego, F10 invita a tus amigos.
-   En una partida nueva, duerme primero una vez: tus amigos solo pueden unirse
-   después del primer guardado.
+   Tus amigos pueden unirse cuando el mundo esté listo.
 4. Amigos: aceptad la invitación en Steam, o abrid «{B:Co-op}» > «{B:Join a game}» y
    pulsad «{B:Join}» junto al anfitrión. Jugáis en una copia del mundo del
    anfitrión; vuestras partidas guardadas no se tocan.
 
 JUGAR SIN STEAM
-5. Anfitrión: «{B:Host a game}» > «{B:Host without Steam}» > «{B:Host}». Pulsa
-   «{B:Show my addresses}» y pasa una de ellas a los demás.
-6. Amigos: «{B:Join a game}» > «{B:Join by address}», escribid la dirección y pulsad
+5. Anfitrión: «{B:Host a game}» > «{B:LAN}» > «{B:Host}». Comparte la dirección
+   IP y el puerto que aparecen. Luego carga una partida o empieza una nueva.
+6. Amigos: «{B:Join a game}» > «{B:Join by LAN}», escribid la dirección y pulsad
    «{B:Join}». Por internet, el router del anfitrión debe redirigir el puerto UDP
    8889, o usad una VPN como Tailscale.
 
@@ -310,7 +306,7 @@ Compartido: el mundo, la fabricación, los huertos, los zombis, las cintas, los
 comerciantes, la reputación, el tiempo, el árbol tecnológico y las gemas.
 Cada jugador conserva su inventario, dinero, energía, salud, aspecto, talentos y
 posición. La noche solo pasa cuando todos duermen.
-El anfitrión puede elegir «{B:I sleep}» en «{B:Host a game}»; entonces su sueño
+El anfitrión puede elegir «{B:Leader Sleeps}» en «{B:Host a game}»; entonces su sueño
 hace pasar la noche para todos.
 
 Escenas de la historia y sermones: cuando empieza una escena para un jugador, se pregunta
@@ -374,18 +370,17 @@ INSTALAÇÃO
 
 JOGAR PELA STEAM
 3. Anfitrião: no menu principal, aperte "{B:Co-op}" e depois "{B:Host a game}".
-   Escolha o número de jogadores e aperte "{B:Host on Steam}". Carregue um save ou
+   Escolha o número de jogadores e aperte "{B:Steam}" > "{B:Host}". Carregue um save ou
    comece um jogo novo. No jogo, F10 convida amigos.
-   Num jogo novo, durma uma vez antes: os amigos só podem entrar depois do
-   primeiro salvamento.
+   Os amigos podem entrar assim que o mundo estiver pronto.
 4. Amigos: aceitem o convite na Steam, ou abram "{B:Co-op}" > "{B:Join a game}" e
    apertem "{B:Join}" ao lado do anfitrião. Vocês jogam em uma cópia do mundo do
    anfitrião; seus próprios saves não são alterados.
 
 JOGAR SEM A STEAM
-5. Anfitrião: "{B:Host a game}" > "{B:Host without Steam}" > "{B:Host}". Aperte
-   "{B:Show my addresses}" e passe um deles para os outros.
-6. Amigos: "{B:Join a game}" > "{B:Join by address}", digitem o endereço e apertem
+5. Anfitrião: "{B:Host a game}" > "{B:LAN}" > "{B:Host}". Compartilhe o
+   endereço IP e a porta exibidos. Depois carregue um save ou comece um novo jogo.
+6. Amigos: "{B:Join a game}" > "{B:Join by LAN}", digitem o endereço e apertem
    "{B:Join}". Pela internet, o roteador do anfitrião precisa redirecionar a porta
    UDP 8889, ou usem uma VPN como o Tailscale.
 
@@ -398,7 +393,7 @@ Compartilhado: o mundo, a produção, as hortas, os zumbis, as esteiras, os
 vendedores, a reputação, o clima, a árvore tecnológica e as gemas. Cada
 jogador mantém seu inventário, dinheiro, energia, saúde, aparência, talentos e
 posição. A noite só passa quando todos dormem.
-O anfitrião pode escolher "{B:I sleep}" em "{B:Host a game}"; então o sono dele
+O anfitrião pode escolher "{B:Leader Sleeps}" em "{B:Host a game}"; então o sono dele
 faz a noite passar para todos.
 
 Cenas da história e sermões: quando uma cena começa para um jogador, os outros são
@@ -462,18 +457,17 @@ INSTALACJA
 
 GRA PRZEZ STEAM
 3. Gospodarz: w menu głównym naciśnij „{B:Co-op}”, a potem „{B:Host a game}”. Wybierz
-   liczbę graczy i naciśnij „{B:Host on Steam}”. Wczytaj zapis albo zacznij nową
+   liczbę graczy i naciśnij „{B:Steam}” > „{B:Host}”. Wczytaj zapis albo zacznij nową
    grę. W grze F10 zaprasza znajomych.
-   W nowej grze najpierw prześpij się raz: znajomi mogą dołączyć dopiero po
-   pierwszym zapisie.
+   Znajomi mogą dołączyć, gdy świat będzie gotowy.
 4. Znajomi: przyjmijcie zaproszenie na Steamie albo otwórzcie „{B:Co-op}” >
    „{B:Join a game}” i naciśnijcie „{B:Join}” obok gospodarza. Gracie w kopii świata
    gospodarza; wasze własne zapisy pozostają nietknięte.
 
 GRA BEZ STEAM
-5. Gospodarz: „{B:Host a game}” > „{B:Host without Steam}” > „{B:Host}”. Naciśnij
-   „{B:Show my addresses}” i podaj jeden z nich pozostałym.
-6. Znajomi: „{B:Join a game}” > „{B:Join by address}”, wpiszcie adres i naciśnijcie
+5. Gospodarz: „{B:Host a game}” > „{B:LAN}” > „{B:Host}”. Podaj znajomym
+   wyświetlony adres IP i port. Następnie wczytaj zapis albo zacznij nową grę.
+6. Znajomi: „{B:Join a game}” > „{B:Join by LAN}”, wpiszcie adres i naciśnijcie
    „{B:Join}”. Przez internet router gospodarza musi przekierować port UDP 8889,
    albo użyjcie VPN takiego jak Tailscale.
 
@@ -486,7 +480,7 @@ Wspólne: świat, wytwarzanie, ogrody, zombie, przenośniki, handlarze, reputacj
 pogoda, drzewko technologii i klejnoty. Każdy zachowuje własny ekwipunek,
 pieniądze, energię, zdrowie, wygląd, talenty i pozycję. Noc mija dopiero, gdy
 wszyscy śpią.
-Gospodarz może wybrać „{B:I sleep}” w „{B:Host a game}”; wtedy jego sen sprawia,
+Gospodarz może wybrać „{B:Leader Sleeps}” w „{B:Host a game}”; wtedy jego sen sprawia,
 że noc mija dla wszystkich.
 
 Sceny fabularne i kazania: gdy u jednego gracza zaczyna się scena, pozostali mogą ją
@@ -549,18 +543,17 @@ INSTALL['ru'] = """Graveyard Keeper 2 Кооператив {VERSION}
 
 ИГРА ЧЕРЕЗ STEAM
 3. Хост: в главном меню нажми «{B:Co-op}», затем «{B:Host a game}». Выбери число
-   игроков и нажми «{B:Host on Steam}». Загрузи сохранение или начни новую игру.
+   игроков и нажми «{B:Steam}» > «{B:Host}». Загрузи сохранение или начни новую игру.
    В игре F10 приглашает друзей.
-   В новой игре сначала поспите один раз: друзья могут присоединиться только
-   после первого сохранения.
+   Друзья могут присоединиться, когда мир будет готов.
 4. Друзья: примите приглашение в Steam или откройте «{B:Co-op}» > «{B:Join a game}»
    и нажмите «{B:Join}» рядом с хостом. Вы играете в копии мира хоста; ваши
    собственные сохранения не затрагиваются.
 
 ИГРА БЕЗ STEAM
-5. Хост: «{B:Host a game}» > «{B:Host without Steam}» > «{B:Host}». Нажми
-   «{B:Show my addresses}» и дай один из них остальным.
-6. Друзья: «{B:Join a game}» > «{B:Join by address}», введите адрес и нажмите
+5. Хост: «{B:Host a game}» > «{B:LAN}» > «{B:Host}». Сообщи друзьям
+   указанные IP-адрес и порт. Затем загрузи сохранение или начни новую игру.
+6. Друзья: «{B:Join a game}» > «{B:Join by LAN}», введите адрес и нажмите
    «{B:Join}». Через интернет роутер хоста должен перенаправлять UDP-порт 8889,
    или используйте VPN вроде Tailscale.
 
@@ -572,7 +565,7 @@ T чат - F6 состояние - F7 имена - F10 пригласить др
 Общее: мир, производство, огороды, зомби, конвейеры, торговцы, репутация, погода,
 древо технологий и самоцветы. У каждого свой инвентарь, деньги, энергия,
 здоровье, облик, таланты и позиция. Ночь проходит, только когда уснут все.
-Хост может выбрать «{B:I sleep}» в «{B:Host a game}»; тогда его сон проводит
+Хост может выбрать «{B:Leader Sleeps}» в «{B:Host a game}»; тогда его сон проводит
 ночь для всех.
 
 Сюжетные сцены и проповеди: когда у одного игрока начинается сцена, остальным предлагают
@@ -635,18 +628,17 @@ KURULUM
 
 STEAM ÜZERİNDEN OYNAMAK
 3. Kurucu: ana menüde "{B:Co-op}", sonra "{B:Host a game}" düğmesine bas. Oyuncu
-   sayısını seç ve "{B:Host on Steam}" düğmesine bas. Bir kayıt yükle ya da yeni
+   sayısını seç ve "{B:Steam}" > "{B:Host}" düğmesine bas. Bir kayıt yükle ya da yeni
    oyun başlat. Oyunda F10 arkadaşlarını davet eder.
-   Yeni bir oyunda önce bir kez uyu: arkadaşların ancak ilk kayıttan sonra
-   katılabilir.
+   Dünya hazır olduğunda arkadaşların katılabilir.
 4. Arkadaşlar: Steam'deki daveti kabul edin ya da "{B:Co-op}" > "{B:Join a game}"
    açıp kurucunun yanındaki "{B:Join}" düğmesine basın. Kurucunun dünyasının bir
    kopyasında oynarsınız; kendi kayıtlarınıza dokunulmaz.
 
 STEAM OLMADAN OYNAMAK
-5. Kurucu: "{B:Host a game}" > "{B:Host without Steam}" > "{B:Host}". "{B:Show my addresses}"
-   düğmesine bas ve birini diğerlerine ver.
-6. Arkadaşlar: "{B:Join a game}" > "{B:Join by address}", adresi girin, "{B:Join}"
+5. Kurucu: "{B:Host a game}" > "{B:LAN}" > "{B:Host}". Gösterilen IP adresini
+   ve portu arkadaşlarına ver. Ardından bir kayıt yükle ya da yeni bir oyun başlat.
+6. Arkadaşlar: "{B:Join a game}" > "{B:Join by LAN}", adresi girin, "{B:Join}"
    düğmesine basın. İnternet üzerinden kurucunun modemi UDP 8889 portunu
    yönlendirmeli ya da Tailscale gibi bir VPN kullanın.
 
@@ -659,7 +651,7 @@ Ortak olanlar: dünya, üretim, bahçeler, zombiler, konveyörler, tüccarlar, i
 hava durumu, teknoloji ağacı ve değerli taşlar. Herkes kendi envanterini, parasını,
 enerjisini, sağlığını, görünümünü, yeteneklerini ve konumunu korur. Gece ancak
 herkes uyuyunca geçer.
-Kurucu "{B:Host a game}" içinde "{B:I sleep}" seçeneğini seçebilir; o zaman
+Kurucu "{B:Host a game}" içinde "{B:Leader Sleeps}" seçeneğini seçebilir; o zaman
 kurucunun uykusu geceyi herkes için geçirir.
 
 Hikâye sahneleri ve vaazlar: Bir oyuncunun sahnesi başladığında diğerlerine izlemek
@@ -723,17 +715,17 @@ INSTALL['ja'] = """Graveyard Keeper 2 協力プレイ {VERSION}
 
 Steamで遊ぶ
 3. ホスト：メインメニューで「{B:Co-op}」→「{B:Host a game}」を押します。人数を
-   選んで「{B:Host on Steam}」を押し、セーブデータをロードするか新しいゲームを
+   選んで「{B:Steam}」 > 「{B:Host}」を押し、セーブデータをロードするか新しいゲームを
    始めます。ゲーム中は F10 でフレンドを招待できます。
-   新しいゲームでは、まず一度眠ってください。最初のセーブの後でのみフレンドが参加できます。
+   ワールドの準備ができたらフレンドが参加できます。
 4. フレンド：Steamで招待を受けるか、「{B:Co-op}」→「{B:Join a game}」を開いて
    ホストの横の「{B:Join}」を押します。ホストの世界のコピーで遊ぶので、
    自分のセーブデータはそのままです。
 
 Steamを使わずに遊ぶ
-5. ホスト：「{B:Host a game}」→「{B:Host without Steam}」→「{B:Host}」。
-   「{B:Show my addresses}」を押して、表示されたアドレスをほかの人に伝えます。
-6. フレンド：「{B:Join a game}」→「{B:Join by address}」でアドレスを入力し、
+5. ホスト：「{B:Host a game}」→「{B:LAN}」→「{B:Host}」。表示されたIPアドレスと
+   ポートをフレンドに伝え、セーブデータをロードするか新しいゲームを始めます。
+6. フレンド：「{B:Join a game}」→「{B:Join by LAN}」でアドレスを入力し、
    「{B:Join}」を押します。インターネット経由の場合は、ホストのルーターで
    UDPポート8889を転送するか、TailscaleなどのVPNを使ってください。
 
@@ -744,7 +736,7 @@ T チャット - F6 状態 - F7 名前表示 - F10 Steamのフレンドを招待
 共有されるもの：世界、クラフト、畑、ゾンビ、コンベア、商人、評判、天気、
 技術ツリー、宝石。インベントリ、お金、エネルギー、体力、見た目、
 才能、位置は各自のものです。夜は全員が眠ったときだけ明けます。
-ホストは「{B:Host a game}」で「{B:I sleep}」を選べます。その場合、ホストが眠ると
+ホストは「{B:Host a game}」で「{B:Leader Sleeps}」を選べます。その場合、ホストが眠ると
 全員の夜が明けます。
 
 ストーリーシーンと説教：誰かのシーンが始まると、他のプレイヤーに一緒に見るか尋ねます。
@@ -806,15 +798,15 @@ INSTALL['zh_cn'] = """Graveyard Keeper 2 联机合作 {VERSION}
 
 通过 Steam 游玩
 3. 房主：在主菜单按“{B:Co-op}”，再按“{B:Host a game}”。选择人数后按
-   “{B:Host on Steam}”。载入存档或开始新游戏。在游戏中按 F10 邀请好友。
-   新游戏中请先睡一觉：只有在第一次存档之后，好友才能加入。
+   “{B:Steam}” > “{B:Host}”。载入存档或开始新游戏。在游戏中按 F10 邀请好友。
+   世界准备好后，好友就可以加入。
 4. 好友：在 Steam 中接受邀请，或打开“{B:Co-op}”>“{B:Join a game}”，在房主旁边按
    “{B:Join}”。你们会在房主世界的副本中游玩，自己的存档不会被改动。
 
 不通过 Steam 游玩
-5. 房主：“{B:Host a game}”>“{B:Host without Steam}”>“{B:Host}”。按
-   “{B:Show my addresses}”，把其中一个地址告诉其他人。
-6. 好友：“{B:Join a game}”>“{B:Join by address}”，输入地址后按“{B:Join}”。
+5. 房主：“{B:Host a game}”>“{B:LAN}”>“{B:Host}”。把显示的 IP 地址和端口告诉
+   好友，然后载入存档或开始新游戏。
+6. 好友：“{B:Join a game}”>“{B:Join by LAN}”，输入地址后按“{B:Join}”。
    通过互联网连接时，房主的路由器需要转发 UDP 端口 8889，或者使用 Tailscale
    这类 VPN。
 
@@ -825,7 +817,7 @@ T 聊天 - F6 状态 - F7 名字 - F10 邀请 Steam 好友 - F11 更改外观
 共享的内容：世界、制作、菜园、僵尸、传送带、商人、声望、天气、科技树和宝石。
 每个人保留自己的物品栏、金钱、体力、生命、外观、天赋和位置。只有所有人都睡着，
 夜晚才会过去。
-房主可以在“{B:Host a game}”中选择“{B:I sleep}”，这样房主睡觉时所有人的夜晚
+房主可以在“{B:Host a game}”中选择“{B:Leader Sleeps}”，这样房主睡觉时所有人的夜晚
 都会过去。
 
 剧情场景与布道：某位玩家的剧情开始时，会询问其他玩家是否一起观看。
@@ -883,17 +875,17 @@ INSTALL['ko'] = """Graveyard Keeper 2 협동 {VERSION}
 
 Steam으로 플레이
 3. 호스트: 메인 메뉴에서 "{B:Co-op}", 이어서 "{B:Host a game}" 버튼을 누릅니다. 인원을
-   고르고 "{B:Host on Steam}" 버튼을 누른 뒤 저장 파일을 불러오거나 새 게임을
+   고르고 "{B:Steam}" > "{B:Host}" 버튼을 누른 뒤 저장 파일을 불러오거나 새 게임을
    시작합니다. 게임 중에는 F10으로 친구를 초대합니다.
-   새 게임에서는 먼저 한 번 잠을 자세요. 첫 저장 이후에만 친구가 참여할 수 있습니다.
+   월드가 준비되면 친구가 참여할 수 있습니다.
 4. 친구: Steam에서 초대를 수락하거나 "{B:Co-op}" > "{B:Join a game}" 메뉴를 열고 호스트
    옆의 "{B:Join}" 버튼을 누릅니다. 호스트 세계의 사본에서 플레이하므로 내 저장
    파일은 그대로입니다.
 
 Steam 없이 플레이
-5. 호스트: "{B:Host a game}" > "{B:Host without Steam}" > "{B:Host}". "{B:Show my addresses}" 버튼을
-   눌러 나온 주소 중 하나를 다른 사람에게 알려 줍니다.
-6. 친구: "{B:Join a game}" > "{B:Join by address}"에서 주소를 입력하고 "{B:Join}" 버튼을
+5. 호스트: "{B:Host a game}" > "{B:LAN}" > "{B:Host}". 표시된 IP 주소와 포트를
+   친구에게 알려 준 뒤 저장 파일을 불러오거나 새 게임을 시작합니다.
+6. 친구: "{B:Join a game}" > "{B:Join by LAN}"에서 주소를 입력하고 "{B:Join}" 버튼을
    누릅니다. 인터넷으로는 호스트의 공유기가 UDP 포트 8889를 포워딩해야 하며,
    Tailscale 같은 VPN을 써도 됩니다.
 
@@ -904,7 +896,7 @@ T 채팅 - F6 상태 - F7 이름표 - F10 Steam 친구 초대 - F11 외형 변�
 공유되는 것: 세계, 제작, 텃밭, 좀비, 컨베이어, 상인, 평판, 날씨, 기술 트리,
 보석. 인벤토리, 돈, 에너지, 체력, 외형, 재능, 위치는 각자의 것입니다.
 밤은 모두가 잠들어야 지나갑니다.
-호스트는 "{B:Host a game}"에서 "{B:I sleep}"을 고를 수 있습니다. 그러면 호스트가 자면
+호스트는 "{B:Host a game}"에서 "{B:Leader Sleeps}"을 고를 수 있습니다. 그러면 호스트가 자면
 모두의 밤이 지나갑니다.
 
 스토리 장면과 설교: 한 플레이어의 장면이 시작되면 다른 플레이어에게 함께 볼지 묻습니다.

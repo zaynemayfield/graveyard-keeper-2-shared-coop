@@ -19,18 +19,17 @@ sonraki açılış onu kullanır.
 
 STEAM ÜZERİNDEN OYNAMAK
 5. Kurucu: ana menüde "Ortak oyun", sonra "Oyun kur" düğmesine bas. Oyuncu
-   sayısını seç ve "Steam'de kur" düğmesine bas. Bir kayıt yükle ya da yeni
+   sayısını seç ve "Steam" > "Kur" düğmesine bas. Bir kayıt yükle ya da yeni
    oyun başlat. Oyunda F10 arkadaşlarını davet eder.
-   Yeni bir oyunda önce bir kez uyu: arkadaşların ancak ilk kayıttan sonra
-   katılabilir.
+   Dünya hazır olduğunda arkadaşların katılabilir.
 6. Arkadaşlar: Steam'deki daveti kabul edin ya da "Ortak oyun" > "Oyuna katıl"
    açıp kurucunun yanındaki "Katıl" düğmesine basın. Kurucunun dünyasının bir
    kopyasında oynarsınız; kendi kayıtlarınıza dokunulmaz.
 
 STEAM OLMADAN OYNAMAK
-7. Kurucu: "Oyun kur" > "Steam olmadan kur" > "Kur". "Adreslerimi göster"
-   düğmesine bas ve birini diğerlerine ver.
-8. Arkadaşlar: "Oyuna katıl" > "Adresle katıl", adresi girin, "Katıl"
+7. Kurucu: "Oyun kur" > "LAN" > "Kur". Gösterilen IP adresini
+   ve portu arkadaşlarına ver. Ardından bir kayıt yükle ya da yeni bir oyun başlat.
+8. Arkadaşlar: "Oyuna katıl" > "LAN üzerinden katıl", adresi girin, "Katıl"
    düğmesine basın. İnternet üzerinden kurucunun modemi UDP 8889 portunu
    yönlendirmeli ya da Tailscale gibi bir VPN kullanın.
 
@@ -43,7 +42,7 @@ Ortak olanlar: dünya, üretim, bahçeler, zombiler, konveyörler, tüccarlar, i
 hava durumu, teknoloji ağacı ve değerli taşlar. Herkes kendi envanterini, parasını,
 enerjisini, sağlığını, görünümünü, yeteneklerini ve konumunu korur. Gece ancak
 herkes uyuyunca geçer.
-Kurucu "Oyun kur" içinde "Ben uyuyunca" seçeneğini seçebilir; o zaman
+Kurucu "Oyun kur" içinde "Lider uyuyunca" seçeneğini seçebilir; o zaman
 kurucunun uykusu geceyi herkes için geçirir.
 
 Hikâye sahneleri ve vaazlar: Bir oyuncunun sahnesi başladığında diğerlerine izlemek

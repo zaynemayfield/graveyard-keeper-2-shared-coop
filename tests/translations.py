@@ -29,10 +29,6 @@ T = {}
 def row(english, fr, es, pt, pl, ru, tr, ja, zh, ko):
     T[english] = {'fr': fr, 'es': es, 'pt-br': pt, 'pl': pl, 'ru': ru, 'tr': tr, 'ja': ja, 'zh_cn': zh, 'ko': ko}
 
-row("Choose one connection method, then press Host.",
-    "Choisissez un mode de connexion, puis appuyez sur Héberger.", "Elige un método de conexión y pulsa Crear partida.", "Escolha um método de conexão e pressione Hospedar.", "Wybierz sposób połączenia, a potem naciśnij Hostuj.", "Выберите способ подключения и нажмите «Создать».", "Bir bağlantı yöntemi seçin, ardından Ev sahipliği yap'a basın.", "接続方法を選び、「ホスト」を押してください。", "选择一种连接方式，然后点击主持。", "연결 방식을 선택한 다음 호스트를 누르세요.")
-row("Listens on both your home network and Tailscale.",
-    "Écoute sur votre réseau local et sur Tailscale.", "Escucha en tu red local y en Tailscale.", "Aceita conexões pela rede local e pelo Tailscale.", "Nasłuchuje w sieci domowej i Tailscale.", "Принимает подключения из домашней сети и Tailscale.", "Hem ev ağınızı hem de Tailscale'i dinler.", "ホームネットワークとTailscaleの両方で接続を受け付けます。", "同时监听家庭网络和 Tailscale。", "홈 네트워크와 Tailscale 모두에서 연결을 수신합니다.")
 row("Enter a port from 1 to 65535.",
     "Entrez un port entre 1 et 65535.", "Introduce un puerto entre 1 y 65535.", "Insira uma porta de 1 a 65535.", "Wpisz port od 1 do 65535.", "Введите порт от 1 до 65535.", "1 ile 65535 arasında bir port girin.", "1から65535のポートを入力してください。", "请输入 1 到 65535 之间的端口。", "1에서 65535 사이의 포트를 입력하세요.")
 row("Could not start hosting: {0}",
@@ -130,11 +126,15 @@ row("Your next game joins {0}.",
     "다음 게임에서는 {0}에 참가합니다.")
 row("Your name",
     "Ton nom", "Tu nombre", "Seu nome", "Twoje imię", "Твоё имя", "Adın", "名前", "你的名字", "이름")
-row("Players",
-    "Joueurs", "Jugadores", "Jogadores", "Gracze", "Игроки", "Oyuncular", "人数", "玩家", "인원")
-row("Host on Steam",
-    "Héberger sur Steam", "Crear en Steam", "Hospedar na Steam", "Załóż przez Steam", "Создать через Steam", "Steam'de kur",
-    "Steamでホスト", "通过 Steam 创建", "Steam으로 호스트")
+row("Max Players:", "Joueurs max. :", "Máx. jugadores:", "Máx. de jogadores:", "Limit graczy:", "Макс. игроков:", "Azami oyuncu:", "最大人数：", "最多玩家：", "최대 인원:")
+row("Host:", "Héberger :", "Crear:", "Hospedar:", "Hostowanie:", "Хостинг:", "Kur:", "ホスト：", "创建：", "호스트:")
+row("Steam", *(["Steam"] * 9))
+row("LAN", "LAN", "LAN", "LAN", "LAN", "LAN", "LAN", "LAN", "局域网", "LAN")
+row("Enabled", "Activé", "Activado", "Ativado", "Włączone", "Включено", "Etkin", "有効", "启用", "켜짐")
+row("Disabled", "Désactivé", "Desactivado", "Desativado", "Wyłączone", "Выключено", "Devre dışı", "無効", "禁用", "꺼짐")
+row("Who can advance the story?", "Qui peut faire avancer l'histoire ?", "¿Quién puede avanzar la historia?", "Quem pode avançar a história?", "Kto może rozwijać fabułę?", "Кто может продвигать сюжет?", "Hikâyeyi kim ilerletebilir?", "物語を進められるのは？", "谁可以推进剧情？", "누가 이야기 진행을 할 수 있나요?")
+row("Anyone", "Tout le monde", "Cualquiera", "Qualquer um", "Każdy", "Любой игрок", "Herkes", "誰でも", "任何人", "누구나")
+row("Leader Only", "Chef uniquement", "Solo el líder", "Apenas o líder", "Tylko lider", "Только лидер", "Yalnızca lider", "リーダーのみ", "仅队长", "리더만")
 row("Friends join from their Steam friends list or through an invite.",
     "Tes amis rejoignent depuis leur liste d'amis Steam ou via une invitation.",
     "Tus amigos se unen desde su lista de amigos de Steam o con una invitación.",
@@ -145,25 +145,6 @@ row("Friends join from their Steam friends list or through an invite.",
     "フレンドはSteamのフレンドリストか招待から参加します。",
     "好友可以从 Steam 好友列表或邀请中加入。",
     "친구는 Steam 친구 목록이나 초대로 참가합니다.")
-row("Host without Steam",
-    "Héberger sans Steam", "Crear sin Steam", "Hospedar sem a Steam", "Załóż bez Steam", "Создать без Steam", "Steam olmadan kur",
-    "Steamを使わずにホスト", "不通过 Steam 创建", "Steam 없이 호스트")
-row("Others connect to this PC. That works on the same network, over a VPN such as Tailscale, or over the internet if your router forwards the port.",
-    "Les autres se connectent à ce PC. Ça marche sur le même réseau, via un VPN comme Tailscale, ou par Internet si ta box redirige le port.",
-    "Los demás se conectan a este PC. Funciona en la misma red, con una VPN como Tailscale o por internet si tu router redirige el puerto.",
-    "Os outros se conectam a este PC. Funciona na mesma rede, por uma VPN como o Tailscale ou pela internet se o seu roteador redirecionar a porta.",
-    "Pozostali łączą się z tym komputerem. Działa to w tej samej sieci, przez VPN taki jak Tailscale albo przez internet, jeśli router przekierowuje port.",
-    "Остальные подключаются к этому ПК. Это работает в одной сети, через VPN вроде Tailscale или через интернет, если роутер перенаправляет порт.",
-    "Diğerleri bu bilgisayara bağlanır. Aynı ağda, Tailscale gibi bir VPN ile ya da modemin portu yönlendiriyorsa internet üzerinden çalışır.",
-    "ほかの人がこのPCに接続します。同じネットワーク内、TailscaleなどのVPN経由、またはルーターでポートを転送していればインターネット経由で使えます。",
-    "其他人会连接到这台电脑。在同一网络中、通过 Tailscale 这类 VPN，或者在路由器转发了端口时通过互联网都可以。",
-    "다른 사람들이 이 PC에 접속합니다. 같은 네트워크, Tailscale 같은 VPN, 또는 공유기에서 포트를 포워딩했다면 인터넷으로도 됩니다.")
-row("Show my addresses",
-    "Afficher mes adresses", "Mostrar mis direcciones", "Mostrar meus endereços", "Pokaż moje adresy", "Показать мои адреса", "Adreslerimi göster",
-    "自分のアドレスを表示", "显示我的地址", "내 주소 보기")
-row("Hide my addresses",
-    "Masquer mes adresses", "Ocultar mis direcciones", "Ocultar meus endereços", "Ukryj moje adresy", "Скрыть мои адреса", "Adreslerimi gizle",
-    "自分のアドレスを隠す", "隐藏我的地址", "내 주소 숨기기")
 row("Copy",
     "Copier", "Copiar", "Copiar", "Kopiuj", "Копировать", "Kopyala", "コピー", "复制", "복사")
 row("Address copied.",
@@ -191,11 +172,11 @@ row("None right now. You can also accept an invite in Steam.",
     "지금은 없습니다. Steam에서 초대를 수락할 수도 있습니다.")
 row("Join",
     "Rejoindre", "Unirse", "Entrar", "Dołącz", "Присоединиться", "Katıl", "参加", "加入", "참가")
-row("Join by address",
-    "Rejoindre par adresse", "Unirse por dirección", "Entrar pelo endereço", "Dołącz przez adres", "Присоединиться по адресу", "Adresle katıl",
-    "アドレスで参加", "通过地址加入", "주소로 참가")
-row("Address",
-    "Adresse", "Dirección", "Endereço", "Adres", "Адрес", "Adres", "アドレス", "地址", "주소")
+row("Join by LAN",
+    "Rejoindre en LAN", "Unirse por LAN", "Entrar via LAN", "Dołącz przez LAN", "Присоединиться по LAN", "LAN üzerinden katıl",
+    "LANで参加", "通过局域网加入", "LAN으로 참가")
+row("IP Address:",
+    "Adresse IP :", "Dirección IP:", "Endereço IP:", "Adres IP:", "IP-адрес:", "IP adresi:", "IPアドレス：", "IP 地址：", "IP 주소:")
 row("Enter the host's address first.",
     "Entre d'abord l'adresse de l'hôte.", "Primero escribe la dirección del anfitrión.", "Digite primeiro o endereço do anfitrião.",
     "Najpierw wpisz adres gospodarza.", "Сначала введи адрес хоста.", "Önce kurucunun adresini gir.",
@@ -210,23 +191,6 @@ row("You play in a copy of the host's world. Your own saves are not touched.",
     "ホストの世界のコピーで遊びます。自分のセーブデータはそのままです。",
     "你会在房主世界的副本中游玩。你自己的存档不会被改动。",
     "호스트 세계의 사본에서 플레이합니다. 내 저장 파일은 그대로입니다.")
-row("Join without copying",
-    "Rejoindre sans copier", "Unirse sin copiar", "Entrar sem copiar", "Dołącz bez kopiowania", "Присоединиться без копирования", "Kopyalamadan katıl",
-    "コピーせずに参加", "不复制直接加入", "복사 없이 참가")
-row("Only when you both have the same save.",
-    "Seulement si vous avez tous les deux la même sauvegarde.", "Solo si los dos tenéis la misma partida guardada.",
-    "Só quando vocês dois têm o mesmo save.", "Tylko gdy oboje macie ten sam zapis.", "Только если у вас обоих одно и то же сохранение.",
-    "Sadece ikiniz de aynı kayda sahipseniz.", "2人が同じセーブデータを持っている場合のみ。", "仅当你们有相同的存档时。", "둘 다 같은 저장 파일이 있을 때만.")
-row("Done. Load the same save as the host to join {0}.",
-    "C'est prêt. Charge la même sauvegarde que l'hôte pour rejoindre {0}.",
-    "Listo. Carga la misma partida que el anfitrión para unirte a {0}.",
-    "Pronto. Carregue o mesmo save do anfitrião para entrar em {0}.",
-    "Gotowe. Wczytaj ten sam zapis co gospodarz, aby dołączyć do {0}.",
-    "Готово. Загрузи то же сохранение, что и хост, чтобы присоединиться к {0}.",
-    "Hazır. {0} adresine katılmak için kurucuyla aynı kaydı yükle.",
-    "準備完了。{0}に参加するには、ホストと同じセーブデータをロードしてください。",
-    "准备好了。载入和房主相同的存档即可加入 {0}。",
-    "준비됐습니다. {0}에 참가하려면 호스트와 같은 저장 파일을 불러오세요.")
 row("Watch {0}'s scene",
     "Regarder la scène de {0}", "Ver la escena de {0}", "Assistir à cena de {0}", "Obejrzyj scenę: {0}", "Смотреть сцену: {0}", "{0} adlı oyuncunun sahnesini izle", "{0}のシーンを見る", "观看 {0} 的剧情", "{0} 님의 장면 보기")
 row("Quick message",
@@ -568,9 +532,8 @@ row("The night passes when",
 row("Everyone sleeps",
     "Tout le monde dort", "Todos duermen", "Todos dormem", "Wszyscy śpią", "Спят все", "Herkes uyuyunca",
     "全員が眠る", "所有人都睡着", "모두 잠들 때")
-row("I sleep",
-    "Je dors", "Yo duermo", "Eu durmo", "Ja śpię", "Сплю я", "Ben uyuyunca",
-    "自分が眠る", "我睡着", "내가 잘 때")
+T["Everyone Sleeps"] = T["Everyone sleeps"].copy()
+row("Leader Sleeps", "Le chef dort", "El líder duerme", "O líder dorme", "Lider śpi", "Спит лидер", "Lider uyuyunca", "リーダーが眠る", "队长睡着", "리더가 잠들 때")
 row("Your sleep passes the night for everyone. The others' clock jumps ahead with yours.",
     "Ton sommeil fait passer la nuit pour tous. L'horloge des autres avance avec la tienne.",
     "Tu sueño hace pasar la noche para todos. El reloj de los demás avanza con el tuyo.",

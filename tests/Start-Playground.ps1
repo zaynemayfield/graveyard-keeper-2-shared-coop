@@ -7,7 +7,7 @@
 .DESCRIPTION
     Both windows open side by side on this desktop. In the first (host), press Continue: the
     playground loads and hosting starts by itself. In the second (joiner), open Co-op > Join a
-    game > Join by address and press 127.0.0.1:8889 under the recent addresses.
+    game > Join by LAN and press 127.0.0.1:8889 under the recent addresses.
 
     The playground's games keep their saves in testbed\GK2Coop-Saves\playground (GK2COOP_TEST_SAVE_FOLDER),
     never in your own save folder; the host copy's Continue opens the playground through
@@ -173,7 +173,7 @@ try {
     Write-Host ''
     Write-Host 'Playground is starting.'
     Write-Host '  Host window:   Continue  (hosting starts by itself)'
-    if (-not $NoJoiner) { Write-Host '  Second window: Co-op > Join a game > Join by address > 127.0.0.1:8889' }
+    if (-not $NoJoiner) { Write-Host '  Second window: Co-op > Join a game > Join by LAN > 127.0.0.1:8889' }
     Write-Host '  Test tools:    Pause > Co-op > Test tools'
     Write-Host 'Waiting for the windows to close...'
     foreach ($process in $running) { $process.WaitForExit() }

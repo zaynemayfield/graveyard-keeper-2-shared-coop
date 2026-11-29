@@ -19,18 +19,17 @@ nueva versión y el siguiente inicio la usa.
 
 JUGAR POR STEAM
 5. Anfitrión: en el menú principal pulsa «Cooperativo» y luego «Crear partida». Elige
-   el número de jugadores y pulsa «Crear en Steam». Carga una partida o empieza
+   el número de jugadores y pulsa «Steam» > «Crear». Carga una partida o empieza
    una nueva. En el juego, F10 invita a tus amigos.
-   En una partida nueva, duerme primero una vez: tus amigos solo pueden unirse
-   después del primer guardado.
+   Tus amigos pueden unirse cuando el mundo esté listo.
 6. Amigos: aceptad la invitación en Steam, o abrid «Cooperativo» > «Unirse a una partida» y
    pulsad «Unirse» junto al anfitrión. Jugáis en una copia del mundo del
    anfitrión; vuestras partidas guardadas no se tocan.
 
 JUGAR SIN STEAM
-7. Anfitrión: «Crear partida» > «Crear sin Steam» > «Crear». Pulsa
-   «Mostrar mis direcciones» y pasa una de ellas a los demás.
-8. Amigos: «Unirse a una partida» > «Unirse por dirección», escribid la dirección y pulsad
+7. Anfitrión: «Crear partida» > «LAN» > «Crear». Comparte la dirección
+   IP y el puerto que aparecen. Luego carga una partida o empieza una nueva.
+8. Amigos: «Unirse a una partida» > «Unirse por LAN», escribid la dirección y pulsad
    «Unirse». Por internet, el router del anfitrión debe redirigir el puerto UDP
    8889, o usad una VPN como Tailscale.
 
@@ -43,7 +42,7 @@ Compartido: el mundo, la fabricación, los huertos, los zombis, las cintas, los
 comerciantes, la reputación, el tiempo, el árbol tecnológico y las gemas.
 Cada jugador conserva su inventario, dinero, energía, salud, aspecto, talentos y
 posición. La noche solo pasa cuando todos duermen.
-El anfitrión puede elegir «Yo duermo» en «Crear partida»; entonces su sueño
+El anfitrión puede elegir «El líder duerme» en «Crear partida»; entonces su sueño
 hace pasar la noche para todos.
 
 Escenas de la historia y sermones: cuando empieza una escena para un jugador, se pregunta

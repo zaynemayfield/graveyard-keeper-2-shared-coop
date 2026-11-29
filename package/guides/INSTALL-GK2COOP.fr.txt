@@ -7,18 +7,17 @@ INSTALLATION
 
 JOUER VIA STEAM
 3. Hôte : dans le menu principal, appuie sur « Coop », puis « Héberger une partie ».
-   Choisis le nombre de joueurs et appuie sur « Héberger sur Steam ». Charge une
+   Choisis le nombre de joueurs et appuie sur « Steam » > « Héberger ». Charge une
    sauvegarde ou commence une partie. En jeu, F10 invite tes amis.
-   Dans une nouvelle partie, dors d'abord une fois : tes amis ne peuvent
-   rejoindre qu'après la première sauvegarde.
+   Tes amis peuvent rejoindre dès que le monde est prêt.
 4. Amis : acceptez l'invitation dans Steam, ou ouvrez « Coop » > « Rejoindre une partie »
    et appuyez sur « Rejoindre » à côté de l'hôte. Vous jouez dans une copie du
    monde de l'hôte ; vos propres sauvegardes ne sont pas touchées.
 
 JOUER SANS STEAM
-5. Hôte : « Héberger une partie » > « Héberger sans Steam » > « Héberger ». Appuie sur
-   « Afficher mes adresses » et donne l'une d'elles aux autres.
-6. Amis : « Rejoindre une partie » > « Rejoindre par adresse », entrez l'adresse, appuyez sur
+5. Hôte : « Héberger une partie » > « LAN » > « Héberger ». Donne l’adresse IP
+   et le port affichés à tes amis, puis charge une sauvegarde ou commence une partie.
+6. Amis : « Rejoindre une partie » > « Rejoindre en LAN », entrez l'adresse, appuyez sur
    « Rejoindre ». Par Internet, la box de l'hôte doit rediriger le port UDP 8889,
    ou utilisez un VPN comme Tailscale.
 
@@ -31,7 +30,7 @@ Partagé : le monde, l'artisanat, les jardins, les zombies, les convoyeurs, les
 marchands, la réputation, la météo, l'arbre technologique et les gemmes.
 Chacun garde son inventaire, son argent, son énergie, sa santé, son apparence,
 ses talents et sa position. La nuit ne passe que quand tout le monde dort.
-L'hôte peut choisir « Je dors » dans « Héberger une partie » ; son sommeil fait
+L'hôte peut choisir « Le chef dort » dans « Héberger une partie » ; son sommeil fait
 alors passer la nuit pour tous.
 
 Scènes de l'histoire et sermons : quand une scène commence pour un joueur, les autres

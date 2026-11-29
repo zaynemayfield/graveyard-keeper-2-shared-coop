@@ -64,13 +64,13 @@ try {
         Click 'Host a game'
         if ($scenario -eq 'ready') {
             $menu = Probe 'menu-ui'
-            if ($menu -match '<Host without Steam>') {
-                Click 'Host on Steam'
-                Check ((Probe 'menu-ui') -notmatch '\| Port \|') 'Steam selection hides the direct connection fields'
-                Click 'Host without Steam'
-                Check ((Probe 'menu-ui') -match '\| Port \|') 'Direct selection reveals the port'
-                Click 'Host without Steam'
-                Check ((Probe 'menu-ui') -match '\| Port \|') 'Selecting direct hosting again keeps it selected'
+            if ($menu -match '<Steam>') {
+                Click 'Steam'
+                Check ((Probe 'menu-ui') -notmatch '\| Port \||IP Address:') 'Steam selection hides the LAN connection fields'
+                Click 'LAN'
+                Check ((Probe 'menu-ui') -match '\| Port \|.*(?:IP Address:|No usable address found)') 'LAN selection reveals the port and reports the local address'
+                Click 'LAN'
+                Check ((Probe 'menu-ui') -match '\| Port \|') 'Selecting LAN hosting again keeps it selected'
             }
             foreach ($badPort in @('0','65536','abc')) {
                 Probe ('menu-host-port|' + $badPort) | Out-Null

@@ -7,18 +7,17 @@ INSTALAÇÃO
 
 JOGAR PELA STEAM
 3. Anfitrião: no menu principal, aperte "Co-op" e depois "Hospedar partida".
-   Escolha o número de jogadores e aperte "Hospedar na Steam". Carregue um save ou
+   Escolha o número de jogadores e aperte "Steam" > "Hospedar". Carregue um save ou
    comece um jogo novo. No jogo, F10 convida amigos.
-   Num jogo novo, durma uma vez antes: os amigos só podem entrar depois do
-   primeiro salvamento.
+   Os amigos podem entrar assim que o mundo estiver pronto.
 4. Amigos: aceitem o convite na Steam, ou abram "Co-op" > "Entrar em uma partida" e
    apertem "Entrar" ao lado do anfitrião. Vocês jogam em uma cópia do mundo do
    anfitrião; seus próprios saves não são alterados.
 
 JOGAR SEM A STEAM
-5. Anfitrião: "Hospedar partida" > "Hospedar sem a Steam" > "Hospedar". Aperte
-   "Mostrar meus endereços" e passe um deles para os outros.
-6. Amigos: "Entrar em uma partida" > "Entrar pelo endereço", digitem o endereço e apertem
+5. Anfitrião: "Hospedar partida" > "LAN" > "Hospedar". Compartilhe o
+   endereço IP e a porta exibidos. Depois carregue um save ou comece um novo jogo.
+6. Amigos: "Entrar em uma partida" > "Entrar via LAN", digitem o endereço e apertem
    "Entrar". Pela internet, o roteador do anfitrião precisa redirecionar a porta
    UDP 8889, ou usem uma VPN como o Tailscale.
 
@@ -31,7 +30,7 @@ Compartilhado: o mundo, a produção, as hortas, os zumbis, as esteiras, os
 vendedores, a reputação, o clima, a árvore tecnológica e as gemas. Cada
 jogador mantém seu inventário, dinheiro, energia, saúde, aparência, talentos e
 posição. A noite só passa quando todos dormem.
-O anfitrião pode escolher "Eu durmo" em "Hospedar partida"; então o sono dele
+O anfitrião pode escolher "O líder dorme" em "Hospedar partida"; então o sono dele
 faz a noite passar para todos.
 
 Cenas da história e sermões: quando uma cena começa para um jogador, os outros são

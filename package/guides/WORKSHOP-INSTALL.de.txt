@@ -19,18 +19,17 @@ neue Version, und der nächste Start verwendet sie.
 
 ÜBER STEAM SPIELEN
 5. Host: Im Hauptmenü auf „Koop“ und dann „Spiel hosten“ drücken. Die
-   Spielerzahl wählen und „Über Steam hosten“ drücken. Einen Spielstand laden oder
+   Spielerzahl wählen und „Steam“ > „Hosten“ drücken. Einen Spielstand laden oder
    ein neues Spiel beginnen. Im Spiel lädt F10 Freunde ein.
-   In einem neuen Spiel zuerst einmal schlafen: Freunde können erst nach dem
-   ersten Speichern beitreten.
+   Freunde können beitreten, sobald die Welt bereit ist.
 6. Freunde: Die Einladung in Steam annehmen oder „Koop“ > „Spiel beitreten“
    öffnen und neben dem Host „Beitreten“ drücken. Ihr spielt in einer Kopie der
    Welt des Hosts; eure eigenen Spielstände bleiben unberührt.
 
 OHNE STEAM SPIELEN
-7. Host: „Spiel hosten“ > „Ohne Steam hosten“ > „Hosten“. „Meine Adressen zeigen“
-   drücken und den anderen eine davon geben.
-8. Freunde: „Spiel beitreten“ > „Über Adresse beitreten“, die Adresse eingeben,
+7. Host: „Spiel hosten“ > „LAN“ > „Hosten“. Gib deinen Freunden die
+   angezeigte IP-Adresse und den Port. Lade dann einen Spielstand oder starte ein neues Spiel.
+8. Freunde: „Spiel beitreten“ > „Über LAN beitreten“, die Adresse eingeben,
    „Beitreten“ drücken. Übers Internet muss der Router des Hosts den UDP-Port 8889
    weiterleiten, oder ihr nutzt ein VPN wie Tailscale.
 
@@ -43,7 +42,7 @@ Gemeinsam: die Welt, Herstellung, Gärten, Zombies, Förderbänder, Händler, Ru
 das Wetter, der Technologiebaum und die Edelsteine. Jeder behält sein eigenes
 Inventar, Geld, Energie, Gesundheit, Aussehen, Talente und seinen Ort. Die Nacht
 vergeht erst, wenn alle schlafen.
-Der Host kann unter „Spiel hosten“ „Ich schlafe“ wählen; dann lässt sein Schlaf
+Der Host kann unter „Spiel hosten“ „Anführer schläft“ wählen; dann lässt sein Schlaf
 die Nacht für alle vergehen.
 
 Story-Szenen und Predigten: Beginnt bei einem Spieler eine Szene, werden die anderen

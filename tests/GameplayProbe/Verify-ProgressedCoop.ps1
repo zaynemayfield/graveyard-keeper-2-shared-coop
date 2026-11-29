@@ -453,15 +453,18 @@ try {
             Probe Client "shot|$(Join-Path $OutputPath 'nav-2-coop-root.png')" | Out-Null
             $before = Focused
             $first = $m
-            Pad 'DDown'
-            $m = MenuPad; $nav.Add("DDown in window: $m")
+            Pad 'DRight'
+            $m = MenuPad; $nav.Add("DRight in window: $m")
             Check ($m -ne $first -and (Focused) -eq $before) "The pad moves the choice in the co-op window, not in the main menu under it ($m)"
-            Pad 'DUp'
-            $m = MenuPad; $nav.Add("DUp: $m")
+            Pad 'DLeft'
+            $m = MenuPad; $nav.Add("DLeft: $m")
             Pad 'A'
             Start-Sleep -Seconds 1
             $m = MenuPad; $nav.Add("A on first: $m")
             Check ($m -match 'page=(Host|Join)') "A opens the chosen section ($m)"
+            Pad 'DDown'
+            $m = MenuPad
+            Check ($m -match '\{input\}') "Down moves from the tabs to the name field ($m)"
             if ($m -match '\{input\}') {
                 # No Steam keyboard outside Big Picture: the mod's own opens; the pad types on it.
                 Pad 'A'
@@ -504,7 +507,7 @@ try {
             Probe Client 'menu-ui|open|Join' | Out-Null
             Start-Sleep -Seconds 1
             $j = (((Probe Client 'menu-ui|describe') -split "`n") | Where-Object { $_ -like 'MENU-UI *' }) -join ''
-            if ($j -notmatch '10\.0\.0\.9:8890') { Probe Client 'menu-ui|click|Join by address' | Out-Null; Start-Sleep -Seconds 1; $j = (((Probe Client 'menu-ui|describe') -split "`n") | Where-Object { $_ -like 'MENU-UI *' }) -join '' }
+            if ($j -notmatch '10\.0\.0\.9:8890') { Probe Client 'menu-ui|click|Join by LAN' | Out-Null; Start-Sleep -Seconds 1; $j = (((Probe Client 'menu-ui|describe') -split "`n") | Where-Object { $_ -like 'MENU-UI *' }) -join '' }
             Probe Client 'menu-ui|click|10.0.0.9:8890' | Out-Null
             Start-Sleep -Seconds 1
             $j2 = (((Probe Client 'menu-ui|describe') -split "`n") | Where-Object { $_ -like 'MENU-UI *' }) -join ''
@@ -544,28 +547,28 @@ try {
             $state = MenuUi 'describe'
             $menuLog.Add("host: $state")
             Check ($state -match 'page=Host' -and $state -match '\{') "The host page shows the game's input fields ($state)"
-            Check ($state -notmatch '\d+\.\d+\.\d+\.\d+') "The host page shows no address until asked ($state)"
             Shot 'menu-2-host.png'
-            $menuLog.Add((MenuUi 'click' 'Host without Steam'))
-            Start-Sleep -Seconds 1
-            $menuLog.Add((MenuUi 'click' 'Show my addresses'))
+            $menuLog.Add((MenuUi 'click' 'LAN'))
             Start-Sleep -Seconds 1
             $state = MenuUi 'describe'
             $menuLog.Add("addresses: $state")
-            Check ($state -match '<Hide my addresses>' -and $state -match '\d+\.\d+\.\d+\.\d+  ?' -and $state -notmatch '172\.29\.') "Show my addresses lists the usable ones, not the virtual machine's ($state)"
+            Check ($state -match '\| Port \|.*IP Address:.*\d+\.\d+\.\d+\.\d+' -and $state -notmatch '172\.29\.') "LAN hosting shows the port and usable local addresses ($state)"
             Shot 'menu-2b-host-addresses.png'
-            MenuUi 'open' 'Join' | Out-Null
+            $menuLog.Add((MenuUi 'click' 'Join a game'))
             Start-Sleep -Seconds 1
-            $menuLog.Add((MenuUi 'click' 'Join by address'))
+            $state = MenuUi 'describe'
+            Check ($state -match 'page=Join.*<Host a game>.*<Join a game>.*Your name.*<Join by LAN>' -and $state -notmatch 'IP Address:') "Join shows both tabs and keeps LAN fields collapsed ($state)"
+            $menuLog.Add((MenuUi 'click' 'Join by LAN'))
             Start-Sleep -Seconds 1
             $state = MenuUi 'describe'
             $menuLog.Add("join: $state")
+            Check ($state -match 'IP Address:.*Port.*<Join>' -and $state -notmatch '<Back>|<Join without copying>') "LAN shows a single join flow ($state)"
             Shot 'menu-3-join.png'
-            $menuLog.Add((MenuUi 'click' 'Back'))
+            $menuLog.Add((MenuUi 'click' 'Host a game'))
             Start-Sleep -Seconds 1
             $state = MenuUi 'describe'
-            $menuLog.Add("back: $state")
-            Check ($state -match 'page=Root') "Back returns to the first page ($state)"
+            $menuLog.Add("host tab: $state")
+            Check ($state -match 'page=Host') "The Host tab switches back to the host setup ($state)"
             foreach ($path in 'ButtonsContent/DialogueButtonPrefab', 'GK2Coop.Menu', 'Vertical Group/GK2CoopButton') {
                 $tree = Probe Client "ui-tree|$path"
                 Add-Content -LiteralPath (Join-Path $OutputPath 'ui-tree.txt') -Value $tree
@@ -607,13 +610,13 @@ try {
                     Start-Sleep -Seconds 3
                     MenuUi 'open' 'Host' | Out-Null
                     Start-Sleep -Seconds 1
-                    MenuUi 'click' 'Host without Steam' | Out-Null
+                    MenuUi 'click' 'LAN' | Out-Null
                     Start-Sleep -Seconds 1
                     $b = ((((Probe Client 'ui-bounds') -split "`n") | Where-Object { $_ -like 'UI-BOUNDS *' }) -join '')
                     $menuLog.Add("$size host page: $b")
                     Check ($b -match 'GK2Coop.Menu=\[[^\]]* in\]' -and $b -notmatch ' OUT\]') "At $size ($($layouts[$size]) layout) the co-op window fits ($b)"
                     Shot "res-$($layouts[$size])-menu.png"
-                    MenuUi 'click' 'Host without Steam' | Out-Null
+                    MenuUi 'click' 'LAN' | Out-Null
                     MenuUi 'open' 'Closed' | Out-Null
                     StatusUi 'copy|0.6' | Out-Null
                     Start-Sleep -Seconds 1
@@ -662,13 +665,12 @@ try {
                     # Open every section whatever state the last language left it in, so the longest
                     # texts and the address list are checked in each language.
                     MenuUi 'open' 'Host' | Out-Null; Start-Sleep -Seconds 1
-                    if ((MenuUi 'describe') -notmatch '\{8889\}') { MenuUi 'click' 'Host without Steam' | Out-Null; Start-Sleep -Seconds 1 }
-                    if ((MenuUi 'describe') -notmatch '\d+\.\d+\.\d+\.\d+') { MenuUi 'click' 'Show my addresses' | Out-Null; Start-Sleep -Seconds 1 }
+                    if ((MenuUi 'describe') -notmatch '\{8889\}') { MenuUi 'click' 'LAN' | Out-Null; Start-Sleep -Seconds 1 }
                     $hostPage = MenuUi 'describe'
                     $g2 = Glyphs
                     Shot "tr-$id-host.png"
                     MenuUi 'open' 'Join' | Out-Null; Start-Sleep -Seconds 1
-                    if ((MenuUi 'describe') -notmatch '\{127\.0\.0\.1\}') { MenuUi 'click' 'Join by address' | Out-Null; Start-Sleep -Seconds 1 }
+                    if ((MenuUi 'describe') -notmatch '\{127\.0\.0\.1\}') { MenuUi 'click' 'Join by LAN' | Out-Null; Start-Sleep -Seconds 1 }
                     $joinPage = MenuUi 'describe'
                     $g3 = Glyphs
                     Shot "tr-$id-join.png"

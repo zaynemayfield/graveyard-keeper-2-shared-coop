@@ -19,13 +19,18 @@ the pause menu, full controller support, and every text in the game's eleven lan
 
 ## Co-op menu
 
-[CoopMenu.cs](../src/GK2Coop/CoopMenu.cs). A "Co-op" button in the main menu opens pages to host
-(players 2 to 8, "Host on Steam" or without Steam, the night rule) or join (Steam friends who
-host, by address, recent addresses). It does not start the game itself: the player then presses
-New Game or Continue as always, and the choice is written to the settings
+[CoopMenu.cs](../src/GK2Coop/CoopMenu.cs). The main menu's **Co-op** button opens a centered window
+that spans 75% of the view. **Host a game** and **Join a game** stay visible side by side at the top
+and highlight the selected tab. The Host tab offers a shared-rest rule, the opening tutorial
+toggle, the story advancement rule and a 2–8 player limit. Choose **Steam** or **LAN** and press
+**Host** to prepare hosting. Then start a world with **Continue**, **Load** or **New Game**.
+For LAN, the menu displays the local IP addresses and port guests can use. The session listens
+on all IPv4 adapters. That choice is written to the settings
 (`[Network] StartupMode`, `Address`, `Port`, `Transport`, `MaxPlayers`, `NightPasses`), which the
-plugin acts on (see [architecture](README.md#architecture)). The join window with the two
-keeper heads is [CoopProgressWindow.cs](../src/GK2Coop/CoopProgressWindow.cs).
+plugin acts on (see [architecture](README.md#architecture)). Guests can select a Steam friend or
+open **Join by LAN** to enter the host's IP address and port or fill them from a recent address.
+Both paths copy and load the host's world. [CoopProgressWindow.cs](../src/GK2Coop/CoopProgressWindow.cs)
+shows the progress.
 
 ## In the game
 

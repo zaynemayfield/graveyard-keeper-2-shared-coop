@@ -7,18 +7,17 @@ INSTALACJA
 
 GRA PRZEZ STEAM
 3. Gospodarz: w menu głównym naciśnij „Co-op”, a potem „Załóż grę”. Wybierz
-   liczbę graczy i naciśnij „Załóż przez Steam”. Wczytaj zapis albo zacznij nową
+   liczbę graczy i naciśnij „Steam” > „Załóż”. Wczytaj zapis albo zacznij nową
    grę. W grze F10 zaprasza znajomych.
-   W nowej grze najpierw prześpij się raz: znajomi mogą dołączyć dopiero po
-   pierwszym zapisie.
+   Znajomi mogą dołączyć, gdy świat będzie gotowy.
 4. Znajomi: przyjmijcie zaproszenie na Steamie albo otwórzcie „Co-op” >
    „Dołącz do gry” i naciśnijcie „Dołącz” obok gospodarza. Gracie w kopii świata
    gospodarza; wasze własne zapisy pozostają nietknięte.
 
 GRA BEZ STEAM
-5. Gospodarz: „Załóż grę” > „Załóż bez Steam” > „Załóż”. Naciśnij
-   „Pokaż moje adresy” i podaj jeden z nich pozostałym.
-6. Znajomi: „Dołącz do gry” > „Dołącz przez adres”, wpiszcie adres i naciśnijcie
+5. Gospodarz: „Załóż grę” > „LAN” > „Załóż”. Podaj znajomym
+   wyświetlony adres IP i port. Następnie wczytaj zapis albo zacznij nową grę.
+6. Znajomi: „Dołącz do gry” > „Dołącz przez LAN”, wpiszcie adres i naciśnijcie
    „Dołącz”. Przez internet router gospodarza musi przekierować port UDP 8889,
    albo użyjcie VPN takiego jak Tailscale.
 
@@ -31,7 +30,7 @@ Wspólne: świat, wytwarzanie, ogrody, zombie, przenośniki, handlarze, reputacj
 pogoda, drzewko technologii i klejnoty. Każdy zachowuje własny ekwipunek,
 pieniądze, energię, zdrowie, wygląd, talenty i pozycję. Noc mija dopiero, gdy
 wszyscy śpią.
-Gospodarz może wybrać „Ja śpię” w „Załóż grę”; wtedy jego sen sprawia,
+Gospodarz może wybrać „Lider śpi” w „Załóż grę”; wtedy jego sen sprawia,
 że noc mija dla wszystkich.
 
 Sceny fabularne i kazania: gdy u jednego gracza zaczyna się scena, pozostali mogą ją
