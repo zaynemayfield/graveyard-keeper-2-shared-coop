@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using BepInEx.Configuration;
 using BepInEx.Logging;
+using LazyBearTechnology;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -16,9 +18,8 @@ namespace GK2Coop
     /// "Co-op" button added to the main menu's list; IMGUI remains as the fallback when the game's
     /// parts cannot be found, so a changed game never leaves the player without the menu.
     ///
-    /// It deliberately does not start the game itself. The player picks host or join, and then
-    /// presses New Game or Continue exactly as they always would — the normal menu and intro flow
-    /// stays intact, which has been a requirement of this project from the start.
+    /// Hosting starts a world through the game's own new-game or saved-game flow. Network startup
+    /// waits for that world to become ready.
     ///
     /// Choices are written straight to the plugin's config, so they persist to the next session
     /// and remain editable by hand for anyone who prefers that.
@@ -127,6 +128,13 @@ namespace GK2Coop
             {
                 return;
             }
+            bool atMainMenu = onMainMenu();
+            if (HostRequested)
+            {
+                // A launch abandoned before the world is ready should not host the next game.
+                if (!atMainMenu) hostLaunchLeftMenu = true;
+                else if (hostLaunchLeftMenu) HostRequested = false;
+            }
             usingGameUi = GameUi.Ready;
             if (!usingGameUi)
             {
@@ -138,7 +146,7 @@ namespace GK2Coop
                 reportedGameUi = true;
                 log.LogInfo("Co-op menu drawn in the game's own style.");
             }
-            if (!onMainMenu())
+            if (!atMainMenu)
             {
                 page = Page.Closed;
                 gameUi.Panel.Hide();
@@ -219,7 +227,8 @@ namespace GK2Coop
             if (gameUi.Panel.BackPressed() && (page != Page.WorldSettings || !CoopWorldSettingsMenu.CloseStackLimits(gameUi)))
             {
                 // B on a controller: a section back to the start, the start closes the window.
-                page = page == Page.WorldSettings ? Page.Host : page == Page.Root ? Page.Closed : Page.Root;
+                page = page == Page.WorldSettings || page == Page.HostSaves || page == Page.HostResult ? Page.Host :
+                    page == Page.Root ? Page.Closed : Page.Root;
             }
         }
 
@@ -347,6 +356,7 @@ namespace GK2Coop
             Closed,
             Root,
             Host,
+            HostSaves,
             HostResult,
             WorldSettings,
             Join
@@ -395,6 +405,10 @@ namespace GK2Coop
         internal static ConfigEntry<bool> LeaderOnlySetting { get; set; }
         internal static ConfigEntry<bool> SkipTutorialSetting { get; set; }
         internal static ConfigEntry<string> ListenAddressSetting { get; set; }
+        internal static ConfigEntry<string> LastHostedSlot { get; set; }
+        internal static bool HostRequested { get; set; }
+        private static bool hostLaunchLeftMenu;
+        private static List<SaveSlotData> hostSaves;
 
         /// <summary>Network.NightPasses: "Everyone" or "Host" (<see cref="CoopSleepSync.HostNightRule"/>).</summary>
         internal static ConfigEntry<string> NightSetting { get; set; }
@@ -553,7 +567,8 @@ namespace GK2Coop
 
         private static bool Steam => CoopSteamTransportSwitch.SteamAvailable();
 
-        private static string MenuHeading(Page drawingPage) => drawingPage == Page.WorldSettings ? L.T("World settings") : L.T("Co-op");
+        private static string MenuHeading(Page drawingPage) => drawingPage == Page.WorldSettings ? L.T("World settings") :
+            drawingPage == Page.HostSaves ? L.T("Host Saved Game") : L.T("Co-op");
 
         private static void DrawMenuTabs(IMenuUi ui, Page drawingPage)
         {
@@ -566,7 +581,7 @@ namespace GK2Coop
 
         private static void DrawTabs(IMenuUi ui, float width)
         {
-            bool hostSelected = page == Page.Host || page == Page.HostResult || page == Page.WorldSettings;
+            bool hostSelected = page == Page.Host || page == Page.HostSaves || page == Page.HostResult || page == Page.WorldSettings;
             bool joinSelected = page == Page.Join;
             if (ui.Button("Host a game", width, !joinSelected) && !hostSelected)
             {
@@ -589,6 +604,7 @@ namespace GK2Coop
             {
                 case Page.Root: DrawRoot(ui); break;
                 case Page.Host: DrawHost(ui); break;
+                case Page.HostSaves: DrawHostSaves(ui); break;
                 case Page.WorldSettings: CoopWorldSettingsMenu.Draw(ui, lobby: true, readOnly: false); break;
                 case Page.HostResult: DrawHostResult(ui); break;
                 case Page.Join: DrawJoin(ui); break;
@@ -695,7 +711,13 @@ namespace GK2Coop
             }
             ui.Space(4f);
             if (ui.Button(L.T("World settings"))) page = Page.WorldSettings;
-            if (ui.Button("Host")) ConfigureHost();
+            bool inlineLaunch = ui.ContentWidth >= 860f;
+            if (inlineLaunch) ui.BeginRow();
+            if (ui.Button("Host New Game", inlineLaunch ? 280f : 0f)) StartHostNewGame();
+            if (ui.Button("Continue Hosted Game", inlineLaunch ? 280f : 0f)) ContinueHostedGame();
+            if (ui.Button("Host Saved Game", inlineLaunch ? 280f : 0f)) OpenHostSaves();
+            if (inlineLaunch) ui.EndRow();
+            ui.Label("Friends can join after your world has loaded.", GameUi.TextKind.Hint);
             DrawFooter(ui);
         }
 
@@ -733,50 +755,126 @@ namespace GK2Coop
             ui.EndRow();
         }
 
-        private static bool hostSetupSucceeded;
-
-        private static void ConfigureHost()
+        private static void ValidateHostPort()
         {
-            hostSetupSucceeded = false;
+            if ((!Steam || showAddressHosting) && (!ushort.TryParse(portField, out ushort parsed) || parsed == 0))
+                throw new InvalidOperationException(L.T("Enter a port from 1 to 65535."));
+        }
+
+        private static bool PrepareHost()
+        {
             try
             {
-                // Reject the entered value instead of silently using the previous port.
-                if ((!Steam || showAddressHosting) &&
-                    (!ushort.TryParse(portField, out ushort parsed) || parsed == 0))
-                    throw new InvalidOperationException(L.T("Enter a port from 1 to 65535."));
+                ValidateHostPort();
                 UseTransport(!Steam || showAddressHosting ? "IP" : "Steam");
                 CoopSteamLobby.MaxPlayers = CoopPartyRules.MaxPlayers;
-                Apply("Host", "0.0.0.0");
-                hostSetupSucceeded = true;
-                confirmation = L.T("Hosting is configured. Load a world to start.");
+                ApplyConnectionSettings("0.0.0.0");
+                hostLaunchLeftMenu = false;
+                HostRequested = true;
+                armStartupAction?.Invoke();
+                return true;
             }
             catch (Exception ex)
             {
-                confirmation = L.F("Could not start hosting: {0}", Plugin.Unwrap(ex).Message);
-                log.LogWarning(confirmation);
+                HostLaunchError(ex);
+                return false;
             }
-            // A separate, short page guarantees feedback is visible even when the address list
-            // has scrolled the form's footer off screen. No listener exists on the main menu.
+        }
+
+        private static void HostLaunchError(Exception ex)
+        {
+            HostRequested = false;
+            confirmation = L.F("Could not start hosting: {0}", Plugin.Unwrap(ex).Message);
+            log.LogWarning(confirmation);
             page = Page.HostResult;
+        }
+
+        private static void StartHostNewGame()
+        {
+            if (!PrepareHost()) return;
+            try
+            {
+                LazyUI.GetWindow<UIMainMenuWindow>().OnStartNewGameButtonClicked();
+                page = Page.Closed;
+            }
+            catch (Exception ex) { HostLaunchError(ex); }
+        }
+
+        private static IEnumerable<SaveSlotData> HostableSaves() => SaveSystem.SaveSlotDataList.Where(slot =>
+            CoopSaveBootstrap.IsHostSaveName(slot?.slotName) && !slot.IsDemoSlotDeleted && SaveSystem.CanLoadSaveSlot(slot));
+
+        private static void ContinueHostedGame()
+        {
+            string slotName = LastHostedSlot?.Value;
+            SaveSlotData slot = string.IsNullOrEmpty(slotName) ? null : HostableSaves().FirstOrDefault(save => save.slotName == slotName);
+            if (slot != null) LoadHostedGame(slot);
+            else
+            {
+                confirmation = L.T("No hosted game to continue yet.");
+                page = Page.HostResult;
+            }
+        }
+
+        private static void OpenHostSaves()
+        {
+            hostSaves = HostableSaves().OrderByDescending(slot => slot.GetSaveDateTime()).ToList();
+            page = Page.HostSaves;
+        }
+
+        private static void DrawHostSaves(IMenuUi ui)
+        {
+            if (hostSaves.Count == 0) ui.Label("No saved games available.");
+            foreach (SaveSlotData slot in hostSaves)
+            {
+                if (ui.Button(L.F("Day {0} — {1}", slot.day, slot.GetSaveDateTime().ToString("g"))))
+                {
+                    LoadHostedGame(slot);
+                    break;
+                }
+            }
+            if (ui.Button("Back")) page = Page.Host;
+        }
+
+        private static void LoadHostedGame(SaveSlotData slot)
+        {
+            try
+            {
+                // Use the same loading overlay, save reader and world entry point as native Continue.
+                ValidateHostPort();
+                UILoadingOverlay overlay = LazyUI.Get<UILoadingOverlay>();
+                page = Page.Closed;
+                overlay.Draw(new LoadingWindowData(MainGame.EntrySceneToLoad, () => SaveSystem.Load(slot, save =>
+                {
+                    try
+                    {
+                        if (save == null)
+                        {
+                            throw new InvalidOperationException(L.T("Could not load the selected saved game."));
+                        }
+                        if (!PrepareHost()) { overlay.Hide(); return; }
+                        MainGame.Instance.ContinueGame(slot, save);
+                        LazyUI.GetWindow<UIMainMenuWindow>().Close();
+                    }
+                    catch (Exception ex)
+                    {
+                        overlay.Hide();
+                        HostLaunchError(ex);
+                    }
+                })));
+            }
+            catch (Exception ex) { HostLaunchError(ex); }
+        }
+
+        internal static void RememberHostedSlot(string slotName)
+        {
+            if (LastHostedSlot == null || !CoopSaveBootstrap.IsHostSaveName(slotName)) return;
+            try { LastHostedSlot.Value = slotName; }
+            catch (Exception ex) { log.LogWarning("Could not remember the hosted save: " + Plugin.Unwrap(ex).Message); }
         }
 
         private static void DrawHostResult(IMenuUi ui)
         {
             ui.Label(confirmation, GameUi.TextKind.Notice);
-            if (hostSetupSucceeded)
-            {
-                ui.Space(8f);
-                ui.Label("Close this window, then choose Continue, Load or New Game.");
-                ui.Label("Friends can join after your world has loaded.", GameUi.TextKind.Hint);
-                ui.Label(PlannedSession(), GameUi.TextKind.Hint);
-                if (ui.Button("Close")) page = Page.Closed;
-                if (ui.Button("Cancel"))
-                {
-                    startupMode.Value = "None";
-                    confirmation = L.T("Co-op is off. Your next game is single player.");
-                    page = Page.Root;
-                }
-            }
             if (ui.Button("Back")) { page = Page.Host; confirmation = string.Empty; }
         }
 
@@ -947,6 +1045,15 @@ namespace GK2Coop
 
         private static void Apply(string mode, string useAddress)
         {
+            ApplyConnectionSettings(useAddress);
+            HostRequested = false;
+            startupMode.Value = mode;
+            armStartupAction?.Invoke();
+            log.LogInfo("Co-op menu set " + mode + " with address " + useAddress + ":" + port.Value + ".");
+        }
+
+        private static void ApplyConnectionSettings(string useAddress)
+        {
             ushort parsedPort;
             if (ushort.TryParse(portField, out parsedPort) && parsedPort > 0)
             {
@@ -959,14 +1066,6 @@ namespace GK2Coop
             address.Value = useAddress;
             playerName.Value = (nameField ?? string.Empty).Trim();
             CoopSession.SetLocalName(playerName.Value);
-            startupMode.Value = mode;
-
-            // Lets the startup driver act on the new choice without restarting the game.
-            if (armStartupAction != null)
-            {
-                armStartupAction();
-            }
-            log.LogInfo("Co-op menu set " + mode + " with address " + useAddress + ":" + port.Value + ".");
         }
 
         /// <summary>

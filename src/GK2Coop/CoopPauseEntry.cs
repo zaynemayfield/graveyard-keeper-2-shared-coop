@@ -23,7 +23,8 @@ namespace GK2Coop
         private static Component pauseWindow;
         private static bool entryClicked;
         private static bool open;
-        private static bool quickPage;
+        private static bool messagesPage;
+        private static string messageDraft = string.Empty;
         private static bool testPage;
         private static bool recoveryPage;
         private static bool worldSettingsPage;
@@ -38,6 +39,7 @@ namespace GK2Coop
         }
 
         internal static bool IsOpen => open;
+        internal static bool TypingMessage => open && messagesPage && panel.InputHasFocus;
 
         /// <summary>From the plugin's Update.</summary>
         internal static void Update(bool inSession)
@@ -72,7 +74,8 @@ namespace GK2Coop
             if (!inSession)
             {
                 open = false;
-                saveQuitPage = worldSettingsPage = recoveryPage = quickPage = testPage = false;
+                saveQuitPage = worldSettingsPage = recoveryPage = messagesPage = testPage = false;
+                messageDraft = string.Empty;
                 CoopRecovery.Reset();
             }
             if (open)
@@ -147,10 +150,11 @@ namespace GK2Coop
 
         private static void Draw()
         {
-            string title = saveQuitPage ? L.T("Save and quit") : worldSettingsPage ? L.T("World settings") : recoveryPage ? L.T("Host recovery") : testPage ? CoopTestTools.Title : quickPage ? L.T("Quick message") : L.T("Co-op");
+            string title = saveQuitPage ? L.T("Save and quit") : worldSettingsPage ? L.T("World settings") : recoveryPage ? L.T("Host recovery") : testPage ? CoopTestTools.Title : messagesPage ? L.T("Messages") : L.T("Co-op");
+            float width = messagesPage ? Mathf.Min(410f, GameUi.Layer.rect.width - 24f) : recoveryPage ? 410f : 250f;
             bool began = worldSettingsPage
                 ? panel.BeginCentered(title, CoopMenu.MenuWidthFraction, CoopMenu.MenuHeaderHeight)
-                : panel.Begin(title, Vector2.zero, recoveryPage ? 410f : 250f);
+                : panel.Begin(title, Vector2.zero, width);
             if (!began)
             {
                 return;
@@ -217,32 +221,9 @@ namespace GK2Coop
                 }
                 return;
             }
-            if (quickPage)
+            if (messagesPage)
             {
-                // Lines to send without typing, for a controller.
-                for (int i = 0; i < CoopChat.QuickLines.Length; i++)
-                {
-                    if (panel.Button(L.T(CoopChat.QuickLines[i])))
-                    {
-                        CoopChat.SendQuick(i);
-                        quickPage = false;
-                        open = false;
-                    }
-                }
-                if (panel.Button(L.T("Back")))
-                {
-                    quickPage = false;
-                }
-                panel.End();
-                if (panel.CloseClicked())
-                {
-                    quickPage = false;
-                    open = false;
-                }
-                if (panel.BackPressed())
-                {
-                    quickPage = false;
-                }
+                DrawMessages();
                 return;
             }
             if (CoopSceneShare.CanWatchLate(out string sceneOf) && panel.Button(L.F("Watch {0}'s scene", sceneOf)))
@@ -250,11 +231,11 @@ namespace GK2Coop
                 open = false;
                 CoopSceneShare.WatchLate();
             }
-            if (panel.Button(L.T("Quick message")))
+            if (CoopChat.Enabled && panel.Button(L.T("Messages")))
             {
-                quickPage = true;
+                messagesPage = true;
+                panel.ScrollToTop();
             }
-            panel.Label(CoopSaveBootstrap.LastSaveText(), GameUi.TextKind.Hint);
             if (Unity.Netcode.NetworkManager.Singleton?.IsHost == true)
             {
                 if (panel.Button(L.T("Save world"))) CoopSaveBootstrap.SaveHostWorld();
@@ -279,11 +260,6 @@ namespace GK2Coop
                 if (player == Unity.Netcode.NetworkManager.Singleton.LocalClientId) continue;
                 if (panel.Button(L.F("Go to {0}", CoopSession.NameFor(player)))) { open = false; CoopPartyTools.TeleportTo(player); }
                 if (Unity.Netcode.NetworkManager.Singleton.IsHost && panel.Button(L.F("Bring {0} here", CoopSession.NameFor(player)))) { open = false; CoopPartyTools.Bring(player); }
-            }
-            if (panel.Button(L.T("Write a message")))
-            {
-                open = false;
-                CoopChat.WriteWithController();
             }
             if (CoopSteamLobby.CanInvite && panel.Button(L.T("Invite friends")))
             {
@@ -313,11 +289,42 @@ namespace GK2Coop
             }
             // As on the main menu's Co-op window: a player reporting a problem looks for it here.
             panel.Space(6f);
+            panel.Label(CoopSaveBootstrap.LastSaveText(), GameUi.TextKind.Hint);
             panel.Label(L.F("Version {0}", Plugin.Version), GameUi.TextKind.Hint);
             panel.End();
             if (panel.CloseClicked() || panel.BackPressed())
             {
                 open = false;
+            }
+        }
+
+        private static void DrawMessages()
+        {
+            bool canSend = CoopChat.CanSend;
+            bool sent = false;
+            if (!canSend) panel.Label(L.T("Connect another player to send messages."), GameUi.TextKind.Hint);
+            panel.Label(L.T("Quick messages"), GameUi.TextKind.Emphasis);
+            for (int i = 0; i < CoopChat.QuickLines.Length; i++)
+            {
+                if (panel.Button(L.T(CoopChat.QuickLines[i]), selected: canSend)) sent = CoopChat.SendQuick(i);
+            }
+            panel.Space(4f);
+            panel.BeginRow((panel.Window.rect.width - 38f) * 2f);
+            panel.Label(L.T("Say:"), fixedWidth: 90f);
+            messageDraft = panel.Input(messageDraft, CoopChat.MaxLength);
+            if (panel.Button(L.T("Send"), selected: canSend && !string.IsNullOrWhiteSpace(messageDraft)))
+                sent = CoopChat.SendText(messageDraft);
+            panel.EndRow();
+            bool back = panel.Button(L.T("Back"));
+            panel.End();
+            bool close = panel.CloseClicked();
+            bool controllerBack = panel.BackPressed();
+            if (sent || close || back || controllerBack)
+            {
+                messagesPage = false;
+                messageDraft = string.Empty;
+                panel.ScrollToTop();
+                if (sent || close) open = false;
             }
         }
 
@@ -338,7 +345,7 @@ namespace GK2Coop
                 entryClicked = true;
                 return "entry clicked";
             }
-            Button button = panel.FindButton(text);
+            Button button = panel.FindButton(L.T(text));
             if (button == null)
             {
                 return "no " + text;

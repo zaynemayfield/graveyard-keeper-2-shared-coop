@@ -22,7 +22,8 @@ namespace GK2Coop
     {
         internal const string ChatMessage = "GK2Coop.Chat.v1";
 
-        private const int MaxLength = 160;
+        internal const int MaxLength = 160;
+        private const int MessageCapacity = 64 + 512; // Sender name and text, including their lengths.
         private const int MaxHistory = 30;
         private const int VisibleLines = 6;
         private const float LineSeconds = 12f;
@@ -49,10 +50,12 @@ namespace GK2Coop
         internal static bool Enabled { get; set; } = true;
         internal static KeyCode Key { get; set; } = KeyCode.T;
         internal static bool IsOpen => open;
+        internal static bool CanSend => Enabled && InSession();
 
         internal static void Init(ManualLogSource source)
         {
             log = source;
+            CoopInput.HideDirection(() => CoopPauseEntry.TypingMessage);
         }
 
         private static bool InSession()
@@ -67,7 +70,8 @@ namespace GK2Coop
         /// </summary>
         internal static bool Swallows(LazyBearTechnology.GameKey key)
         {
-            if (!Enabled || open || (object)key == null || !Input.GetKeyDown(Key) || !InSession())
+            if (CoopPauseEntry.TypingMessage) return true;
+            if (!Enabled || open || CoopPauseEntry.IsOpen || (object)key == null || !Input.GetKeyDown(Key) || !InSession())
             {
                 return false;
             }
@@ -99,7 +103,7 @@ namespace GK2Coop
                 Close();
                 return;
             }
-            if (!open && Input.GetKeyDown(Key) && InSession() && !onMainMenu())
+            if (!open && !CoopPauseEntry.IsOpen && Input.GetKeyDown(Key) && InSession() && !onMainMenu())
             {
                 open = true;
                 focusPending = true;
@@ -193,11 +197,7 @@ namespace GK2Coop
             Event current = Event.current;
             if (current.type == EventType.KeyDown && (current.keyCode == KeyCode.Return || current.keyCode == KeyCode.KeypadEnter))
             {
-                string text = (draft ?? string.Empty).Trim();
-                if (text.Length > 0)
-                {
-                    Send(text);
-                }
+                SendText(draft);
                 current.Use();
                 Close();
                 return;
@@ -370,15 +370,7 @@ namespace GK2Coop
         {
             if (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
             {
-                string text = ((inputField != null ? inputField.text : draft) ?? string.Empty).Trim();
-                if (text.Length > MaxLength)
-                {
-                    text = text.Substring(0, MaxLength);
-                }
-                if (text.Length > 0)
-                {
-                    Send(text);
-                }
+                SendText(inputField != null ? inputField.text : draft);
                 if (inputField != null) inputField.SetTextWithoutNotify(string.Empty);
                 Close();
             }
@@ -413,36 +405,13 @@ namespace GK2Coop
             }
         }
 
-        /// <summary>
-        /// With a controller: Steam's keyboard, and the line is sent when it closes. False when
-        /// Steam's keyboard is not available (then the chat line opens as with T).
-        /// </summary>
-        internal static bool WriteWithController()
+        internal static bool SendText(string text)
         {
-            if (!Enabled || !InSession())
-            {
-                return false;
-            }
-            if (CoopInput.TypeText(L.T("Say:"), 120, text =>
-            {
-                if (!string.IsNullOrEmpty(text) && text.Trim().Length > 0) Send(text.Trim());
-            }))
-            {
-                return true;
-            }
-            if (CoopInput.PadActive)
-            {
-                CoopKeyboard.Open(L.T("Say:"), string.Empty, 120, text =>
-                {
-                    if (!string.IsNullOrEmpty(text) && text.Trim().Length > 0) Send(text.Trim());
-                });
-                return false;
-            }
-            open = true;
-            focusPending = true;
-            draft = string.Empty;
-            SetGameInput(false);
-            return false;
+            text = text?.Trim();
+            if (string.IsNullOrEmpty(text) || !CanSend) return false;
+            if (text.Length > MaxLength) text = text.Substring(0, MaxLength);
+            Send(text);
+            return true;
         }
 
         private static void Send(string text)
@@ -460,7 +429,7 @@ namespace GK2Coop
             }
             else
             {
-                using (var writer = new FastBufferWriter(512, Allocator.Temp))
+                using (var writer = new FastBufferWriter(MessageCapacity, Allocator.Temp))
                 {
                     writer.WriteValueSafe(new FixedString64Bytes(name ?? string.Empty));
                     writer.WriteValueSafe(new FixedString512Bytes(text));
@@ -472,7 +441,7 @@ namespace GK2Coop
 
         private static void Relay(NetworkManager netcode, ulong? except, string name, string text)
         {
-            using (var writer = new FastBufferWriter(512, Allocator.Temp))
+            using (var writer = new FastBufferWriter(MessageCapacity, Allocator.Temp))
             {
                 writer.WriteValueSafe(new FixedString64Bytes(name ?? string.Empty));
                 writer.WriteValueSafe(new FixedString512Bytes(text));
@@ -532,12 +501,11 @@ namespace GK2Coop
 
         private const string QuickMark = "\u0001q";
 
-        internal static void SendQuick(int index)
+        internal static bool SendQuick(int index)
         {
-            if (index >= 0 && index < QuickLines.Length && InSession())
-            {
-                Send(QuickMark + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
-            }
+            if (index < 0 || index >= QuickLines.Length || !CanSend) return false;
+            Send(QuickMark + index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return true;
         }
 
         private static void Add(string name, string text, bool own)

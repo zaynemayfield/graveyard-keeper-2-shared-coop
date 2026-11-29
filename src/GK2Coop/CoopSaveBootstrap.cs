@@ -660,7 +660,7 @@ namespace GK2Coop
             return File.GetLastWriteTimeUtc(info);
         }
 
-        private static bool IsHostSaveName(string name) =>
+        internal static bool IsHostSaveName(string name) =>
             !string.IsNullOrEmpty(name) && Regex.IsMatch(name, @"^[A-Za-z0-9_-]{1,80}$") && !WorldCopyName.IsMatch(name);
 
         private static int AgeOf(DateTime? saved) =>
@@ -754,6 +754,7 @@ namespace GK2Coop
                     !File.Exists(Path.Combine(folder, slot.slotName + ".info")))
                     throw new IOException("The game did not write both parts of the host save.");
                 log.LogInfo("Saved the co-op world to host slot '" + slot.slotName + "'.");
+                CoopMenu.RememberHostedSlot(slot.slotName);
                 RefreshLastSave(net);
             }
             catch (Exception ex)
@@ -762,7 +763,7 @@ namespace GK2Coop
                 CoopStatus.Announce(L.T("Could not save the world. Check disk space and save-folder permissions."), true);
                 return false;
             }
-            CoopStatus.Announce(L.T("World saved. Use Continue to resume from this save."));
+            CoopStatus.Announce(L.F("World saved. Use {0} to resume hosting.", L.T("Continue Hosted Game")));
             if (quit)
             {
                 quittingAfterSave = true;

@@ -7,16 +7,17 @@ INSTALLATION
 
 JOUER VIA STEAM
 3. Hôte : dans le menu principal, appuie sur « Coop », puis « Héberger une partie ».
-   Choisis le nombre de joueurs et appuie sur « Steam » > « Héberger ». Charge une
-   sauvegarde ou commence une partie. En jeu, F10 invite tes amis.
+   Choisis le nombre de joueurs et « Steam ». Sélectionne « Héberger une nouvelle partie »,
+   « Reprendre la partie hébergée » pour reprendre le dernier monde hébergé, ou
+   « Héberger une partie sauvegardée » pour choisir une sauvegarde. En jeu, F10 invite tes amis.
    Tes amis peuvent rejoindre dès que le monde est prêt.
 4. Amis : acceptez l'invitation dans Steam, ou ouvrez « Coop » > « Rejoindre une partie »
    et appuyez sur « Rejoindre » à côté de l'hôte. Vous jouez dans une copie du
    monde de l'hôte ; vos propres sauvegardes ne sont pas touchées.
 
 JOUER SANS STEAM
-5. Hôte : « Héberger une partie » > « LAN » > « Héberger ». Donne l’adresse IP
-   et le port affichés à tes amis, puis charge une sauvegarde ou commence une partie.
+5. Hôte : « Héberger une partie » > « LAN ». Donne l’adresse IP et le port affichés à
+   tes amis, puis choisis l’une des trois options d’hébergement.
 6. Amis : « Rejoindre une partie » > « Rejoindre en LAN », entrez l'adresse, appuyez sur
    « Rejoindre ». Par Internet, la box de l'hôte doit rediriger le port UDP 8889,
    ou utilisez un VPN comme Tailscale.

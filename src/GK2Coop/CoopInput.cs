@@ -223,33 +223,6 @@ namespace GK2Coop
         private static TMPro.TMP_InputField editing;
         private static Action<string> typed;
 
-        /// <summary>
-        /// Steam's controller keyboard for a line of text (chat): false when Steam does not offer
-        /// it here (outside Big Picture or the Steam Deck).
-        /// </summary>
-        internal static bool TypeText(string description, int maxLength, Action<string> done)
-        {
-            try
-            {
-                if (dismissed == null)
-                {
-                    dismissed = Steamworks.Callback<Steamworks.GamepadTextInputDismissed_t>.Create(OnTextDismissed);
-                }
-                editing = null;
-                typed = done;
-                if (Steamworks.SteamUtils.ShowGamepadTextInput(Steamworks.EGamepadTextInputMode.k_EGamepadTextInputModeNormal,
-                        Steamworks.EGamepadTextInputLineMode.k_EGamepadTextInputLineModeSingleLine, description ?? string.Empty, (uint)maxLength, string.Empty))
-                {
-                    return true;
-                }
-            }
-            catch (Exception ex)
-            {
-                log?.LogInfo("Controller input: Steam's keyboard is not available (" + ex.Message + ").");
-            }
-            typed = null;
-            return false;
-        }
         private static Steamworks.Callback<Steamworks.GamepadTextInputDismissed_t> dismissed;
 
         /// <summary>

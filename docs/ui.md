@@ -22,11 +22,13 @@ the pause menu, full controller support, and every text in the game's eleven lan
 [CoopMenu.cs](../src/GK2Coop/CoopMenu.cs). The main menu's **Co-op** button opens a centered window
 that spans 75% of the view. **Host a game** and **Join a game** stay visible side by side at the top
 and highlight the selected tab. The Host tab offers a shared-rest rule, the opening tutorial
-toggle, the story advancement rule and a 2–8 player limit. Choose **Steam** or **LAN** and press
-**Host** to prepare hosting. Then start a world with **Continue**, **Load** or **New Game**.
+toggle, the story advancement rule and a 2–8 player limit. Choose **Steam** or **LAN**, then
+select **Host New Game** to start a new world, **Continue Hosted Game** to resume the last
+world this installation hosted, or **Host Saved Game** to pick an existing save. Hosting opens
+when the world is ready.
 For LAN, the menu displays the local IP addresses and port guests can use. The session listens
-on all IPv4 adapters. That choice is written to the settings
-(`[Network] StartupMode`, `Address`, `Port`, `Transport`, `MaxPlayers`, `NightPasses`), which the
+on all IPv4 adapters. The connection preferences are written to the settings
+(`[Network] Address`, `Port`, `Transport`, `MaxPlayers`, `NightPasses`), which the
 plugin acts on (see [architecture](README.md#architecture)). Guests can select a Steam friend or
 open **Join by LAN** to enter the host's IP address and port or fill them from a recent address.
 Both paths copy and load the host's world. [CoopProgressWindow.cs](../src/GK2Coop/CoopProgressWindow.cs)
@@ -38,9 +40,9 @@ shows the progress.
   Name tags sit over the drawn head and are left out for players in another scene.
 - **Notices.** [CoopStatus.cs](../src/GK2Coop/CoopStatus.cs): `Announce` shows a short notice;
   `Set` sets the session status shown in the panel and the join window.
-- **Pause > Co-op.** [CoopPauseEntry.cs](../src/GK2Coop/CoopPauseEntry.cs): invite friends, change
-  look, status and name tags, the mod's version, and (test copies only) test tools. It is how a
-  controller reaches what the F keys do.
+- **Pause > Co-op.** [CoopPauseEntry.cs](../src/GK2Coop/CoopPauseEntry.cs) includes Messages,
+  invitations, appearance, status and name tags, and test tools on test copies. The footer shows
+  the last world save time and the mod version. A controller can reach the F-key actions here.
 - **Host controls.** This menu shows the last world save to everyone. The host can
   use **Save world**, **Save and quit**, **Host recovery**, and **World settings**.
   Guests can read the active settings under **World rules**.

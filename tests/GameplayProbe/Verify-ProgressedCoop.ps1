@@ -2406,13 +2406,13 @@ try {
         $p = Line Client 'pause-coop' 'PAUSE-COOP'
         $log.Add("B: $p")
         Check ($p -match 'open=False') "B closes the co-op window ($p)"
-        # A quick message with the controller only: Pause > Co-op > Quick message > the first line.
+        # A quick message with the controller only: Pause > Co-op > Messages > the first line.
         $log.Add((Probe Client 'pause-coop|open'))
         Start-Sleep -Seconds 1
         for ($i = 0; $i -lt 8 -and (Focused) -notmatch 'focused=[^=]*GK2CoopPauseButton'; $i++) { Pad 'DDown' }
         Pad 'A'
         Start-Sleep -Seconds 1
-        $q = PadTo 'Schnellnachricht|Quick message'
+        $q = PadTo 'Nachrichten|Messages'
         Pad 'A'
         Start-Sleep -Seconds 1
         $q = Line Client 'pause-coop' 'PAUSE-COOP'
@@ -2784,7 +2784,15 @@ try {
     }
     if ($ChatExperiment) {
         function LastChat([string]$Peer) { ((((Probe $Peer 'chat-last') -split "`n") | Where-Object { $_ -like 'CHAT-LAST*' }) -join '').Substring(9).Trim() }
-        Probe Client 'chat-send|hello from the joiner' | Out-Null
+        Probe Client 'close-windows' | Out-Null
+        Probe Client 'pause-coop|click|entry' | Out-Null
+        Start-Sleep -Seconds 1
+        Check ((Probe Client 'pause-coop|choose|Messages') -match 'chose Messages') 'The joiner opens Messages in the Co-op pause menu'
+        Start-Sleep -Seconds 1
+        Probe Client 'pause-coop|draft|hello from the joiner' | Out-Null
+        Start-Sleep -Seconds 1
+        Check ((Probe Client 'pause-coop|draft|hello from the joiner') -match 'draft entered') 'The joiner types into the Messages input'
+        Check ((Probe Client 'pause-coop|choose|Send') -match 'chose Send') 'The joiner sends the draft from Messages'
         Start-Sleep -Seconds 2
         $onHost = LastChat Host
         Check ($onHost -match '^.+: hello from the joiner$') "A joiner's chat line reaches the host with the joiner's name ($onHost)"

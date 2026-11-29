@@ -7,16 +7,17 @@ INSTALACJA
 
 GRA PRZEZ STEAM
 3. Gospodarz: w menu głównym naciśnij „Co-op”, a potem „Załóż grę”. Wybierz
-   liczbę graczy i naciśnij „Steam” > „Załóż”. Wczytaj zapis albo zacznij nową
-   grę. W grze F10 zaprasza znajomych.
+   liczbę graczy i naciśnij „Steam”. Wybierz „Hostuj nową grę”,
+   „Wznów hostowaną grę”, aby wrócić do ostatniego hostowanego świata, albo
+   „Hostuj zapisaną grę”, aby wybrać zapis. W grze F10 zaprasza znajomych.
    Znajomi mogą dołączyć, gdy świat będzie gotowy.
 4. Znajomi: przyjmijcie zaproszenie na Steamie albo otwórzcie „Co-op” >
    „Dołącz do gry” i naciśnijcie „Dołącz” obok gospodarza. Gracie w kopii świata
    gospodarza; wasze własne zapisy pozostają nietknięte.
 
 GRA BEZ STEAM
-5. Gospodarz: „Załóż grę” > „LAN” > „Załóż”. Podaj znajomym
-   wyświetlony adres IP i port. Następnie wczytaj zapis albo zacznij nową grę.
+5. Gospodarz: „Załóż grę” > „LAN”. Podaj znajomym wyświetlony adres IP
+   i port. Następnie wybierz jedną z trzech opcji hostowania.
 6. Znajomi: „Dołącz do gry” > „Dołącz przez LAN”, wpiszcie adres i naciśnijcie
    „Dołącz”. Przez internet router gospodarza musi przekierować port UDP 8889,
    albo użyjcie VPN takiego jak Tailscale.

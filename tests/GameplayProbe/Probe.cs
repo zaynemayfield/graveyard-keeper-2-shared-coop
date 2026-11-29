@@ -1150,6 +1150,19 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
             Type entry = T("GK2Coop.CoopPauseEntry");
             if (args.Length > 1 && args[1] == "open") return "PAUSE-COOP " + entry.GetMethod("OpenPauseForTest", Flags).Invoke(null, null);
             if (args.Length > 2 && (args[1] == "click" || args[1] == "choose")) return "PAUSE-COOP " + entry.GetMethod("ClickForTest", Flags).Invoke(null, new object[] { args[1], args[2] });
+            if (args.Length > 2 && args[1] == "draft")
+            {
+                var window = GameObject.Find("GK2Coop.InGame");
+                var field = window == null ? null : window.GetComponentInChildren(T("TMPro.TMP_InputField"));
+                if (field == null) return "PAUSE-COOP no visible input";
+                if (!Equals(G(field, "isFocused"), true))
+                {
+                    field.GetType().GetMethod("ActivateInputField", Flags).Invoke(field, null);
+                    return "PAUSE-COOP focusing input";
+                }
+                field.GetType().GetProperty("text", Flags).SetValue(field, args[2]);
+                return "PAUSE-COOP draft entered";
+            }
             return "PAUSE-COOP " + entry.GetMethod("Describe", Flags).Invoke(null, null);
         }
         if (args[0] == "stick")

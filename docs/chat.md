@@ -4,9 +4,10 @@ Text chat between players.
 
 ## How it works
 
-- T (`[UI] ChatKey`) opens a line at the bottom left; Enter sends, Escape closes. While it is
-  open the game's input is switched off (`LazyInput.SetInputActivity`), so typing does not move
-  the player or open windows.
+- **Pause → Co-op → Messages** shows the preset phrases and a text field with **Send** on the
+  same page. Sending a preset or a typed message returns you to play.
+- T (`[UI] ChatKey`) opens a line at the bottom left. Enter sends and Escape closes. Typing
+  in either chat field blocks gameplay input.
 - Messages go to the host, which passes them on. On the host the sender's name always comes from
   the [session's name list](session.md), so nobody can speak as someone else.
 - Plain text, at most 160 characters. Lines are drawn with rich text off, so tags in a message

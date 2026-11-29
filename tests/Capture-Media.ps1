@@ -229,7 +229,7 @@ try {
         function QuickShot($p, [string]$motif) { $script:shotNumber++; P $p ("shot|" + (Join-Path $OutputPath ('{0:D2}-{1}-{2}.png' -f $script:shotNumber, $motif, $p.Name.ToLower()))) | Out-Null }
         P $hostPlayer 'pause-coop|open' | Out-Null; Start-Sleep -Seconds 1
         P $hostPlayer 'pause-coop|click|x' | Out-Null; Start-Sleep -Seconds 1
-        Note (Line (P $hostPlayer 'pause-coop|choose|Quick message') 'PAUSE-COOP'); Start-Sleep -Seconds 1
+        Note (Line (P $hostPlayer 'pause-coop|choose|Messages') 'PAUSE-COOP'); Start-Sleep -Seconds 1
         Note (Line (P $hostPlayer 'pause-coop|choose|Come here!') 'PAUSE-COOP')
         P $hostPlayer 'close-windows' | Out-Null
         Start-Sleep -Seconds 1

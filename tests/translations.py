@@ -33,10 +33,20 @@ row("Enter a port from 1 to 65535.",
     "Entrez un port entre 1 et 65535.", "Introduce un puerto entre 1 y 65535.", "Insira uma porta de 1 a 65535.", "Wpisz port od 1 do 65535.", "Введите порт от 1 до 65535.", "1 ile 65535 arasında bir port girin.", "1から65535のポートを入力してください。", "请输入 1 到 65535 之间的端口。", "1에서 65535 사이의 포트를 입력하세요.")
 row("Could not start hosting: {0}",
     "Impossible d'héberger : {0}", "No se pudo crear la partida: {0}", "Não foi possível hospedar: {0}", "Nie udało się uruchomić hosta: {0}", "Не удалось создать игру: {0}", "Ev sahipliği başlatılamadı: {0}", "ホストを開始できませんでした：{0}", "无法开始主持：{0}", "호스팅을 시작하지 못했습니다: {0}")
-row("Hosting is configured. Load a world to start.",
-    "L'hébergement est configuré. Chargez un monde pour commencer.", "La partida está configurada. Carga un mundo para empezar.", "Hospedagem configurada. Carregue um mundo para começar.", "Host skonfigurowany. Wczytaj świat, aby rozpocząć.", "Хост настроен. Загрузите мир, чтобы начать.", "Ev sahipliği ayarlandı. Başlamak için bir dünya yükleyin.", "ホストの設定が完了しました。ワールドをロードすると開始します。", "主持已配置。加载世界以开始。", "호스팅이 설정되었습니다. 월드를 불러오면 시작됩니다.")
-row("Close this window, then choose Continue, Load or New Game.",
-    "Fermez cette fenêtre, puis choisissez Continuer, Charger ou Nouvelle partie.", "Cierra esta ventana y elige Continuar, Cargar o Nueva partida.", "Feche esta janela e escolha Continuar, Carregar ou Novo jogo.", "Zamknij to okno i wybierz Kontynuuj, Wczytaj lub Nowa gra.", "Закройте окно и выберите «Продолжить», «Загрузить» или «Новая игра».", "Bu pencereyi kapatıp Devam, Yükle veya Yeni oyun'u seçin.", "この画面を閉じ、「続ける」「ロード」「ニューゲーム」を選んでください。", "关闭此窗口，然后选择继续、加载或新游戏。", "이 창을 닫고 계속, 불러오기 또는 새 게임을 선택하세요.")
+row("Host New Game",
+    "Héberger une nouvelle partie", "Alojar una partida nueva", "Hospedar novo jogo", "Hostuj nową grę", "Создать новую игру", "Yeni oyun kur", "新しいゲームをホスト", "主持新游戏", "새 게임 호스팅")
+row("Continue Hosted Game",
+    "Reprendre la partie hébergée", "Continuar la partida alojada", "Continuar jogo hospedado", "Wznów hostowaną grę", "Продолжить свою сетевую игру", "Kurulan oyuna devam et", "ホストしたゲームを続ける", "继续上次主持的游戏", "호스팅한 게임 계속하기")
+row("Host Saved Game",
+    "Héberger une partie sauvegardée", "Alojar una partida guardada", "Hospedar jogo salvo", "Hostuj zapisaną grę", "Создать игру из сохранения", "Kayıtlı oyun kur", "セーブからホスト", "主持已保存的游戏", "저장된 게임 호스팅")
+row("No hosted game to continue yet.",
+    "Aucune partie hébergée à reprendre.", "Aún no hay una partida alojada que continuar.", "Ainda não há jogo hospedado para continuar.", "Brak hostowanej gry do wznowienia.", "Пока нет сетевой игры, которую можно продолжить.", "Henüz devam edilecek bir oyun yok.", "再開できるホスト済みのゲームがありません。", "暂无可继续的主持游戏。", "계속할 수 있는 호스팅 게임이 없습니다.")
+row("No saved games available.",
+    "Aucune partie sauvegardée disponible.", "No hay partidas guardadas disponibles.", "Nenhum jogo salvo disponível.", "Brak dostępnych zapisów gry.", "Нет доступных сохранений.", "Kullanılabilir kayıtlı oyun yok.", "利用できるセーブデータがありません。", "没有可用的存档。", "사용할 수 있는 저장된 게임이 없습니다.")
+row("Could not load the selected saved game.",
+    "Impossible de charger la partie sélectionnée.", "No se pudo cargar la partida seleccionada.", "Não foi possível carregar o jogo escolhido.", "Nie udało się wczytać wybranego zapisu.", "Не удалось загрузить выбранное сохранение.", "Seçilen oyun yüklenemedi.", "選択したセーブをロードできませんでした。", "无法加载所选存档。", "선택한 저장된 게임을 불러올 수 없습니다.")
+row("Day {0} — {1}",
+    "Jour {0} — {1}", "Día {0} — {1}", "Dia {0} — {1}", "Dzień {0} — {1}", "День {0} — {1}", "{0}. gün — {1}", "{0}日目 — {1}", "第 {0} 天 — {1}", "{0}일 차 — {1}")
 row("Friends can join after your world has loaded.",
     "Vos amis pourront rejoindre une fois votre monde chargé.", "Tus amigos podrán unirse cuando se cargue tu mundo.", "Amigos podem entrar depois que seu mundo carregar.", "Znajomi mogą dołączyć po wczytaniu świata.", "Друзья смогут присоединиться после загрузки мира.", "Dünyanız yüklendikten sonra arkadaşlarınız katılabilir.", "ワールドのロードが完了すると、フレンドが参加できます。", "世界加载完毕后，好友即可加入。", "월드가 로드되면 친구가 참가할 수 있습니다.")
 row("Starting the host…",
@@ -150,8 +160,6 @@ row("Copy",
 row("Address copied.",
     "Adresse copiée.", "Dirección copiada.", "Endereço copiado.", "Adres skopiowany.", "Адрес скопирован.", "Adres kopyalandı.",
     "アドレスをコピーしました。", "地址已复制。", "주소를 복사했습니다.")
-row("Host",
-    "Héberger", "Crear", "Hospedar", "Załóż", "Создать", "Kur", "ホスト", "创建", "호스트")
 row("Home network",
     "Réseau local", "Red local", "Rede local", "Sieć domowa", "Домашняя сеть", "Ev ağı", "ホームネットワーク", "局域网", "홈 네트워크")
 row("No usable address found.",
@@ -193,8 +201,12 @@ row("You play in a copy of the host's world. Your own saves are not touched.",
     "호스트 세계의 사본에서 플레이합니다. 내 저장 파일은 그대로입니다.")
 row("Watch {0}'s scene",
     "Regarder la scène de {0}", "Ver la escena de {0}", "Assistir à cena de {0}", "Obejrzyj scenę: {0}", "Смотреть сцену: {0}", "{0} adlı oyuncunun sahnesini izle", "{0}のシーンを見る", "观看 {0} 的剧情", "{0} 님의 장면 보기")
-row("Quick message",
-    "Message rapide", "Mensaje rápido", "Mensagem rápida", "Szybka wiadomość", "Быстрое сообщение", "Hızlı mesaj", "クイックメッセージ", "快捷消息", "빠른 메시지")
+row("Messages", "Messages", "Mensajes", "Mensagens", "Wiadomości", "Сообщения", "Mesajlar", "メッセージ", "消息", "메시지")
+row("Quick messages",
+    "Messages rapides", "Mensajes rápidos", "Mensagens rápidas", "Szybkie wiadomości", "Быстрые сообщения", "Hızlı mesajlar", "クイックメッセージ", "快捷消息", "빠른 메시지")
+row("Send", "Envoyer", "Enviar", "Enviar", "Wyślij", "Отправить", "Gönder", "送信", "发送", "보내기")
+row("Connect another player to send messages.",
+    "Un autre joueur doit rejoindre la partie pour envoyer des messages.", "Conecta a otro jugador para enviar mensajes.", "Conecte outro jogador para enviar mensagens.", "Połącz się z innym graczem, aby wysyłać wiadomości.", "Для отправки сообщений нужен ещё один игрок.", "Mesaj göndermek için başka bir oyuncu bağlanmalı.", "メッセージを送るには、他のプレイヤーの参加が必要です。", "需要有其他玩家加入才能发送消息。", "메시지를 보내려면 다른 플레이어가 참가해야 합니다.")
 row("Come here!", "Viens ici !", "¡Ven aquí!", "Vem aqui!", "Chodź tutaj!", "Иди сюда!", "Buraya gel!", "こっちに来て！", "过来！", "이리 와!")
 row("Look at this!", "Regarde ça !", "¡Mira esto!", "Olha isso!", "Spójrz na to!", "Посмотри!", "Şuna bak!", "これを見て！", "看这个！", "이것 좀 봐!")
 row("Wait for me!", "Attends-moi !", "¡Espérame!", "Me espera!", "Zaczekaj na mnie!", "Подожди меня!", "Beni bekle!", "待って！", "等等我！", "기다려 줘!")
@@ -202,8 +214,6 @@ row("Thanks!", "Merci !", "¡Gracias!", "Obrigado!", "Dzięki!", "Спасибо
 row("Yes.", "Oui.", "Sí.", "Sim.", "Tak.", "Да.", "Evet.", "はい。", "好的。", "응.")
 row("No.", "Non.", "No.", "Não.", "Nie.", "Нет.", "Hayır.", "いいえ。", "不。", "아니.")
 row("I'm going to sleep.", "Je vais dormir.", "Me voy a dormir.", "Vou dormir.", "Idę spać.", "Я иду спать.", "Uyumaya gidiyorum.", "寝るね。", "我去睡觉了。", "자러 갈게.")
-row("Write a message",
-    "Écrire un message", "Escribir un mensaje", "Escrever uma mensagem", "Napisz wiadomość", "Написать сообщение", "Mesaj yaz", "メッセージを書く", "发送消息", "메시지 쓰기")
 row("Invite friends",
     "Inviter des amis", "Invitar amigos", "Convidar amigos", "Zaproś znajomych", "Пригласить друзей", "Arkadaş davet et", "フレンドを招待", "邀请好友", "친구 초대")
 row("Change your look",
@@ -642,7 +652,7 @@ T["Export diagnostics"] = dict(zip(LANGS, ["Exporter le diagnostic", "Exportar d
 row("Save world", "Sauvegarder le monde", "Guardar el mundo", "Salvar o mundo", "Zapisz świat", "Сохранить мир", "Dünyayı kaydet", "ワールドを保存", "保存世界", "월드 저장")
 row("No host save slot is available.", "Aucun emplacement de sauvegarde n’est disponible pour l’hôte.", "No hay una ranura de guardado disponible para el anfitrión.", "Não há um espaço de salvamento disponível para o anfitrião.", "Brak dostępnego miejsca na zapis hosta.", "Нет доступной ячейки сохранения хоста.", "Sunucunun kayıt yuvası kullanılamıyor.", "ホストのセーブスロットがありません。", "主机没有可用的存档栏位。", "호스트의 저장 슬롯을 사용할 수 없습니다.")
 row("Wait for the current scene or transition to finish before saving.", "Attendez la fin de la scène ou de la transition avant de sauvegarder.", "Espera a que termine la escena o la transición antes de guardar.", "Aguarde a cena ou a transição terminar antes de salvar.", "Przed zapisaniem poczekaj na zakończenie sceny lub przejścia.", "Дождись завершения сцены или перехода перед сохранением.", "Kaydetmeden önce sahnenin veya geçişin bitmesini bekle.", "シーンや切り替えが終わってから保存してください。", "请等待当前剧情或场景切换结束后再保存。", "현재 장면이나 전환이 끝난 후 저장하세요.")
-row("World saved. Use Continue to resume from this save.", "Monde sauvegardé. Choisissez Continuer pour reprendre cette sauvegarde.", "Mundo guardado. Usa Continuar para reanudar desde este guardado.", "Mundo salvo. Use Continuar para retomar deste ponto.", "Świat zapisany. Wybierz Kontynuuj, aby wrócić do tego zapisu.", "Мир сохранён. Выбери «Продолжить», чтобы загрузить это сохранение.", "Dünya kaydedildi. Bu kayıttan dönmek için Devam Et’i seç.", "ワールドを保存しました。「続ける」でこのセーブから再開できます。", "世界已保存。选择“继续”即可从此存档恢复。", "월드를 저장했습니다. 계속하기를 선택하면 이 저장 지점에서 재개합니다.")
+row("World saved. Use {0} to resume hosting.", "Monde sauvegardé. Choisis « {0} » pour reprendre l’hébergement.", "Mundo guardado. Elige «{0}» para volver a alojarlo.", "Mundo salvo. Selecione «{0}» para voltar a hospedar.", "Świat zapisany. Wybierz „{0}”, aby ponownie go hostować.", "Мир сохранён. Выбери «{0}», чтобы снова открыть его для друзей.", "Dünya kaydedildi. Tekrar ev sahipliği yapmak için “{0}” seçeneğini kullan.", "ワールドを保存しました。「{0}」でホストを再開できます。", "世界已保存。选择“{0}”即可恢复主持。", "월드를 저장했습니다. ‘{0}’을 선택해 호스팅을 재개하세요.")
 row("Could not save the world. Check disk space and save-folder permissions.", "Impossible de sauvegarder le monde. Vérifiez l’espace disque et les droits du dossier de sauvegarde.", "No se pudo guardar el mundo. Comprueba el espacio en disco y los permisos de la carpeta de guardado.", "Não foi possível salvar o mundo. Verifique o espaço em disco e as permissões da pasta de salvamento.", "Nie udało się zapisać świata. Sprawdź miejsce na dysku i uprawnienia do folderu zapisu.", "Не удалось сохранить мир. Проверь свободное место и права доступа к папке сохранений.", "Dünya kaydedilemedi. Disk alanını ve kayıt klasörü izinlerini kontrol et.", "ワールドを保存できませんでした。空き容量とセーブフォルダーの権限を確認してください。", "无法保存世界。请检查磁盘空间和存档文件夹权限。", "월드를 저장하지 못했습니다. 디스크 공간과 저장 폴더 권한을 확인하세요.")
 T["No shared scene"] = dict(zip(LANGS, ["Aucune scène partagée", "No hay escena compartida", "Nenhuma cena compartilhada", "Brak wspólnej sceny", "Нет общей сцены", "Paylaşılan sahne yok", "共有シーンなし", "没有共享过场", "공유 장면 없음"]))
 T["Scene controller: {0}"] = dict(zip(LANGS, ["Contrôle de la scène : {0}", "Control de la escena: {0}", "Controle da cena: {0}", "Prowadzący scenę: {0}", "Управляет сценой: {0}", "Sahneyi yöneten: {0}", "シーンの操作：{0}", "过场控制者：{0}", "장면 제어: {0}"]))

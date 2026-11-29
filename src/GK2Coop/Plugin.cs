@@ -178,6 +178,7 @@ namespace GK2Coop
             shareActionGems = Config.Bind("Coop", "ShareActionGems", true, "Money and action gems (red, green and blue tech points) are one pool for everyone: what any player earns, every player can spend on the tech tree. The host's setting applies to its game. Off: each player earns and keeps their own.");
             chatEnabled = Config.Bind("Coop", "Chat", true, "In-game chat between players.");
             CoopMenu.RecentAddresses = Config.Bind("Coop", "RecentAddresses", string.Empty, "Addresses joined before (host:port, newest first), offered on the Join page.");
+            CoopMenu.LastHostedSlot = Config.Bind("Coop", "LastHostedSlot", string.Empty, "The last successfully hosted save, used by Continue Hosted Game.");
             shareSpeech = Config.Bind("Coop", "ShowOthersConversations", true, "Show the lines of another player's conversation with an NPC to players standing nearby.");
             shareScenes = Config.Bind("Coop", "OfferScenes", true, "Share story scenes and progression conversations with the party.");
             CoopSceneShare.AskBeforeTeleport = Config.Bind("Coop", "AskBeforeSceneTeleport", true, "Show a five-second prompt before joining someone else's story scene. Disable to join automatically.").Value;
@@ -802,13 +803,14 @@ namespace GK2Coop
 
         private void TryRunConfiguredStartupAction()
         {
-            if (string.Equals(startupMode.Value, "None", StringComparison.OrdinalIgnoreCase) ||
+            string mode = CoopMenu.HostRequested ? "Host" : startupMode.Value;
+            if (string.Equals(mode, "None", StringComparison.OrdinalIgnoreCase) ||
                 !IsNativeInitialized() || !IsBackgroundPreloadComplete())
             {
                 return;
             }
 
-            if (string.Equals(startupMode.Value, "Host", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(mode, "Host", StringComparison.OrdinalIgnoreCase))
             {
                 if (CoopIntroSkip.Pending) return;
                 object mainGame = CoopDiagnostics.GetStatic(RequireType("MainGame"), "Instance");
@@ -821,6 +823,7 @@ namespace GK2Coop
                 {
                     return;
                 }
+                CoopMenu.HostRequested = false;
                 startupActionAttempted = true;
                 CoopStatus.Set(CoopPhase.Hosting, L.T("Starting the host…"));
                 RunAction("Automatic host startup on normal game", HostExistingWorld, ex =>
@@ -830,7 +833,7 @@ namespace GK2Coop
                     CoopStatus.Announce(message, true, 15f);
                 });
             }
-            else if (string.Equals(startupMode.Value, "Connect", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(mode, "Connect", StringComparison.OrdinalIgnoreCase))
             {
                 object mainGame = CoopDiagnostics.GetStatic(RequireType("MainGame"), "Instance");
                 string state = Convert.ToString(CoopDiagnostics.GetMember(mainGame, "gameState"));
@@ -1196,6 +1199,7 @@ namespace GK2Coop
             Invoke(commandHolder, "RegisterData", networkPlayer);
             AttachCorrectedHostCallbacks(netcode);
             normalFlowNetworking = true;
+            CoopMenu.RememberHostedSlot(MainGame.Instance.SaveSlotData?.slotName);
             LogSource.LogInfo("Attached native host networking to the normally initialized game world.");
             string ready = CoopSteamTransportSwitch.UseSteam
                 ? L.T("Hosting on Steam. Friends can now join.")

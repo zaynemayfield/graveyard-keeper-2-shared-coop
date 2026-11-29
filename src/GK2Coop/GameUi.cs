@@ -1202,6 +1202,8 @@ namespace GK2Coop
             return item.Input.text;
         }
 
+        internal bool InputHasFocus => items.Exists(item => item.Input != null && item.Input.isFocused);
+
         internal void BeginRow(float fixedWidth = 0f)
         {
             Item item = Next("row");

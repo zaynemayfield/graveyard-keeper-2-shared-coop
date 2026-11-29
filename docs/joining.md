@@ -13,14 +13,12 @@ from the queue. The queue covers the copy itself; guests load the received world
 
 ### Host setup
 
-On the main menu, the host selects one connection method and presses **Host**.
-The two transport buttons are mutually exclusive choices; selecting one does
-not start a listener. `CoopMenu.ConfigureHost` validates the direct port and
-shows a separate `HostResult` page so feedback cannot disappear below a long
-address list. Close that page and choose Continue, Load or New Game. The startup
-driver attaches hosting when the normal world is ready. It announces successful
-startup, or leaves a persistent failure in `CoopStatus` and the HUD when the
-native host call fails. The menu never reports that it is already listening.
+On the main menu, the host selects **Steam** or **LAN**, then chooses **Host New Game**,
+**Continue Hosted Game**, or **Host Saved Game**. The saved-game picker shows existing
+saves by day and date. Continue Hosted Game opens the last successfully hosted save.
+`CoopMenu` validates the LAN port before launching. The startup driver attaches hosting
+when the world is ready. It announces successful startup or shows a persistent error
+in `CoopStatus` and the HUD if the native host call fails.
 Before opening the listener, `CoopSaveBootstrap.EnsureHostSave` checks that the
 loaded slot has both its `.dat` and `.info` files. If either is absent, it calls
 the game's synchronous `SaveSystem.Save` and verifies its success callback and
@@ -29,9 +27,9 @@ This first save does not advance the day; existing saved worlds are not rewritte
 by this check. Shared sleep still saves as normal. The host can also use
 **Pause → Co-op → Save world** to write the current slot during normal play,
 including the tutorial, without sleeping or advancing the day. Wait for an
-active cutscene or scene transition to finish before saving. Next time,
-choose **Host** and then **Continue** (or **Load** for a particular slot);
-guests rejoin that world the usual way.
+active cutscene or scene transition to finish before saving. Next time, choose
+**Continue Hosted Game** or pick a particular slot with **Host Saved Game**.
+Guests rejoin that world the usual way.
 
 The co-op menu shows the elapsed time since the host's last world save. It
 updates after normal sleep and manual saves. **Save and quit** uses the same

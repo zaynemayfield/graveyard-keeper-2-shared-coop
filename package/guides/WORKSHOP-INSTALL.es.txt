@@ -19,16 +19,17 @@ nueva versión y el siguiente inicio la usa.
 
 JUGAR POR STEAM
 5. Anfitrión: en el menú principal pulsa «Cooperativo» y luego «Crear partida». Elige
-   el número de jugadores y pulsa «Steam» > «Crear». Carga una partida o empieza
-   una nueva. En el juego, F10 invita a tus amigos.
+   el número de jugadores y pulsa «Steam». Elige «Alojar una partida nueva»,
+   «Continuar la partida alojada» para retomar el último mundo alojado o
+   «Alojar una partida guardada» para elegir una partida. En el juego, F10 invita a tus amigos.
    Tus amigos pueden unirse cuando el mundo esté listo.
 6. Amigos: aceptad la invitación en Steam, o abrid «Cooperativo» > «Unirse a una partida» y
    pulsad «Unirse» junto al anfitrión. Jugáis en una copia del mundo del
    anfitrión; vuestras partidas guardadas no se tocan.
 
 JUGAR SIN STEAM
-7. Anfitrión: «Crear partida» > «LAN» > «Crear». Comparte la dirección
-   IP y el puerto que aparecen. Luego carga una partida o empieza una nueva.
+7. Anfitrión: «Crear partida» > «LAN». Comparte la dirección IP y el puerto
+   que aparecen. Luego elige una de las tres opciones de alojamiento.
 8. Amigos: «Unirse a una partida» > «Unirse por LAN», escribid la dirección y pulsad
    «Unirse». Por internet, el router del anfitrión debe redirigir el puerto UDP
    8889, o usad una VPN como Tailscale.

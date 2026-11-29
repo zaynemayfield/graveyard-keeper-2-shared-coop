@@ -19,16 +19,17 @@ INSTALL
 
 PLAY OVER STEAM
 3. Host: in the main menu press "{B:Co-op}", then "{B:Host a game}". Choose the
-   number of players and press "{B:Steam}" > "{B:Host}". Load a save or start a new
-   game. In the game, press F10 to invite friends.
+   number of players and select "{B:Steam}". Choose "{B:Host New Game}",
+   "{B:Continue Hosted Game}" for your last hosted world, or "{B:Host Saved Game}"
+   to pick a save. In the game, press F10 to invite friends.
    Friends can join once the world is ready.
 4. Friends: accept the invite in Steam, or open "{B:Co-op}" > "{B:Join a game}"
    and press "{B:Join}" next to the host. You play in a copy of the host's world;
    your own saves are not touched.
 
 PLAY WITHOUT STEAM
-5. Host: "{B:Host a game}" > "{B:LAN}" > "{B:Host}". Share the displayed IP
-   address and port with friends, then load a save or start a new game.
+5. Host: "{B:Host a game}" > "{B:LAN}". Share the displayed IP address and port
+   with friends, then choose one of the three hosting options.
 6. Friends: "{B:Join a game}" > "{B:Join by LAN}", enter the address, press
    "{B:Join}". Over the internet the host's router has to forward UDP port 8889,
    or use a VPN such as Tailscale.
@@ -106,16 +107,17 @@ INSTALLATION
 
 ÜBER STEAM SPIELEN
 3. Host: Im Hauptmenü auf „{B:Co-op}“ und dann „{B:Host a game}“ drücken. Die
-   Spielerzahl wählen und „{B:Steam}“ > „{B:Host}“ drücken. Einen Spielstand laden oder
-   ein neues Spiel beginnen. Im Spiel lädt F10 Freunde ein.
+   Spielerzahl und „{B:Steam}“ wählen. Mit „{B:Host New Game}“ ein neues Spiel starten,
+   mit „{B:Continue Hosted Game}“ die zuletzt gehostete Welt laden oder mit
+   „{B:Host Saved Game}“ einen Spielstand wählen. Im Spiel lädt F10 Freunde ein.
    Freunde können beitreten, sobald die Welt bereit ist.
 4. Freunde: Die Einladung in Steam annehmen oder „{B:Co-op}“ > „{B:Join a game}“
    öffnen und neben dem Host „{B:Join}“ drücken. Ihr spielt in einer Kopie der
    Welt des Hosts; eure eigenen Spielstände bleiben unberührt.
 
 OHNE STEAM SPIELEN
-5. Host: „{B:Host a game}“ > „{B:LAN}“ > „{B:Host}“. Gib deinen Freunden die
-   angezeigte IP-Adresse und den Port. Lade dann einen Spielstand oder starte ein neues Spiel.
+5. Host: „{B:Host a game}“ > „{B:LAN}“. Gib deinen Freunden die angezeigte IP-Adresse
+   und den Port. Wähle dann eine der drei Möglichkeiten zum Hosten.
 6. Freunde: „{B:Join a game}“ > „{B:Join by LAN}“, die Adresse eingeben,
    „{B:Join}“ drücken. Übers Internet muss der Router des Hosts den UDP-Port 8889
    weiterleiten, oder ihr nutzt ein VPN wie Tailscale.
@@ -194,16 +196,17 @@ INSTALLATION
 
 JOUER VIA STEAM
 3. Hôte : dans le menu principal, appuie sur « {B:Co-op} », puis « {B:Host a game} ».
-   Choisis le nombre de joueurs et appuie sur « {B:Steam} » > « {B:Host} ». Charge une
-   sauvegarde ou commence une partie. En jeu, F10 invite tes amis.
+   Choisis le nombre de joueurs et « {B:Steam} ». Sélectionne « {B:Host New Game} »,
+   « {B:Continue Hosted Game} » pour reprendre le dernier monde hébergé, ou
+   « {B:Host Saved Game} » pour choisir une sauvegarde. En jeu, F10 invite tes amis.
    Tes amis peuvent rejoindre dès que le monde est prêt.
 4. Amis : acceptez l'invitation dans Steam, ou ouvrez « {B:Co-op} » > « {B:Join a game} »
    et appuyez sur « {B:Join} » à côté de l'hôte. Vous jouez dans une copie du
    monde de l'hôte ; vos propres sauvegardes ne sont pas touchées.
 
 JOUER SANS STEAM
-5. Hôte : « {B:Host a game} » > « {B:LAN} » > « {B:Host} ». Donne l’adresse IP
-   et le port affichés à tes amis, puis charge une sauvegarde ou commence une partie.
+5. Hôte : « {B:Host a game} » > « {B:LAN} ». Donne l’adresse IP et le port affichés à
+   tes amis, puis choisis l’une des trois options d’hébergement.
 6. Amis : « {B:Join a game} » > « {B:Join by LAN} », entrez l'adresse, appuyez sur
    « {B:Join} ». Par Internet, la box de l'hôte doit rediriger le port UDP 8889,
    ou utilisez un VPN comme Tailscale.
@@ -283,16 +286,17 @@ INSTALACIÓN
 
 JUGAR POR STEAM
 3. Anfitrión: en el menú principal pulsa «{B:Co-op}» y luego «{B:Host a game}». Elige
-   el número de jugadores y pulsa «{B:Steam}» > «{B:Host}». Carga una partida o empieza
-   una nueva. En el juego, F10 invita a tus amigos.
+   el número de jugadores y pulsa «{B:Steam}». Elige «{B:Host New Game}»,
+   «{B:Continue Hosted Game}» para retomar el último mundo alojado o
+   «{B:Host Saved Game}» para elegir una partida. En el juego, F10 invita a tus amigos.
    Tus amigos pueden unirse cuando el mundo esté listo.
 4. Amigos: aceptad la invitación en Steam, o abrid «{B:Co-op}» > «{B:Join a game}» y
    pulsad «{B:Join}» junto al anfitrión. Jugáis en una copia del mundo del
    anfitrión; vuestras partidas guardadas no se tocan.
 
 JUGAR SIN STEAM
-5. Anfitrión: «{B:Host a game}» > «{B:LAN}» > «{B:Host}». Comparte la dirección
-   IP y el puerto que aparecen. Luego carga una partida o empieza una nueva.
+5. Anfitrión: «{B:Host a game}» > «{B:LAN}». Comparte la dirección IP y el puerto
+   que aparecen. Luego elige una de las tres opciones de alojamiento.
 6. Amigos: «{B:Join a game}» > «{B:Join by LAN}», escribid la dirección y pulsad
    «{B:Join}». Por internet, el router del anfitrión debe redirigir el puerto UDP
    8889, o usad una VPN como Tailscale.
@@ -370,16 +374,17 @@ INSTALAÇÃO
 
 JOGAR PELA STEAM
 3. Anfitrião: no menu principal, aperte "{B:Co-op}" e depois "{B:Host a game}".
-   Escolha o número de jogadores e aperte "{B:Steam}" > "{B:Host}". Carregue um save ou
-   comece um jogo novo. No jogo, F10 convida amigos.
+   Escolha o número de jogadores e aperte "{B:Steam}". Selecione "{B:Host New Game}",
+   "{B:Continue Hosted Game}" para retomar o último mundo hospedado ou
+   "{B:Host Saved Game}" para escolher um save. No jogo, F10 convida amigos.
    Os amigos podem entrar assim que o mundo estiver pronto.
 4. Amigos: aceitem o convite na Steam, ou abram "{B:Co-op}" > "{B:Join a game}" e
    apertem "{B:Join}" ao lado do anfitrião. Vocês jogam em uma cópia do mundo do
    anfitrião; seus próprios saves não são alterados.
 
 JOGAR SEM A STEAM
-5. Anfitrião: "{B:Host a game}" > "{B:LAN}" > "{B:Host}". Compartilhe o
-   endereço IP e a porta exibidos. Depois carregue um save ou comece um novo jogo.
+5. Anfitrião: "{B:Host a game}" > "{B:LAN}". Compartilhe o endereço IP e a porta
+   exibidos e escolha uma das três opções de hospedagem.
 6. Amigos: "{B:Join a game}" > "{B:Join by LAN}", digitem o endereço e apertem
    "{B:Join}". Pela internet, o roteador do anfitrião precisa redirecionar a porta
    UDP 8889, ou usem uma VPN como o Tailscale.
@@ -457,16 +462,17 @@ INSTALACJA
 
 GRA PRZEZ STEAM
 3. Gospodarz: w menu głównym naciśnij „{B:Co-op}”, a potem „{B:Host a game}”. Wybierz
-   liczbę graczy i naciśnij „{B:Steam}” > „{B:Host}”. Wczytaj zapis albo zacznij nową
-   grę. W grze F10 zaprasza znajomych.
+   liczbę graczy i naciśnij „{B:Steam}”. Wybierz „{B:Host New Game}”,
+   „{B:Continue Hosted Game}”, aby wrócić do ostatniego hostowanego świata, albo
+   „{B:Host Saved Game}”, aby wybrać zapis. W grze F10 zaprasza znajomych.
    Znajomi mogą dołączyć, gdy świat będzie gotowy.
 4. Znajomi: przyjmijcie zaproszenie na Steamie albo otwórzcie „{B:Co-op}” >
    „{B:Join a game}” i naciśnijcie „{B:Join}” obok gospodarza. Gracie w kopii świata
    gospodarza; wasze własne zapisy pozostają nietknięte.
 
 GRA BEZ STEAM
-5. Gospodarz: „{B:Host a game}” > „{B:LAN}” > „{B:Host}”. Podaj znajomym
-   wyświetlony adres IP i port. Następnie wczytaj zapis albo zacznij nową grę.
+5. Gospodarz: „{B:Host a game}” > „{B:LAN}”. Podaj znajomym wyświetlony adres IP
+   i port. Następnie wybierz jedną z trzech opcji hostowania.
 6. Znajomi: „{B:Join a game}” > „{B:Join by LAN}”, wpiszcie adres i naciśnijcie
    „{B:Join}”. Przez internet router gospodarza musi przekierować port UDP 8889,
    albo użyjcie VPN takiego jak Tailscale.
@@ -543,16 +549,17 @@ INSTALL['ru'] = """Graveyard Keeper 2 Кооператив {VERSION}
 
 ИГРА ЧЕРЕЗ STEAM
 3. Хост: в главном меню нажми «{B:Co-op}», затем «{B:Host a game}». Выбери число
-   игроков и нажми «{B:Steam}» > «{B:Host}». Загрузи сохранение или начни новую игру.
-   В игре F10 приглашает друзей.
+   игроков и нажми «{B:Steam}». Выбери «{B:Host New Game}», «{B:Continue Hosted Game}»
+   для запуска последнего мира, который ты открывал для друзей, или «{B:Host Saved Game}»
+   для выбора сохранения. В игре F10 приглашает друзей.
    Друзья могут присоединиться, когда мир будет готов.
 4. Друзья: примите приглашение в Steam или откройте «{B:Co-op}» > «{B:Join a game}»
    и нажмите «{B:Join}» рядом с хостом. Вы играете в копии мира хоста; ваши
    собственные сохранения не затрагиваются.
 
 ИГРА БЕЗ STEAM
-5. Хост: «{B:Host a game}» > «{B:LAN}» > «{B:Host}». Сообщи друзьям
-   указанные IP-адрес и порт. Затем загрузи сохранение или начни новую игру.
+5. Хост: «{B:Host a game}» > «{B:LAN}». Сообщи друзьям указанные IP-адрес и порт.
+   Затем выбери один из трёх вариантов запуска игры.
 6. Друзья: «{B:Join a game}» > «{B:Join by LAN}», введите адрес и нажмите
    «{B:Join}». Через интернет роутер хоста должен перенаправлять UDP-порт 8889,
    или используйте VPN вроде Tailscale.
@@ -628,16 +635,17 @@ KURULUM
 
 STEAM ÜZERİNDEN OYNAMAK
 3. Kurucu: ana menüde "{B:Co-op}", sonra "{B:Host a game}" düğmesine bas. Oyuncu
-   sayısını seç ve "{B:Steam}" > "{B:Host}" düğmesine bas. Bir kayıt yükle ya da yeni
-   oyun başlat. Oyunda F10 arkadaşlarını davet eder.
+   sayısını seç ve "{B:Steam}" düğmesine bas. "{B:Host New Game}" ile yeni bir dünya aç,
+   "{B:Continue Hosted Game}" ile son kurduğun dünyaya dön veya "{B:Host Saved Game}"
+   ile bir kayıt seç. Oyunda F10 arkadaşlarını davet eder.
    Dünya hazır olduğunda arkadaşların katılabilir.
 4. Arkadaşlar: Steam'deki daveti kabul edin ya da "{B:Co-op}" > "{B:Join a game}"
    açıp kurucunun yanındaki "{B:Join}" düğmesine basın. Kurucunun dünyasının bir
    kopyasında oynarsınız; kendi kayıtlarınıza dokunulmaz.
 
 STEAM OLMADAN OYNAMAK
-5. Kurucu: "{B:Host a game}" > "{B:LAN}" > "{B:Host}". Gösterilen IP adresini
-   ve portu arkadaşlarına ver. Ardından bir kayıt yükle ya da yeni bir oyun başlat.
+5. Kurucu: "{B:Host a game}" > "{B:LAN}". Gösterilen IP adresini ve portu
+   arkadaşlarına ver. Ardından üç oyun kurma seçeneğinden birini seç.
 6. Arkadaşlar: "{B:Join a game}" > "{B:Join by LAN}", adresi girin, "{B:Join}"
    düğmesine basın. İnternet üzerinden kurucunun modemi UDP 8889 portunu
    yönlendirmeli ya da Tailscale gibi bir VPN kullanın.
@@ -715,16 +723,17 @@ INSTALL['ja'] = """Graveyard Keeper 2 協力プレイ {VERSION}
 
 Steamで遊ぶ
 3. ホスト：メインメニューで「{B:Co-op}」→「{B:Host a game}」を押します。人数を
-   選んで「{B:Steam}」 > 「{B:Host}」を押し、セーブデータをロードするか新しいゲームを
-   始めます。ゲーム中は F10 でフレンドを招待できます。
+   選んで「{B:Steam}」を押します。「{B:Host New Game}」で新規開始、
+   「{B:Continue Hosted Game}」で前回ホストしたワールドを再開、
+   または「{B:Host Saved Game}」でセーブを選びます。ゲーム中は F10 で招待できます。
    ワールドの準備ができたらフレンドが参加できます。
 4. フレンド：Steamで招待を受けるか、「{B:Co-op}」→「{B:Join a game}」を開いて
    ホストの横の「{B:Join}」を押します。ホストの世界のコピーで遊ぶので、
    自分のセーブデータはそのままです。
 
 Steamを使わずに遊ぶ
-5. ホスト：「{B:Host a game}」→「{B:LAN}」→「{B:Host}」。表示されたIPアドレスと
-   ポートをフレンドに伝え、セーブデータをロードするか新しいゲームを始めます。
+5. ホスト：「{B:Host a game}」→「{B:LAN}」。表示されたIPアドレスとポートを
+   フレンドに伝え、3つのホスト方法から選びます。
 6. フレンド：「{B:Join a game}」→「{B:Join by LAN}」でアドレスを入力し、
    「{B:Join}」を押します。インターネット経由の場合は、ホストのルーターで
    UDPポート8889を転送するか、TailscaleなどのVPNを使ってください。
@@ -798,14 +807,15 @@ INSTALL['zh_cn'] = """Graveyard Keeper 2 联机合作 {VERSION}
 
 通过 Steam 游玩
 3. 房主：在主菜单按“{B:Co-op}”，再按“{B:Host a game}”。选择人数后按
-   “{B:Steam}” > “{B:Host}”。载入存档或开始新游戏。在游戏中按 F10 邀请好友。
+   “{B:Steam}”。选择“{B:Host New Game}”开始新游戏，“{B:Continue Hosted Game}”
+   继续上一次主持的世界，或“{B:Host Saved Game}”选择存档。在游戏中按 F10 邀请好友。
    世界准备好后，好友就可以加入。
 4. 好友：在 Steam 中接受邀请，或打开“{B:Co-op}”>“{B:Join a game}”，在房主旁边按
    “{B:Join}”。你们会在房主世界的副本中游玩，自己的存档不会被改动。
 
 不通过 Steam 游玩
-5. 房主：“{B:Host a game}”>“{B:LAN}”>“{B:Host}”。把显示的 IP 地址和端口告诉
-   好友，然后载入存档或开始新游戏。
+5. 房主：“{B:Host a game}”>“{B:LAN}”。把显示的 IP 地址和端口告诉好友，
+   然后从三个主持选项中选择一个。
 6. 好友：“{B:Join a game}”>“{B:Join by LAN}”，输入地址后按“{B:Join}”。
    通过互联网连接时，房主的路由器需要转发 UDP 端口 8889，或者使用 Tailscale
    这类 VPN。
@@ -875,16 +885,17 @@ INSTALL['ko'] = """Graveyard Keeper 2 협동 {VERSION}
 
 Steam으로 플레이
 3. 호스트: 메인 메뉴에서 "{B:Co-op}", 이어서 "{B:Host a game}" 버튼을 누릅니다. 인원을
-   고르고 "{B:Steam}" > "{B:Host}" 버튼을 누른 뒤 저장 파일을 불러오거나 새 게임을
-   시작합니다. 게임 중에는 F10으로 친구를 초대합니다.
+   고르고 "{B:Steam}" 버튼을 누릅니다. "{B:Host New Game}"으로 새 게임을 시작하거나,
+   "{B:Continue Hosted Game}"으로 마지막에 호스팅한 월드를 계속하거나,
+   "{B:Host Saved Game}"으로 저장 파일을 고릅니다. 게임 중에는 F10으로 친구를 초대합니다.
    월드가 준비되면 친구가 참여할 수 있습니다.
 4. 친구: Steam에서 초대를 수락하거나 "{B:Co-op}" > "{B:Join a game}" 메뉴를 열고 호스트
    옆의 "{B:Join}" 버튼을 누릅니다. 호스트 세계의 사본에서 플레이하므로 내 저장
    파일은 그대로입니다.
 
 Steam 없이 플레이
-5. 호스트: "{B:Host a game}" > "{B:LAN}" > "{B:Host}". 표시된 IP 주소와 포트를
-   친구에게 알려 준 뒤 저장 파일을 불러오거나 새 게임을 시작합니다.
+5. 호스트: "{B:Host a game}" > "{B:LAN}". 표시된 IP 주소와 포트를 친구에게 알려 준 뒤
+   세 가지 호스팅 옵션 중 하나를 고릅니다.
 6. 친구: "{B:Join a game}" > "{B:Join by LAN}"에서 주소를 입력하고 "{B:Join}" 버튼을
    누릅니다. 인터넷으로는 호스트의 공유기가 UDP 포트 8889를 포워딩해야 하며,
    Tailscale 같은 VPN을 써도 됩니다.

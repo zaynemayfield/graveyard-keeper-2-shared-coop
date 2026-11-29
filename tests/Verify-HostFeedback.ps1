@@ -45,7 +45,7 @@ try {
     $env:GK2COOP_TEST_MENU_CONNECT = '1'
     $env:GK2COOP_TEST_SAVE_FOLDER = Join-Path $install 'GK2Coop-Saves'
     foreach ($scenario in $(if ($OnlyFailure) { @('occupied') } else { @('ready','occupied') })) {
-        Set-Content -LiteralPath "$install\BepInEx\config\com.fabio.gk2coop.cfg" -Value "[Network]`nStartupMode = None`nTransport = IP`nPort = 8896`nMaxPlayers = 8`n[Testing]`nAutoStartNewGame = false`nRelaxStartupGate = true`n"
+        Set-Content -LiteralPath "$install\BepInEx\config\com.fabio.gk2coop.cfg" -Value "[Network]`nStartupMode = None`nTransport = IP`nPort = 8896`nMaxPlayers = 8`n[Coop]`nSkipTutorialForNewGames = true`n[Testing]`nAutoStartNewGame = false`nRelaxStartupGate = true`n"
         Remove-Item -LiteralPath "$install\BepInEx\LogOutput.log" -ErrorAction SilentlyContinue
         if ($scenario -eq 'occupied') {
             $blocker = [Net.Sockets.Socket]::new([Net.Sockets.AddressFamily]::InterNetwork,[Net.Sockets.SocketType]::Dgram,[Net.Sockets.ProtocolType]::Udp)
@@ -74,20 +74,17 @@ try {
             }
             foreach ($badPort in @('0','65536','abc')) {
                 Probe ('menu-host-port|' + $badPort) | Out-Null
-                Click 'Host'
+                Click 'Host New Game'
                 Check ((Probe 'menu-ui') -match 'page=HostResult.*Could not start hosting: Enter a port from 1 to 65535') ('Visible error for invalid port ' + $badPort)
                 Check ((Probe 'menu-status') -match 'listening=False') 'Invalid configuration never starts a listener'
                 Click 'Back'
             }
         }
         Probe 'menu-host-port|8896' | Out-Null
-        Click 'Host'
         $result = Probe 'menu-ui'
-        Check ($result -match 'page=HostResult.*Hosting is configured.*Close this window.*Friends can join after') 'Host opens a visible confirmation with the next action'
-        Check ((Probe 'menu-status') -match 'listening=False') 'The menu does not falsely claim an active listener'
-        Probe ('shot|' + (Join-Path $evidence ($scenario + '-confirmation.png'))) | Out-Null
-        Click 'Close'
-        Probe 'menu-test-newgame' | Out-Null
+        Check ($result -match '<Host New Game>.*<Continue Hosted Game>.*<Host Saved Game>') 'The three hosting options are visible'
+        Check ((Probe 'menu-status') -match 'listening=False') 'The menu leaves the listener closed until a world starts'
+        Click 'Host New Game'
         $deadline = (Get-Date).AddSeconds(150)
         do {
             Start-Sleep -Seconds 3

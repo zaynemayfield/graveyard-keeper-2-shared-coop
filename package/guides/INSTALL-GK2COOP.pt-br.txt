@@ -7,16 +7,17 @@ INSTALAÇÃO
 
 JOGAR PELA STEAM
 3. Anfitrião: no menu principal, aperte "Co-op" e depois "Hospedar partida".
-   Escolha o número de jogadores e aperte "Steam" > "Hospedar". Carregue um save ou
-   comece um jogo novo. No jogo, F10 convida amigos.
+   Escolha o número de jogadores e aperte "Steam". Selecione "Hospedar novo jogo",
+   "Continuar jogo hospedado" para retomar o último mundo hospedado ou
+   "Hospedar jogo salvo" para escolher um save. No jogo, F10 convida amigos.
    Os amigos podem entrar assim que o mundo estiver pronto.
 4. Amigos: aceitem o convite na Steam, ou abram "Co-op" > "Entrar em uma partida" e
    apertem "Entrar" ao lado do anfitrião. Vocês jogam em uma cópia do mundo do
    anfitrião; seus próprios saves não são alterados.
 
 JOGAR SEM A STEAM
-5. Anfitrião: "Hospedar partida" > "LAN" > "Hospedar". Compartilhe o
-   endereço IP e a porta exibidos. Depois carregue um save ou comece um novo jogo.
+5. Anfitrião: "Hospedar partida" > "LAN". Compartilhe o endereço IP e a porta
+   exibidos e escolha uma das três opções de hospedagem.
 6. Amigos: "Entrar em uma partida" > "Entrar via LAN", digitem o endereço e apertem
    "Entrar". Pela internet, o roteador do anfitrião precisa redirecionar a porta
    UDP 8889, ou usem uma VPN como o Tailscale.

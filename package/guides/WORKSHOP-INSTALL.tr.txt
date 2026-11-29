@@ -19,16 +19,17 @@ sonraki açılış onu kullanır.
 
 STEAM ÜZERİNDEN OYNAMAK
 5. Kurucu: ana menüde "Ortak oyun", sonra "Oyun kur" düğmesine bas. Oyuncu
-   sayısını seç ve "Steam" > "Kur" düğmesine bas. Bir kayıt yükle ya da yeni
-   oyun başlat. Oyunda F10 arkadaşlarını davet eder.
+   sayısını seç ve "Steam" düğmesine bas. "Yeni oyun kur" ile yeni bir dünya aç,
+   "Kurulan oyuna devam et" ile son kurduğun dünyaya dön veya "Kayıtlı oyun kur"
+   ile bir kayıt seç. Oyunda F10 arkadaşlarını davet eder.
    Dünya hazır olduğunda arkadaşların katılabilir.
 6. Arkadaşlar: Steam'deki daveti kabul edin ya da "Ortak oyun" > "Oyuna katıl"
    açıp kurucunun yanındaki "Katıl" düğmesine basın. Kurucunun dünyasının bir
    kopyasında oynarsınız; kendi kayıtlarınıza dokunulmaz.
 
 STEAM OLMADAN OYNAMAK
-7. Kurucu: "Oyun kur" > "LAN" > "Kur". Gösterilen IP adresini
-   ve portu arkadaşlarına ver. Ardından bir kayıt yükle ya da yeni bir oyun başlat.
+7. Kurucu: "Oyun kur" > "LAN". Gösterilen IP adresini ve portu
+   arkadaşlarına ver. Ardından üç oyun kurma seçeneğinden birini seç.
 8. Arkadaşlar: "Oyuna katıl" > "LAN üzerinden katıl", adresi girin, "Katıl"
    düğmesine basın. İnternet üzerinden kurucunun modemi UDP 8889 portunu
    yönlendirmeli ya da Tailscale gibi bir VPN kullanın.
