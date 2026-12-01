@@ -24,6 +24,9 @@ profiles every joiner started as a copy of the host, with the host's inventory a
   inventory, tool belt, money, energy, insanity (plus the action gems when the host does not
   [pool them](knowledge.md)), health, tutorial flags, talents, look. A returning player goes back
   to their last position when it is in the scene the copy starts in.
+- **Equipment.** Equipping an item moves spare copies of the same equipment type from
+  older belts into the backpack when there is room. Each moved item keeps its identity.
+  If the belt still cannot accept the incoming item, the item stays in the backpack.
 - **Upload.** Every 30 s, about 1 s after the joiner's own inventory changes, and when the game
   quits. Only after a successful restore: a failed restore leaves the host's copy in the
   joiner's bag, and uploading that would overwrite the real profile.

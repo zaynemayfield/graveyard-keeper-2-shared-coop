@@ -1,0 +1,41 @@
+# Install, host, and join
+
+## Requirements
+
+- Windows x64 and a local copy of Graveyard Keeper 2. This build was verified with game **1.012.7**.
+- The same game and mod versions on every computer.
+- BepInEx **5** for Windows x64. If your game already loads BepInEx 5, continue with the mod installation.
+
+## Install the loader and mod
+
+1. Close the game. In Steam, choose **Library → Graveyard Keeper 2 → Manage → Browse local files**. Use the folder that contains `GraveyardKeeper2.exe`.
+2. If BepInEx 5 is missing, download `BepInEx_win_x64_5.4.23.5.zip` and extract it into that folder. The loader's `winhttp.dll` belongs beside the game executable. Start the game once, then close it. [Official BepInEx download](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5)
+3. Download the `GK2SharedCoop-…-experimental.zip` release asset. Extract it into the same folder so `BepInEx/plugins/GK2SharedCoop/GK2Coop.dll` exists. Disable any other Graveyard Keeper 2 co-op plugin before launching. [Mod releases](https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/releases)
+4. Launch the game. On the main menu, open **Co-op** and check the displayed mod version.
+
+## Play over Steam
+
+- The host opens **Co-op → Host a game → Host on Steam**, confirms hosting, then uses **Continue**, **Load**, or **New Game**. Friends can join after the world has loaded.
+- The host presses **F10** to invite Steam friends. Guests can accept the invite or look for the host under **Co-op → Join a game**. Keep Steam running on each computer.
+
+## Play on a home network
+
+- The host chooses **Host without Steam**, confirms hosting, and opens a world. In the hosting menu, **Show my addresses** displays the host's available addresses.
+- Guests choose **Join a game → Join by address**, enter the host computer's LAN IPv4 address, and use port **8889** unless the host changed it. Use **Join** to copy the world.
+- If a VPN and the home network use the same subnet, the host can set `[Network] ListenAddress` to the active Ethernet or Wi-Fi IPv4 address in `BepInEx/config/com.fabio.gk2coop.cfg`, then restart the game. [Connection details](joining.md)
+
+## Settings and saves
+
+Use **Pause → Co-op → World settings** on the host to adjust party and resource rules. The co-op menu also offers **Save world** and **Save and quit**. The host's save holds shared world progress. Joining copies that world into a separate guest slot.
+
+Before an upgrade, back up your important saves. On Windows, they are under `%USERPROFILE%\AppData\LocalLow\Lazy Bear Games\Graveyard Keeper 2`. Close every game copy, then extract the new version over the existing `GK2SharedCoop` plugin folder. All players should update together. To uninstall, close the game and remove the `BepInEx/plugins/GK2SharedCoop` folder. Other plugins can continue using BepInEx.
+
+## If something goes wrong
+
+| Symptom | Check |
+| --- | --- |
+| The Co-op button is missing | Confirm the DLL path and that BepInEx starts. Check `BepInEx/LogOutput.log` for the Shared Co-op plugin line. |
+| The guest cannot reach the host | Confirm the host is inside a world, everyone is on the same versions, and the address and port match the host. |
+| The screen stays dark or input is stuck | Press **F9** or use **Pause → Co-op → Export diagnostics** if the menu is available. Include the scene or interaction name when reporting it. |
+
+Review diagnostic excerpts before posting them. Remove player names, addresses, save paths, and other identifying information. [Issue tracker](https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/issues/new/choose)

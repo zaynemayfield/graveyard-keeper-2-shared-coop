@@ -139,6 +139,7 @@ namespace GK2Coop
             }
             finally
             {
+                CoopStationWork.ReleaseGuestWorkers();
                 playerDataField.SetValue(null, savedPlayerData);
                 playerControllerField.SetValue(mainGame, savedPlayerController);
                 savedPlayerData = null;

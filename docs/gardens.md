@@ -1,31 +1,23 @@
 # Gardens
 
-A seed one player plants grows in the same bed for everyone. The seed is spent only by the
-player who planted it.
+Garden beds and vineyard plots share the host's crop, fertilizer slots, planting work,
+growth, and harvest. Players can fertilize a plot, plant it, and take turns doing its
+planting work.
 
-## How it works
+- The host accepts seed and fertilizer edits against the current bed. If two players
+  choose different seeds for the same bed, the first successful edit spends supplies.
+  A fertilizer replacement applies only if the selected slot still matches the one
+  the player selected.
+- The host runs the game's crop growth and uses the native yield. Guests see the
+  same crop and harvest through the shared drop system.
+- Native fertilizer effects and slot assignments stay with the bed after harvesting.
+- A guest joining through the co-op menu receives the current farm in the host's
+  world copy.
 
-- Beds grow on each machine. A finished bed becomes `garden_*_ready` under the same id
-  ([stable ids](world-objects.md)), so the machines agree once both have grown.
-- When a player plants, that machine sends the bed, the crop and the seed (`GardenPlant`); the
-  host passes it on. Every other machine plants the same crop in the same bed with the
-  parameters the game derives from that seed, but with no requirements: taking the seed again
-  would come out of that machine's own player or a shared chest.
-- Harvesting a ready bed is a [death or a finished craft](world-objects.md); its drops are
-  [shared drops](drops.md).
+`[Coop] SharePlanting` defaults to true.
 
-## Files
+`GK2Coop.GardenPlant.v3` carries plot edit requests to the host and authoritative
+plot changes back to the guests. Planting progress uses the shared crafting messages.
 
-[CoopGardenSync.cs](../src/GK2Coop/CoopGardenSync.cs).
-
-## Messages
-
-`GK2Coop.GardenPlant.v2` (any → host → others).
-
-## Settings
-
-`[Coop] SharePlanting` (true).
-
-## Tests
-
-Regression run `garden` (Full profile).
+Run `tests/Verify-Reliability.ps1 -PlayerCount 2 -FarmingOnly` for two-process
+fertilizer, planting, growth, harvesting, and reconnect checks.

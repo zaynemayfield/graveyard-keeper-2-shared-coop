@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.Serialization;
 using BepInEx;
@@ -17,14 +19,16 @@ namespace GK2Coop
     public sealed class Plugin : BaseUnityPlugin
     {
         public const string Id = "com.fabio.gk2coop";
-        public const string Name = "Graveyard Keeper 2 Co-op Prototype";
-        public const string Version = "0.65.6";
+        public const string Name = "Graveyard Keeper 2 Shared Co-op";
+        public const string Version = "0.66.126";
 
         private ConfigEntry<KeyCode> overlayKey;
         private ConfigEntry<string> defaultAddress;
+        private ConfigEntry<string> listenAddress;
         private ConfigEntry<int> defaultPort;
         private ConfigEntry<bool> autoInitialize;
         private ConfigEntry<string> startupMode;
+        internal bool HostingConfigured => string.Equals(startupMode?.Value, "Host", StringComparison.OrdinalIgnoreCase);
         private ConfigEntry<bool> unityLogBridge;
         private ConfigEntry<bool> detailedLogs;
         private ConfigEntry<bool> playerCensus;
@@ -139,14 +143,20 @@ namespace GK2Coop
             InstallSerializerPatch();
             overlayKey = Config.Bind("UI", "OverlayKey", KeyCode.F8, "Show or hide the co-op diagnostics window.");
             defaultAddress = Config.Bind("Network", "Address", "127.0.0.1", "Host address used by the prototype.");
+            listenAddress = Config.Bind("Network", "ListenAddress", "", "Local IPv4 address for direct hosting. Leave blank for all adapters, or set it to the host's Ethernet or Wi-Fi address when a VPN overlaps your LAN.");
+            CoopMenu.ListenAddressSetting = listenAddress;
             defaultPort = Config.Bind("Network", "Port", 8889, "UDP port used by Unity Transport.");
             autoInitialize = Config.Bind("Network", "AutoInitialize", true, "Initialize the dormant native network services after their scene objects are ready.");
             startupMode = Config.Bind("Network", "StartupMode", "None", "Development automation: None, Host, or Connect.");
             inviteKey = Config.Bind("UI", "InviteKey", KeyCode.F10, "While hosting over Steam: open Steam's overlay to invite friends.");
-            maxPlayers = Config.Bind("Network", "MaxPlayers", 4, "Players in a session hosted over Steam, including you: 2, 3 or 4. Sets the size of the Steam lobby friends join.");
-            nightPasses = Config.Bind("Network", "NightPasses", "Everyone", "When you host: when the night passes. Everyone: only when every player sleeps. Host: when you sleep; the others stay awake and their clock jumps ahead with yours.");
+            maxPlayers = Config.Bind("Network", "MaxPlayers", 8, new ConfigDescription("Maximum party size, including the host, over Steam or IP.", new AcceptableValueRange<int>(2, 8)));
+            CoopPartyRules.PlayersSetting = maxPlayers;
+            CoopPartyRules.LeaderOnlySetting = Config.Bind("Coop", "LeaderOnlyProgression", false, "Only the host may start story interactions or advance quests. Shared gathering, crafting and storage remain available.");
+            CoopIntroSkip.NewGamesSetting = Config.Bind("Coop", "SkipTutorialForNewGames", false, "New games only: skip the prison, scout and defence opening and start at the crossroads with starter equipment. Later tutorials still play.");
+            CoopMenu.SkipTutorialSetting = CoopIntroSkip.NewGamesSetting;
+            nightPasses = Config.Bind("Network", "NightPasses", "Everyone", "When you host: shared rest begins when Everyone sleeps, or Host puts everyone to bed. Rest ends when all players have full energy. Anyone may wake early.");
             transportMode = Config.Bind("Network", "Transport", "IP", "IP: the game's own UDP connection (port forwarding or VPN for internet play). Steam: Steam's networking — join a Steam friend by their SteamID (address steam:<id>) through Valve's relay, no port forwarding; plain addresses still work through Steam's sockets. Falls back to IP when Steam is not running.");
-            detailedLogs = Config.Bind("Diagnostics", "DetailedLogs", false, "Write the detailed logs of the switches below (player census, command telemetry, network volume, drop trace, the game's informational messages, the joiners' logs on the host). Off: only the switches' errors and the usual messages. The detailed logs cost frame time; turn them on only to look into a problem.");
+            detailedLogs = Config.Bind("Diagnostics", "DetailedLogs", true, "Write detailed player, command, network, drop and game diagnostics. Turn this off to reduce logging and its frame-time cost.");
             unityLogBridge = Config.Bind("Diagnostics", "UnityLogBridge", true, "Forward the game's own errors and networking messages into the BepInEx log.");
             playerCensus = Config.Bind("Diagnostics", "PlayerCensus", true, "Log the component graph, ownership, and position of every player body when it changes.");
             commandTelemetry = Config.Bind("Diagnostics", "CommandTelemetry", true, "Count serialized/deserialized commands and report replicated movement.");
@@ -163,24 +173,25 @@ namespace GK2Coop
             shareDrops = Config.Bind("Coop", "ShareDrops", true, "Create each drop once and mirror it. The host authorizes pickup before crediting one player, so contested and failed pickup conserve items. Overrides RemoteDeathDrops.");
             shareKnowledge = Config.Bind("Coop", "ShareKnowledge", true, "One tech tree and recipe book for everyone: techs, recipes, buildings, alchemy formulas and dialogue phrases one player learns, every player knows. Action gems are pooled or not by ShareActionGems.");
             hideOtherScenes = Config.Bind("UI", "HidePlayersInOtherScenes", true, "Hide another player (and their name tag) while they are in a different scene, such as the prison or a sewer, which share coordinates with the open world.");
-            shareWorldValues = Config.Bind("Coop", "ShareWorldValues", true, "World values kept in the player's resource store are the same for everyone: reputation, congregation, happiness, sermon readiness and the like. Money and energy stay each player's own; action gems follow ShareActionGems.");
+            shareWorldValues = Config.Bind("Coop", "ShareWorldValues", true, "World values kept in the player's resource store are the same for everyone: reputation, congregation, happiness, sermon readiness and the like. Energy stays personal; money and technology points follow the shared pool.");
             shareWeather = Config.Bind("Coop", "ShareWeather", true, "One sky for everyone: only the host rolls the weather, and every player sees the host's rain, fog or sunshine.");
-            shareActionGems = Config.Bind("Coop", "ShareActionGems", true, "Action gems (red, green and blue tech points) are one pool for everyone: what any player earns, every player can spend on the tech tree. The host's setting applies to its game. Off: each player earns and keeps their own.");
+            shareActionGems = Config.Bind("Coop", "ShareActionGems", true, "Money and action gems (red, green and blue tech points) are one pool for everyone: what any player earns, every player can spend on the tech tree. The host's setting applies to its game. Off: each player earns and keeps their own.");
             chatEnabled = Config.Bind("Coop", "Chat", true, "In-game chat between players.");
             CoopMenu.RecentAddresses = Config.Bind("Coop", "RecentAddresses", string.Empty, "Addresses joined before (host:port, newest first), offered on the Join page.");
             shareSpeech = Config.Bind("Coop", "ShowOthersConversations", true, "Show the lines of another player's conversation with an NPC to players standing nearby.");
-            shareScenes = Config.Bind("Coop", "OfferScenes", true, "When a story scene starts for one player, ask the others whether to watch it too. Those who accept are taken to the scene and back.");
-            sceneWatchKey = Config.Bind("Coop", "WatchSceneKey", KeyCode.Y, "Key that answers \"Watch\" when another player's story scene is offered. On a controller: Y.");
-            sceneSkipKey = Config.Bind("Coop", "SkipSceneKey", KeyCode.N, "Key that answers \"Keep playing\", and stops watching a scene. On a controller: B (hold B to stop watching).");
+            shareScenes = Config.Bind("Coop", "OfferScenes", true, "Share story scenes and progression conversations with the party.");
+            CoopSceneShare.AskBeforeTeleport = Config.Bind("Coop", "AskBeforeSceneTeleport", true, "Show a five-second prompt before joining someone else's story scene. Disable to join automatically.").Value;
+            sceneWatchKey = Config.Bind("Coop", "WatchSceneKey", KeyCode.Y, "Key that answers \"Teleport\" when another player's story scene is offered. On a controller: Y.");
+            sceneSkipKey = Config.Bind("Coop", "SkipSceneKey", KeyCode.N, "Key that answers \"Do not teleport\", and stops watching a scene. On a controller: B (hold B to stop watching).");
             gameStyle = Config.Bind("UI", "GameStyle", true, "Draw the co-op menu, status, announcements, name tags and chat with the game's own windows, buttons and fonts. Off: the plain look of earlier versions.");
             chatKey = Config.Bind("UI", "ChatKey", KeyCode.T, "During a co-op game, open the chat line. Enter sends, Escape closes.");
             shareBuilding = Config.Bind("Coop", "ShareBuilding", true, "Buildings placed or removed in build mode appear or disappear for every player.");
             shareZombies = Config.Bind("Coop", "ShareZombies", true, "Zombies are placed for every player and run by the host; joiners see the host's zombies move and work.");
             shareVendors = Config.Bind("Coop", "ShareVendors", true, "Vendors are the same shop for every player: stock, the vendor's money and its weekly budget follow every trade. Each player's own money stays their own.");
             shareAppearance = Config.Bind("Coop", "ShareAppearance", true, "Every player is drawn with their own look on everyone's screen, and a returning player keeps their look. Off: other players are drawn with your own look.");
-            sharedSleep = Config.Bind("Coop", "NightPassesWhenAllSleep", true, "Sleeping speeds up time only when every player is asleep. A player sleeping alone still recovers energy, at normal speed. Off: each machine speeds up its own time when its player sleeps, and the worlds drift apart.");
+            sharedSleep = Config.Bind("Coop", "NightPassesWhenAllSleep", true, "Hold sleepers in bed until the next morning. By default everyone must sleep; the host can select the Host night rule. The host saves normally after the shared night.");
             shareCraftEnds = Config.Bind("Coop", "ShareFinishedWorldCrafts", true, "When a craft that changes the world object finishes (a repair, a cleared blockage, an opened door, a grown crop), it finishes on every player's machine.");
-            sharePlanting = Config.Bind("Coop", "SharePlanting", true, "A seed planted by one player grows in the same bed for everyone. The seed is spent only by the player who planted it.");
+            sharePlanting = Config.Bind("Coop", "SharePlanting", true, "Share fertilizer, planting progress, and crop growth for garden and vineyard plots.");
             stableReplacementIds = Config.Bind("Coop", "StableReplacementIds", true, "When a world object turns into another (a finished crop, a felled tree, a repaired object), give the new object the same id on every machine, so later syncs still find it. Off: each machine invents its own id and the two worlds drift apart.");
             shareCrafting = Config.Bind("Coop", "ShareCrafting", true, "Crafting stations that open the craft window (workbenches, anvils, ovens, kilns) are run by the host and shown to joiners; a joiner's craft is queued on the host and takes its ingredients from that joiner. Off: each player's station runs separately and crafts are not shared.");
             shareContainers = Config.Bind("Coop", "ShareContainers", true, "Mirror world-container contents through a host-assigned snapshot revision. Concurrent edits converge to the host's last received snapshot; they are not merged or safe as crafting transactions.");
@@ -194,7 +205,7 @@ namespace GK2Coop
             autoStartNewGame = Config.Bind("Testing", "AutoStartNewGame", false, "Automation only: press New Game by itself once the main menu is up, so a two-instance test can run unattended. Invokes exactly what the menu button invokes.");
             autoStartSkipIntro = Config.Bind("Testing", "AutoStartSkipIntro", true, "With AutoStartNewGame, pass the game's own skipMainScene flag so the intro cinematic is bypassed. The intro waits for input, which an unattended run cannot provide.");
             relaxStartupGate = Config.Bind("Testing", "RelaxStartupGate", false, "Automation only: attach networking as soon as the world is in game with an active body, without waiting for player control. The intro cinematic takes control until a key is pressed, which an unattended run cannot do.");
-            relayLogToHost = Config.Bind("Session", "RelayLogToHost", true, "Stream this machine's plugin log to the host when running as a client, so one log file holds both sides of a test.");
+            relayLogToHost = Config.Bind("Session", "RelayLogToHost", true, "Guests only: share co-op logs, timeline events and recent state with the host, and send a snapshot and recent log files when the host presses F9.");
             clockSync = Config.Bind("Session", "ClockSync", true, "Let the host's in-game clock correct the client's. One in-game day is five real minutes, so drift accumulates quickly.");
             rebindAfterClientLeaves = Config.Bind("Session", "RebindAfterClientLeaves", true, "Host only. Refresh the network socket a second after a player leaves, so a player whose game crashed can rejoin. Works around a receive-buffer leak in the game's network library; turn off only to diagnose connection problems.");
             keepPlayerProgress = Config.Bind("Coop", "KeepPlayerProgress", true, "Each joining player keeps their own inventory, money, tech points, energy and health between sessions. The host stores them next to its own config, per save slot; the game's save files are not changed. Off: a joiner who copies the host's world plays with a copy of the host's inventory.");
@@ -203,7 +214,7 @@ namespace GK2Coop
             {
                 playerKey.Value = Guid.NewGuid().ToString("N");
             }
-            autoUpdateFromWorkshop = Config.Bind("Updates", "AutoUpdateFromWorkshop", true, "If you subscribed to the co-op mod on the Steam Workshop, copy a newer Workshop version into this game folder at startup. Steam downloads updates but cannot install BepInEx mods; this does, and the update is active from the next launch.");
+            autoUpdateFromWorkshop = Config.Bind("Updates", "AutoUpdateFromWorkshop", false, "If you subscribed to the co-op mod on the Steam Workshop, copy a newer Workshop version into this game folder at startup. Steam downloads updates but cannot install BepInEx mods; this does, and the update is active from the next launch.");
             workshopItemId = Config.Bind("Updates", "WorkshopItemId", 0UL, "Workshop item to update from. 0 uses the official co-op mod item built into this version. Only change this if you know the item is trustworthy: its files replace this mod's code.");
             workshopFolderOverride = Config.Bind("Testing", "WorkshopFolderOverride", "", "Automation only: read updates from this folder instead of the Steam Workshop download folder.");
             appearanceKey = Config.Bind("UI", "ChangeLookKey", KeyCode.F11, "During a co-op game, open the game's character customization to change your look. The other players see the new look.");
@@ -213,8 +224,6 @@ namespace GK2Coop
             statusKey = Config.Bind("UI", "SessionStatusKey", KeyCode.F6, "Toggle the multiplayer status panel.");
             nameTagKey = Config.Bind("UI", "NameTagKey", KeyCode.F7, "Toggle name tags above characters.");
             CoopDiagnostics.Init(Logger);
-            // The detailed logs are written only with [Diagnostics] DetailedLogs (the tests turn it on):
-            // each of them was on by default, and together they cost players frame time.
             bool detailed = detailedLogs.Value;
             CoopDiagnostics.Detailed = detailed;
             CoopDiagnostics.CensusEnabled = detailed && playerCensus.Value;
@@ -244,6 +253,11 @@ namespace GK2Coop
             CoopGardenSync.Init(Logger);
             CoopCraftEndSync.Init(Logger);
             CoopSleepSync.Init(Logger);
+            CoopTutorialGear.Init(Logger);
+            CoopVisualState.Init(Logger);
+            CoopIntroSkip.Init(Logger);
+            CoopTutorialProgress.Init(Logger);
+            CoopTutorialHints.Init(Logger);
             CoopPauseSync.Init(Logger);
             CoopConveyorSync.Init(Logger);
             CoopAppearanceSync.Init(Logger);
@@ -279,7 +293,7 @@ namespace GK2Coop
             CoopHostRelay.Init(Logger);
             CoopHostRelay.Enabled = relayClientCommands.Value;
             CoopStatus.Init(Logger);
-            CoopWorkshopUpdater.Run(Logger, autoUpdateFromWorkshop.Value, workshopItemId.Value, workshopFolderOverride.Value);
+            // This custom fork is distributed separately; never replace it with an upstream Workshop DLL.
             CoopMenu.Enabled = showCoopMenu.Value;
             CoopMenu.Init(Logger, startupMode, defaultAddress, defaultPort, playerName, ArmStartupAction);
             CoopNetStats.Init(Logger);
@@ -291,8 +305,32 @@ namespace GK2Coop
                 Logger.LogInfo("ShareDrops is on, so RemoteDeathDrops is ignored for this session.");
             }
             var coopHarmony = new Harmony(Id + ".coop");
+            CoopAppearanceSync.Install(coopHarmony);
+            CoopDialogueGuard.Init(Logger);
+            CoopDialogueGuard.Enabled = Config.Bind("Coop", "GuardDialogueCallbacks", true, "Prevent repeated speech-bubble completion callbacks from recursively restarting cutscene lines during co-op.").Value;
+            CoopDialogueGuard.Install(coopHarmony);
+            CoopTweenGuard.Install(coopHarmony, Logger);
+            CoopDonkeyDeparture.Install(coopHarmony, Logger);
+            CoopScheduledDeliveries.Install(coopHarmony, Logger);
+            CoopGraveSync.Install(coopHarmony, Logger);
+            CoopPartyRules.Init(Logger, coopHarmony);
+            CoopSharedTalents.Init(Logger);
+            CoopSharedTalents.Install(coopHarmony);
+            CoopWorldResSync.Install(coopHarmony);
+            CoopPartyCombat.Init(Logger);
+            CoopMercenarySync.Init(Logger);
+            CoopTransfers.Init(Logger);
+            CoopTransfers.Install(coopHarmony);
+            CoopPartyTools.Init(Logger);
+            CoopPartyTools.AllowPlayerTeleport = Config.Bind("Coop", "AllowPlayerTeleport", true, "Allow guests to teleport to party members outside scenes, combat and sleep. The host may bring players to them.").Value;
+            CoopPartyTools.Install(coopHarmony);
+            CoopPartyCombat.Install(coopHarmony);
+            CoopMercenarySync.Install(coopHarmony);
             CoopPatches.Install(coopHarmony, Logger, fixRemoteBodyKinematic.Value, detailed && commandTelemetry.Value, matchRemoteBodyScene.Value, fixRemoteBodyAppearance.Value);
+            CoopDiagnostics.InstallInteractionDiagnostics(coopHarmony);
+            CoopControlHelp.Install(coopHarmony, Logger);
             CoopBodies.Install(coopHarmony, Logger);
+            CoopSceneSync.Install(coopHarmony);
             CoopToolSync.Install(coopHarmony);
             CoopDropTrace.Install(coopHarmony);
             CoopDeathLogicFix.Install(coopHarmony);
@@ -302,13 +340,19 @@ namespace GK2Coop
             CoopNetStats.Install(coopHarmony);
             CoopDropSync.Install(coopHarmony);
             CoopContainerSync.Install(coopHarmony);
+            CoopTakeAll.Install(coopHarmony, Logger);
             CoopStableIds.Install(coopHarmony);
             CoopGardenSync.Install(coopHarmony);
+            CoopWorldSettings.Install(coopHarmony, Config, Logger);
+            CoopInventoryRules.Install(Config, Logger);
+            CoopRenewableResources.Install(coopHarmony, Logger);
+            CoopFishingStock.Install(coopHarmony, Logger);
             CoopCraftEndSync.Install(coopHarmony);
             CoopSleepSync.Install(coopHarmony);
             CoopPauseSync.Install(coopHarmony);
             CoopConveyorSync.Install(coopHarmony);
             CoopVendorSync.Install(coopHarmony);
+            CoopVendorOrders.Install(coopHarmony, Logger);
             CoopStaleBodyFix.Install(coopHarmony, Logger);
             CoopSaveHygiene.Install(coopHarmony, Logger);
             CoopWeatherSync.Install(coopHarmony);
@@ -325,12 +369,13 @@ namespace GK2Coop
             CoopFightWatch.Init(Logger);
             CoopFightWatch.Install(coopHarmony);
             CoopFightLock.Init(Logger);
-            CoopFightLock.Install(coopHarmony);
+            CoopFightLock.Enabled = false;
             CoopRemoteBodyGuard.Init(Logger);
             CoopRemoteBodyGuard.Install(coopHarmony);
             CoopWispFollow.Init(Logger);
             CoopWispFollow.Install(coopHarmony);
             CoopArenaRescue.Init(Logger);
+            CoopArenaRescue.Enabled = false;
             CoopHostLeft.Init(Logger);
             CoopLifecycle.Init(Logger);
             CoopWatchdog.Init(Logger);
@@ -343,27 +388,32 @@ namespace GK2Coop
             {
                 CoopSaveBootstrap.ForceActiveSlotForTest(continueSlot);
             }
-            CoopWorkLock.Init(Logger);
-            CoopWorkLock.Install(coopHarmony);
+
+            CoopBodySync.Install(coopHarmony, Logger);
             CoopSpeechShare.Init(Logger);
             CoopSpeechShare.Enabled = shareSpeech.Value;
             CoopSpeechShare.Install(coopHarmony);
             CoopSceneShare.Init(Logger);
+            CoopStoryNpcSync.Install(coopHarmony, Logger);
             CoopSceneShare.Enabled = shareScenes.Value;
             CoopSceneShare.Install(coopHarmony);
             CoopSteamTransportSwitch.UseSteam = string.Equals(transportMode.Value, "Steam", StringComparison.OrdinalIgnoreCase);
             CoopSteamTransportSwitch.Install(coopHarmony, Logger);
             CoopSteamLobby.Init(Logger);
-            CoopSteamLobby.MaxPlayers = Math.Max(2, Math.Min(4, maxPlayers.Value));
+            CoopSteamLobby.MaxPlayers = CoopPartyRules.MaxPlayers;
             CoopSteamLobby.TestJoinOverLocalIp = Environment.GetEnvironmentVariable("GK2COOP_TEST_STEAM_LOCALIP") == "1";
             CoopMenu.TransportSetting = transportMode;
             CoopMenu.MaxPlayersSetting = maxPlayers;
             CoopMenu.NightSetting = nightPasses;
+            CoopMenu.LeaderOnlySetting = CoopPartyRules.LeaderOnlySetting;
             CoopSleepSync.HostNightRule = nightPasses;
             CoopMenu.InviteKeyName = inviteKey.Value.ToString();
             CoopFightSync.Init(Logger);
             CoopFightSync.Install();
             CoopBuildSync.Install(coopHarmony);
+            CoopStationUpgrades.Install(coopHarmony, Logger);
+            CoopStationWork.Install(coopHarmony, Logger);
+            CoopHarvestWork.Install(coopHarmony, Logger);
             CoopZombieSync.Install(coopHarmony);
             if (shareCrafting.Value)
             {
@@ -382,8 +432,10 @@ namespace GK2Coop
             CoopPlayerProfiles.SaveKey = key => playerKey.Value = key;
             CoopPlayerProfiles.Enabled = keepPlayerProgress.Value;
             CoopTransportGuard.Enabled = rebindAfterClientLeaves.Value;
-            CoopLogRelay.Enabled = detailed && relayLogToHost.Value;
+            CoopLogRelay.Enabled = relayLogToHost.Value;
             CoopLogRelay.Init(Logger);
+            CoopSessionDiagnostics.Init(Logger);
+            CoopIncidentTimeline.Init(Logger);
             address = defaultAddress.Value;
             port = defaultPort.Value.ToString();
             SceneManager.sceneLoaded += OnSceneLoaded;
@@ -446,6 +498,8 @@ namespace GK2Coop
             SceneManager.sceneLoaded -= OnSceneLoaded;
             CoopDiagnostics.RemoveUnityLogBridge();
             CoopSession.UnregisterHandlers();
+            CoopSessionDiagnostics.ResetSession();
+            CoopIncidentTimeline.ResetSession();
             CoopLogRelay.Shutdown();
             DetachHostCallbacks();
         }
@@ -453,6 +507,7 @@ namespace GK2Coop
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             Logger.LogInfo($"Scene loaded: {scene.name} ({mode})");
+            CoopIncidentTimeline.Record($"Scene loaded: {scene.name} ({mode})");
             if (scene.name == "MainScene")
             {
                 mainSceneReadyAt = Time.unscaledTime;
@@ -489,6 +544,15 @@ namespace GK2Coop
             Logger.LogInfo("Native network snapshot:\n" + report);
         }
 
+        internal void CaptureF9()
+        {
+            WriteSnapshot();
+            CoopIncidentTimeline.MarkF9();
+            CoopSessionDiagnostics.Begin(report);
+        }
+
+        internal string CaptureDiagnosticReport() { RefreshReport(); return report; }
+
         private static string BriefState()
         {
             try
@@ -522,10 +586,17 @@ namespace GK2Coop
                 }
             }
             CoopZombieSync.Tick();
+            CoopGardenSync.Pump();
             CoopCraftSync.Pump();
+            CoopStoryNpcSync.Tick();
             CoopChat.Update(IsOnMainMenu);
+            try { CoopSleepSync.Update(); }
+            catch (Exception ex) { LogSource.LogWarning("Sleep controls: " + Unwrap(ex).Message); }
             try
             {
+                CoopPartyCombat.Tick();
+                CoopTransfers.Tick();
+                CoopPartyTools.Tick();
                 CoopSceneShare.Update();
             }
             catch (Exception ex)
@@ -539,14 +610,6 @@ namespace GK2Coop
             catch (Exception ex)
             {
                 LogSource.LogWarning("Test tools: " + Unwrap(ex));
-            }
-            try
-            {
-                CoopWorkLock.Update();
-            }
-            catch (Exception ex)
-            {
-                LogSource.LogWarning("Work lock: " + Unwrap(ex));
             }
             try
             {
@@ -592,7 +655,7 @@ namespace GK2Coop
 
             if (Input.GetKeyDown(KeyCode.F9))
             {
-                WriteSnapshot();
+                CaptureF9();
             }
 
             if (Input.GetKeyDown(statusKey.Value))
@@ -610,6 +673,7 @@ namespace GK2Coop
                 CoopAppearanceSync.OpenCustomizationWindow();
             }
 
+            CoopIntroSkip.TryInstall(mainSceneReadyAt >= 0f && Time.unscaledTime - mainSceneReadyAt >= 2f);
             DriveAutoStart();
 
             if (!startupActionAttempted && Time.unscaledTime >= nextStartupCheck)
@@ -623,6 +687,8 @@ namespace GK2Coop
             CoopTransportGuard.Tick();
             CoopLifecycle.Tick();
 
+            CoopSceneSync.Update();
+            CoopAppearanceSync.Update();
             RunSecondTicks();
             CoopPlayerContext.VerifyNotLeaked();
         }
@@ -639,11 +705,11 @@ namespace GK2Coop
                 secondTicks = new Action[]
                 {
                     () => { PollNetworkState(); DriveSessionAutomation(); },
-                    CoopDiagnostics.Tick, CoopNetStats.Tick, CoopHostLeft.Tick, CoopWatchdog.Tick, CoopSession.Tick,
-                    CoopPlayerProfiles.Tick, CoopCraftSync.Tick, CoopSleepSync.Tick, CoopAppearanceSync.Tick,
-                    CoopVendorSync.Tick, CoopKnowledgeSync.Tick, CoopSceneSync.Tick, CoopWorldResSync.Tick,
-                    CoopSharedGems.Tick, CoopWeatherSync.Tick, CoopSteamLobby.Tick, CoopLogRelay.Tick,
-                    CoopDropTrace.Tick, CoopHud.Tick,
+                    CoopDiagnostics.Tick, CoopNetStats.Tick, CoopHostLeft.Tick, CoopWatchdog.Tick, CoopSession.Tick, CoopBodies.RefreshCollisions,
+                    CoopPartyRules.Tick, CoopSharedTalents.Tick, CoopPlayerProfiles.Tick, CoopIntroSkip.Tick, CoopTutorialGear.Tick, CoopVisualState.Tick, CoopTutorialProgress.Tick, CoopGraveSync.Tick, CoopDonkeyDeparture.Tick, CoopTutorialHints.Tick, CoopCraftSync.Tick, CoopConveyorSync.Tick, CoopSleepSync.Tick, CoopAppearanceSync.Tick, CoopRenewableResources.Tick, CoopFishingStock.Tick, CoopWorldSync.Tick,
+                    CoopVendorSync.Tick, CoopVendorOrders.Tick, CoopKnowledgeSync.Tick, CoopWorldResSync.Tick, CoopInventoryRules.Tick, CoopQuestSync.Tick,
+                    CoopSharedGems.Tick, CoopWeatherSync.Tick, CoopSteamLobby.Tick, CoopLogRelay.Tick, CoopSessionDiagnostics.Tick, CoopIncidentTimeline.Tick,
+                    CoopDropTrace.Tick, CoopHud.Tick, CoopRecovery.Tick,
                 };
                 secondTickDue = new float[secondTicks.Length];
                 for (int i = 0; i < secondTicks.Length; i++)
@@ -744,6 +810,7 @@ namespace GK2Coop
 
             if (string.Equals(startupMode.Value, "Host", StringComparison.OrdinalIgnoreCase))
             {
+                if (CoopIntroSkip.Pending) return;
                 object mainGame = CoopDiagnostics.GetStatic(RequireType("MainGame"), "Instance");
                 string state = Convert.ToString(CoopDiagnostics.GetMember(mainGame, "gameState"));
                 if (string.Equals(state, "MainMenu", StringComparison.Ordinal))
@@ -755,8 +822,13 @@ namespace GK2Coop
                     return;
                 }
                 startupActionAttempted = true;
-                CoopStatus.Set(CoopPhase.Hosting, L.F("Waiting for players on port {0}.", port));
-                RunAction("Automatic host startup on normal game", HostExistingWorld);
+                CoopStatus.Set(CoopPhase.Hosting, L.T("Starting the host…"));
+                RunAction("Automatic host startup on normal game", HostExistingWorld, ex =>
+                {
+                    string message = L.F("Could not start hosting: {0}", Unwrap(ex).Message);
+                    CoopStatus.Set(CoopPhase.Failed, message);
+                    CoopStatus.Announce(message, true, 15f);
+                });
             }
             else if (string.Equals(startupMode.Value, "Connect", StringComparison.OrdinalIgnoreCase))
             {
@@ -766,7 +838,7 @@ namespace GK2Coop
                 {
                     return;
                 }
-                if (!IsNormalLocalGameReady(mainGame))
+                if (CoopSaveBootstrap.AwaitingNorthernLanding || !IsNormalLocalGameReady(mainGame))
                 {
                     return;
                 }
@@ -821,9 +893,19 @@ namespace GK2Coop
 
         private bool hudGameUiFailed;
         private float nextHudPlacement;
+        private float nextControlHelpError;
 
         private void LateUpdate()
         {
+            try { CoopControlHelp.Update(); }
+            catch (Exception ex)
+            {
+                if (Time.unscaledTime >= nextControlHelpError)
+                {
+                    nextControlHelpError = Time.unscaledTime + 30f;
+                    LogSource.LogWarning("Control help update failed: " + Unwrap(ex));
+                }
+            }
             if (hudGameUiFailed)
             {
                 return;
@@ -850,6 +932,7 @@ namespace GK2Coop
 
         private void OnGUI()
         {
+            CoopControlHelp.DrawPlain();
             try
             {
                 CoopMenu.Draw(IsOnMainMenu());
@@ -939,7 +1022,7 @@ namespace GK2Coop
             GUI.DragWindow(new Rect(0f, 0f, window.width, 24f));
         }
 
-        private void RunAction(string label, Action action)
+        private void RunAction(string label, Action action, Action<Exception> onFailure = null)
         {
             try
             {
@@ -952,6 +1035,7 @@ namespace GK2Coop
                 Exception useful = ex is TargetInvocationException && ex.InnerException != null ? ex.InnerException : ex;
                 lastAction = label + " failed: " + useful.Message;
                 LogSource.LogError(useful);
+                onFailure?.Invoke(useful);
             }
             finally
             {
@@ -963,10 +1047,32 @@ namespace GK2Coop
         {
             try
             {
+                var controller = MainGame.Instance == null ? null : MainGame.PlayerController;
                 var lines = new List<string>
                 {
                     $"Game: {Application.productName} {Application.version}",
                     $"Unity: {Application.unityVersion}",
+                    "Snapshot UTC: " + DateTime.UtcNow.ToString("O"),
+                    "Mod: " + Version + "; detailed logging=" + CoopDiagnostics.Detailed,
+                    CoopSleepSync.Describe(),
+                    CoopTransfers.Describe(),
+                    CoopSceneShare.Describe(),
+                    CoopDialogueGuard.Describe(),
+                    CoopTweenGuard.Describe(),
+                    CoopCutsceneTrace.Describe(),
+                    CoopDiagnostics.DescribeInteraction(),
+                    CoopDiagnostics.DescribeControlLocks(controller),
+                    CoopControlHelp.Describe(),
+                    CoopVisualState.Describe(),
+                    CoopSceneSync.Describe(),
+                    CoopAppearanceSync.Describe(),
+                    controller == null ? "Story screen: no player" :
+                        "Story screen: flow control=" + controller.IsControlEnabledByType(TakenControlType.ByFlow) +
+                        "; sleep control=" + controller.IsControlEnabledByType(TakenControlType.BySleep) +
+                        "; sleep fade=" + LazyBearTechnology.LazyUI.Get<UISleepFade>()?.IsFadeShowing +
+                        "; scene fade=" + LazyBearTechnology.LazyUI.Get<UIFade>()?.IsFadeShowing +
+                        "; modal window=" + (LazyBearTechnology.LazyWindowsStackController.HasAnyModalWindowOpened ?
+                            LazyBearTechnology.LazyWindowsStackController.ActiveWindow?.GetType().Name ?? "unknown" : "none"),
                     $"Scene: {SceneManager.GetActiveScene().name}",
                     $"LazyNetwork initialized: {IsNativeInitialized()}",
                     DescribeSingleton("Unity.Netcode.NetworkManager", "Singleton"),
@@ -1056,12 +1162,26 @@ namespace GK2Coop
         private void HostExistingWorld()
         {
             ushort parsedPort = ParsePort();
+            string bindAddress = address;
+            string configuredAddress = listenAddress.Value.Trim();
+            if (configuredAddress.Length > 0 &&
+                (!CoopSteamTransportSwitch.UseSteam || !CoopSteamTransportSwitch.SteamAvailable()))
+            {
+                if (!IPAddress.TryParse(configuredAddress, out var ip) || ip.AddressFamily != AddressFamily.InterNetwork)
+                    throw new InvalidOperationException("ListenAddress must be a local IPv4 address.");
+                bindAddress = ip.ToString();
+            }
+            CoopStationWork.RecoverSavedWorkers(MainGame.Instance.GameSave);
+            CoopStationUpgrades.Recover(MainGame.Instance.GameSave);
+            CoopSaveBootstrap.EnsureHostSave();
             object manager = CoopDiagnostics.GetStatic(RequireType("LazyNetwork"), "NetworkManager");
-            bool started = (bool)Invoke(manager, "StartHostGame", address, parsedPort);
+            bool started = (bool)Invoke(manager, "StartHostGame", bindAddress, parsedPort);
             if (!started)
             {
                 throw new InvalidOperationException("Unity Netcode refused to start the host.");
             }
+            if (CoopSteamTransportSwitch.ActiveName == "IP")
+                LogSource.LogInfo($"Direct hosting started on {bindAddress}:{parsedPort}.");
 
             Type mainGameType = RequireType("MainGame");
             object mainGame = CoopDiagnostics.GetStatic(mainGameType, "Instance");
@@ -1077,6 +1197,11 @@ namespace GK2Coop
             AttachCorrectedHostCallbacks(netcode);
             normalFlowNetworking = true;
             LogSource.LogInfo("Attached native host networking to the normally initialized game world.");
+            string ready = CoopSteamTransportSwitch.UseSteam
+                ? L.T("Hosting on Steam. Friends can now join.")
+                : L.F("Hosting on port {0}. Friends can now join.", parsedPort);
+            CoopStatus.Set(CoopPhase.Hosting, ready);
+            CoopStatus.Announce(ready, false, 12f);
         }
 
         /// <summary>
@@ -1275,6 +1400,7 @@ namespace GK2Coop
                 return;
             }
 
+            CoopIncidentTimeline.PeerLeft(clientId);
             object mainGame = CoopDiagnostics.GetStatic(RequireType("MainGame"), "Instance");
             object save = CoopDiagnostics.GetMember(mainGame, "GameSave");
             var clientPlayers = CoopDiagnostics.GetMember(save, "clientPlayers") as System.Collections.IList;

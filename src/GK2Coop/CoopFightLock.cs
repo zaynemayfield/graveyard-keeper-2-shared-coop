@@ -18,7 +18,7 @@ namespace GK2Coop
     /// fight, the others cannot choose one at a fight point: they are told who is fighting, and they
     /// get the fight notices (<see cref="CoopFightWatch"/>).
     ///
-    /// The host decides, as for the work lock (<see cref="CoopWorkLock"/>): a player's fight state
+    /// The host decides: a player's fight state
     /// leaving "disabled" claims the fight, returning to it lets go, and the host frees the claim of
     /// a player who left. If two players start within the same moment, the later one's pre-fight is
     /// cancelled when the host's answer arrives. Fights a story script starts are never blocked or

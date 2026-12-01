@@ -5,19 +5,35 @@ all; the host decides who picks it up, so an item is never credited twice and ne
 
 ## How it works
 
-- **Spawn.** The machine whose action made a drop (`DropSystem.DropItemIntoWorld`) sends
+- **Spawn.** The machine whose action made a drop sends
   `DropSpawn`: the drop's id, item id, count, scene, position, and the world object it came
-  from. The host passes it on; receivers make the same drop under the same id.
+  from. The host passes it on. Receivers make the same drop under the same ID, including
+  drops queued in an unloaded area.
 - **Two players finish the same object** at almost the same moment: the host keeps the first
   harvest's drop and takes the second back from everyone (`SecondHarvest`).
 - **Pickup is a request.** `PlayerData.CollectDrop` and `CollectResDrop` on a joiner become a
-  `DropPickupRequest`. The host checks the drop still exists and that the player's bag has
-  room (against its [shadow copy](player-profiles.md) of that player), credits the player, and
-  sends `DropPickupResult` to everyone. An item that does not fit goes back on the ground.
-- **Merges.** Drops that touch merge. Only the host merges, and it reports a merge only when
-  items moved (`DropMerge`); joiners apply the counts.
-- **Join.** The host's [join snapshot](joining.md) sends every drop it has; a joiner first clears
-  the drops of its world copy.
+  `DropPickupRequest`. The guest sends one request per drop while waiting for the result
+  and can retry if the reply times out. The host checks the drop,
+  uses the room reported by the player's bag, credits at most the remaining count, and sends
+  `DropPickupResult` to everyone in order with spawns and merges. Any overflow goes back on the ground.
+- **Merges.** The host reports the new counts when drops touch or when placement adds to a nearby
+  stack. Guest placement preserves each new drop's ID. Queued drops keep their IDs until the
+  area loads and the host can merge visible stacks.
+- **Automatic cleanup.** The host runs the game's corpse expiration and crow collection.
+  Guests apply the resulting removal or remaining stack size by ID. Any grave marker the
+  expiry creates is shared with its original ID, and the crow nest uses the shared container
+  update to show what was collected.
+- **Join.** The host's [join snapshot](joining.md) includes drops on the ground and queued drops
+  in unloaded areas. The guest clears the world copy's old drops before receiving the snapshot.
+- **Tech points.** Red, green and blue ground rewards use the same shared drop IDs.
+  Rewards from mirrored harvests and craft completions are skipped. When a guest
+  earns a drop, the guest waits for the host to publish it before it can be collected.
+  Previously saved colored orbs are converted to shared drops when the host loads
+  the world.
+- **Quest rewards.** The machine advancing the quest creates its shared ground
+  rewards. Other players receive the drops and apply the quest update without
+  issuing a second set. The starter gear system still grants each eligible player
+  their own equipment.
 
 ## Files
 
@@ -28,10 +44,11 @@ logs where a harvested item went (diagnostics only, with `DetailedLogs`).
 
 | Name | Direction |
 | --- | --- |
-| `GK2Coop.DropSpawn.v1` | any → host → others |
+| `GK2Coop.DropSpawn.v3` | any → host → others |
 | `GK2Coop.DropPickupRequest.v2` | joiner → host |
 | `GK2Coop.DropPickupResult.v2` | host → all |
 | `GK2Coop.DropMerge.v1` | host → joiners |
+| `GK2Coop.DropCleanup.v1` | host → joiners |
 
 ## Settings
 
@@ -40,4 +57,42 @@ logs where a harvested item went (diagnostics only, with `DetailedLogs`).
 
 ## Tests
 
-Regression runs `surveys`, `zombie-out`, `zombie-grab`, `mix`, `chaos`.
+Regression runs `surveys`, `zombie-out`, `zombie-grab`, `mix`, `chaos`. Run
+`tests/Verify-Reliability.ps1 -PlayerCount 2 -TechDropsOnly` for colored ground drops,
+contested pickups and a mirrored mushroom harvest.
+
+The audit reproduced three stack count mismatches using sticks, stone, and marble.
+On 0.66.114, both copies agreed after full absorption, partial absorption, and guest
+placement. Two host placements and one guest placement in an unloaded area also
+kept their original IDs and counts through a fresh world copy.
+[Verification summary](verification/README.md),
+[Verification summary](verification/README.md), and
+[Verification summary](verification/README.md).
+
+Version 0.66.115 also runs an item's native pickup expressions on the player who
+received it. The expression gets the quantity that actually fit. The shared
+inspiration system then sends that progress to the rest of the party. Two-copy
+tests picked up looter keys and each of the three story tiers, then retried the
+same pickup and checked the inspiration value on both copies.
+[Verification summary](verification/README.md) and
+[Verification summary](verification/README.md).
+
+
+## Carried items
+
+The native large-drop interaction for logs, corpses, and other carryable items
+asks the host to grant the pickup. The result removes the ground copy and
+preserves the item data for its new carrier. Player-state updates show the ordered
+load on remote characters, including multiple logs. Pickups and put-downs use
+reliable pose updates. Putting an item down restores the original drop ID at its
+new location.
+
+A zombie drop carries its native zombie record, including the item and its
+equipment. Peers register it under the same ID as the body before adding the
+drop. A player can pick up and place a zombie delivered by someone else.
+
+Run `tests/Verify-Reliability.ps1 -PlayerCount 2 -GatherAndCraftOnly` to verify
+contested pickups, log handoffs, and shared manual work in two game copies.
+The [rendered everyday checks](testing.md#everyday-animation-and-appearance)
+verify bodies and stacked logs, and check that a reconnecting observer sees
+only the original carrier.

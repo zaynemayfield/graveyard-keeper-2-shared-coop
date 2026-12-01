@@ -11,3 +11,13 @@ __pycache__/
 *.user
 dev.props
 *.pyc
+
+dist/
+.env
+.env.*
+*.log
+*.dmp
+*.sav
+*.dat
+*.zip
+*.7z

@@ -151,6 +151,7 @@ namespace GK2Coop
             {
                 Run("the joined world", () => Plugin.Instance?.ForgetJoinedWorld());
             }
+            Run("scripted building upgrades", CoopStationUpgrades.Reset);
             // The bodies live in MainScene, which outlives the world: left standing, the other
             // players' bodies came along into the next world loaded and stood there as statues.
             Run("other players' bodies", () =>
@@ -162,9 +163,42 @@ namespace GK2Coop
                 }
             });
             Run("chest bookkeeping", CoopContainerSync.ResetSession);
+            Run("body transfers", CoopBodySync.ResetSession);
             Run("drop bookkeeping", CoopDropSync.ResetSession);
             Run("death bookkeeping", CoopWorldSync.ResetSession);
             Run("quest bookkeeping", CoopQuestSync.ResetSession);
+            Run("vendor reservations", CoopVendorSync.Reset);
+            Run("warehouse orders", CoopVendorOrders.Reset);
+            Run("tutorial interaction prompts", CoopTutorialHints.Reset);
+            Run("donkey departure", CoopDonkeyDeparture.Reset);
+            Run("grave updates", CoopGraveSync.Reset);
+            Run("harvest work", CoopHarvestWork.Reset);
+            Run("story NPC state", CoopStoryNpcSync.Reset);
+            Run("shared talents", CoopSharedTalents.ResetSession);
+            Run("personal story equipment", CoopTutorialGear.ResetSession);
+            Run("new-game tutorial skip", CoopIntroSkip.ResetSession);
+            Run("roaming appearance", CoopVisualState.ResetSession);
+            Run("remote player poses", CoopSceneSync.ResetSession);
+            Run("remote player appearances", CoopAppearanceSync.ResetSession);
+            Run("shared scenes", CoopSceneShare.ResetSession);
+            Run("control help", CoopControlHelp.Reset);
+            Run("animation cleanup", CoopTweenGuard.Reset);
+            Run("host world-copy queue", CoopSaveBootstrap.ResetHostQueue);
+            Run("party combat", CoopPartyCombat.ResetSession);
+            Run("inventory transfers", CoopTransfers.Reset);
+            Run("party tools", CoopPartyTools.Reset);
+            Run("world settings", CoopWorldSettings.Reset);
+            Run("inventory rules", CoopInventoryRules.Reset);
+            Run("renewable resources", CoopRenewableResources.Reset);
+            Run("fishing stock", CoopFishingStock.Reset);
+            Run("garden changes", CoopGardenSync.Reset);
+            Run("repair journal", CoopCraftEndSync.ResetSession);
+            Run("party rules", CoopPartyRules.Reset);
+            Run("sleep state", CoopSleepSync.ResetSession);
+            Run("player collisions", CoopBodies.ResetCollisions);
+            Run("session diagnostics", CoopSessionDiagnostics.ResetSession);
+            Run("incident timeline", CoopIncidentTimeline.ResetSession);
+            Run("guest log relay", CoopLogRelay.ResetSession);
             Run("session state", CoopSession.Reset);
             Run("watchdog", CoopWatchdog.Reset);
         }

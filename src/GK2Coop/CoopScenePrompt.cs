@@ -12,7 +12,7 @@ namespace GK2Coop
     /// What a player sees of a shared story scene (CoopSceneShare), drawn with the game's parts.
     ///
     /// The question is one of the game's notifications at the top right: the other player's head
-    /// in the portrait ring, "Host is watching a scene.", the answers as key hints and an
+    /// in the portrait ring, "Host started a scene.", the answers as key hints and an
     /// hourglass counting down. Answering plays out on the strip itself, as the joining window
     /// does: watching brings a second head in and the two lean together on green; keeping on
     /// playing turns the head away on red, and the strip fades.
@@ -67,6 +67,7 @@ namespace GK2Coop
         // The watching panel
         private static RectTransform panel;
         private static TextMeshProUGUI panelTitle;
+        private static string viewingName = string.Empty;
         private static Hint stopHint;
         private static Image holdFill;
         private static bool stopClicked;
@@ -139,6 +140,12 @@ namespace GK2Coop
 
         internal static void SetClickedForTest(bool watch)
         {
+            Hint hint = watch ? watchHint : skipHint;
+            if (hint?.Root.gameObject.activeInHierarchy == true)
+            {
+                hint.Button.onClick.Invoke();
+                return;
+            }
             if (watch) watchClicked = true; else skipClicked = true;
         }
 
@@ -163,9 +170,11 @@ namespace GK2Coop
         /// <summary>Each frame while watching.</summary>
         internal static void Watching(string name)
         {
+            viewingName = name ?? string.Empty;
             if (GameUi.Ready)
             {
                 DrawPanel();
+                if (panelTitle != null) panelTitle.richText = false;
             }
         }
 
@@ -249,14 +258,14 @@ namespace GK2Coop
             headThem.localRotation = Quaternion.Euler(0f, 0f, -8f);
             headThem.anchoredPosition = Vector2.zero;
             headYou.gameObject.SetActive(false);
-            SetText(line, L.F("{0} is watching a scene.", askingName));
+            SetText(line, L.F("{0} started a scene.", askingName));
             GameUi.SetKind(line, GameUi.TextKind.Body);
             watchHint.Root.gameObject.SetActive(true);
             skipHint.Root.gameObject.SetActive(true);
             glass.gameObject.SetActive(true);
             seconds.gameObject.SetActive(true);
-            SetHint(watchHint, WatchKey, GameKey.Inventory, L.T("Watch"));
-            SetHint(skipHint, SkipKey, GameKey.Back, L.T("Keep playing"));
+            SetHint(watchHint, WatchKey, GameKey.Inventory, L.T("Teleport"));
+            SetHint(skipHint, SkipKey, GameKey.Back, L.T("Do not teleport"));
             SetText(seconds, Mathf.CeilToInt(Mathf.Max(0f, secondsLeft)).ToString(System.Globalization.CultureInfo.InvariantCulture));
             LayoutNote();
         }
@@ -358,8 +367,8 @@ namespace GK2Coop
             {
                 panel.gameObject.SetActive(true);
             }
-            if (panelTitle != null) SetText(panelTitle, L.T("Watching a scene"));
-            SetHint(stopHint, SkipKey, GameKey.Back, L.T("Stop watching"));
+            if (panelTitle != null) SetText(panelTitle, string.IsNullOrEmpty(viewingName) ? L.T("Watching a scene") : L.F("Watching {0}'s scene", viewingName));
+            stopHint.Root.gameObject.SetActive(false);
             // Holding B fills the button from the left.
             float held = holdSince < 0f ? 0f : Mathf.Clamp01((Time.unscaledTime - holdSince) / HoldSeconds);
             holdFill.rectTransform.anchorMax = new Vector2(held, 1f);
@@ -524,19 +533,19 @@ namespace GK2Coop
             {
                 var area = new Rect(Screen.width - 330f, 90f, 310f, 110f);
                 GUILayout.BeginArea(area, L.T("A scene is starting"), GUI.skin.window);
-                GUILayout.Label(L.F("{0} is watching a scene.", askingName));
-                GUILayout.Label(L.F("Closes in {0} s.", Mathf.CeilToInt(Mathf.Max(0f, left))));
+                GUILayout.Label(L.F("{0} started a scene.", askingName));
+                GUILayout.Label(L.F("Teleporting in {0} s.", Mathf.CeilToInt(Mathf.Max(0f, left))));
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("[" + KeyName(WatchKey) + "] " + L.T("Watch"))) watchClicked = true;
-                if (GUILayout.Button("[" + KeyName(SkipKey) + "] " + L.T("Keep playing"))) skipClicked = true;
+                if (GUILayout.Button("[" + KeyName(WatchKey) + "] " + L.T("Teleport"))) watchClicked = true;
+                if (GUILayout.Button("[" + KeyName(SkipKey) + "] " + L.T("Do not teleport"))) skipClicked = true;
                 GUILayout.EndHorizontal();
                 GUILayout.EndArea();
             }
             if (watching)
             {
                 var area = new Rect(Screen.width - 250f, 10f, 230f, 60f);
-                GUILayout.BeginArea(area, L.T("Watching a scene"), GUI.skin.window);
-                if (GUILayout.Button("[" + KeyName(SkipKey) + "] " + L.T("Stop watching"))) stopClicked = true;
+                GUILayout.BeginArea(area, string.IsNullOrEmpty(viewingName) ? L.T("Watching a scene") : L.F("Watching {0}'s scene", viewingName), GUI.skin.window);
+                GUILayout.Label(askingName);
                 GUILayout.EndArea();
             }
         }

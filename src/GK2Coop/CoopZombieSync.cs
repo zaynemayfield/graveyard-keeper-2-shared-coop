@@ -2,7 +2,9 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using BepInEx.Logging;
 using HarmonyLib;
 using Unity.Collections;
@@ -96,6 +98,11 @@ namespace GK2Coop
                 var enter = new HarmonyMethod(typeof(CoopZombieSync).GetMethod(nameof(PlacingPrefix), own));
                 var placed = new HarmonyMethod(typeof(CoopZombieSync).GetMethod(nameof(PlacedPostfix), own));
                 var leave = new HarmonyMethod(typeof(CoopZombieSync).GetMethod(nameof(PlacingFinalizer), own));
+                foreach (Type handler in new[] { typeof(FightersContainerInteractionHandler), typeof(PowerSourceInteractionHandler) })
+                    harmony.Patch(AccessTools.DeclaredMethod(handler, nameof(PowerSourceInteractionHandler.Interact)),
+                        prefix: new HarmonyMethod(typeof(CoopZombieSync), nameof(BeginDockPlacement)),
+                        postfix: new HarmonyMethod(typeof(CoopZombieSync), nameof(ShareDockPlacement)),
+                        finalizer: new HarmonyMethod(typeof(CoopZombieSync), nameof(EndDockPlacement)));
                 Type zombieType = Plugin.FindGameType("ZombieWgoData");
                 foreach (MethodInfo method in systemData.GetMethods(BindingFlags.Instance | BindingFlags.Public))
                 {
@@ -120,6 +127,12 @@ namespace GK2Coop
                 var hostOnly = new HarmonyMethod(typeof(CoopZombieSync).GetMethod(nameof(HostOnlyPrefix), own));
                 harmony.Patch(zombieUpdate, prefix: hostOnly);
                 harmony.Patch(porterUpdate, prefix: hostOnly);
+                try
+                {
+                    harmony.Patch(AccessTools.DeclaredMethod(typeof(ZombieInteractionHandler), nameof(ZombieInteractionHandler.Interact)),
+                        transpiler: new HarmonyMethod(typeof(CoopZombieSync), nameof(GuardPickupZone)));
+                }
+                catch (Exception ex) { log.LogWarning("Zombie pickup zone hook unavailable: " + Plugin.Unwrap(ex).Message); }
                 log.LogInfo("Zombie sync: zombies are placed for everyone and run by the host.");
             }
             catch (Exception ex)
@@ -128,6 +141,24 @@ namespace GK2Coop
                 log.LogWarning("Zombie sync disabled: " + ex.Message);
             }
         }
+
+        private static IEnumerable<CodeInstruction> GuardPickupZone(IEnumerable<CodeInstruction> instructions)
+        {
+            var notify = AccessTools.DeclaredMethod(typeof(WorldZoneData), nameof(WorldZoneData.NotifyWgoDataChanged));
+            var guarded = AccessTools.DeclaredMethod(typeof(CoopZombieSync), nameof(NotifyPickupZone));
+            foreach (var instruction in instructions)
+            {
+                if (instruction.Calls(notify))
+                {
+                    instruction.opcode = OpCodes.Call;
+                    instruction.operand = guarded;
+                }
+                yield return instruction;
+            }
+        }
+
+        // Free zombies can be picked up along roads between construction zones.
+        private static void NotifyPickupZone(WorldZoneData zone) => zone?.NotifyWgoDataChanged();
 
         private static bool IsJoiner()
         {
@@ -142,6 +173,52 @@ namespace GK2Coop
         }
 
         // ------------------------------------------------------------------ presence
+
+        private static string WorkArrivalFlag(WgoData station)
+        {
+            switch (station?.Definition.interactionType)
+            {
+                case WGODef.InteractionType.ZombieClay: return "wait_for_zombie_at_clay";
+                case WGODef.InteractionType.ZombieSand: return "wait_for_zombie_at_sand";
+                case WGODef.InteractionType.ZombieMine: return "wait_for_zombie_at_mine";
+                case WGODef.InteractionType.ZombieSawmill: return "wait_for_zombie_at_sawmill";
+                default: return null;
+            }
+        }
+
+        internal static bool IsDedicatedWorkStation(WgoData station) => Enabled && WorkArrivalFlag(station) != null;
+
+        private static void StartDedicatedWork(ZombieWgoData zombie)
+        {
+            var station = zombie.AttachedWgoData;
+            if (!IsDedicatedWorkStation(station) || !ReferenceEquals(station.Worker, zombie) ||
+                station.CraftComponent.CurrentCraftElement != null) return;
+            var recipe = station.CraftComponent.AvailableCrafts.FirstOrDefault();
+            if (recipe == null) return;
+            // The interaction schedules this job after attachment. A remote attachment enters here
+            // without running the local player's interaction handler on the host.
+            var parameters = new CraftParamsData(recipe.id, station);
+            parameters.customRes.Set(WorkArrivalFlag(station), 1f);
+            parameters.customRes.Set("ignore_handle_output", 1f);
+            station.CraftComponent.AddToQueue(new CraftElement(recipe.id, 1, parameters));
+        }
+
+        internal static bool StoreDrop(ZombieWgoData zombie, string scene, Vector3 position)
+        {
+            var system = MainGame.ZombieSystemData;
+            if (system == null) return false;
+            var existing = system.GetZombie(zombie.UniqueId);
+            int index = existing == null ? -1 : system.zombieDrops.IndexOf(existing);
+            if (existing != null && index < 0) return false;
+
+            zombie.WorldId = scene;
+            zombie.Position = position;
+            zombie.PrepareForGame();
+            system.Cache[zombie.UniqueId.Guid] = zombie;
+            if (index < 0) system.zombieDrops.Add(zombie);
+            else system.zombieDrops[index] = zombie;
+            return true;
+        }
 
         private static void PlacingPrefix()
         {
@@ -178,15 +255,45 @@ namespace GK2Coop
 
         private static void PlacedPostfix(object __result)
         {
-            NetworkManager netcode = NetworkManager.Singleton;
-            if (!Enabled || applying || placeDepth > 1 || __result == null || netcode == null || !netcode.IsListening)
-            {
+            if (placeDepth <= 1 && __result is ZombieWgoData zombie) PublishPlacement(zombie);
+        }
+
+        private static void BeginDockPlacement(WGOInteractionHandlerBase __instance, Wgo ___assignedWgo,
+            PlayerController interactor, out DockPointData __state)
+        {
+            __state = null;
+            if (!Enabled || applying || NetworkManager.Singleton?.IsListening != true ||
+                !interactor.PlayerData.TryGetOverheadItem(item => item.Definition.itemGroupIds.Contains("zombie"), out _))
                 return;
-            }
+            var station = ___assignedWgo.Data;
+            __state = __instance is PowerSourceInteractionHandler ? FirstPowerDock(station) :
+                station.GetNearestDockPointData(interactor.PlayerData.position.Value);
+            if (__state != null) placeDepth++;
+        }
+
+        private static void ShareDockPlacement(DockPointData __state)
+        {
+            // The native handler fills the dock after the inner placement returns. Publish
+            // the complete assignment so the receiver can register it before counting power.
+            if (__state?.IsOccupied == true &&
+                MainGame.ZombieSystemData.GetZombie(__state.OccupiedBy) is ZombieWgoData zombie &&
+                DockStation(zombie) != null)
+                PublishPlacement(zombie);
+        }
+
+        private static Exception EndDockPlacement(Exception __exception, DockPointData __state)
+        {
+            return __state == null ? __exception : PlacingFinalizer(__exception);
+        }
+
+        private static void PublishPlacement(ZombieWgoData zombie)
+        {
+            var netcode = NetworkManager.Singleton;
+            if (!Enabled || applying || netcode?.IsListening != true) return;
             try
             {
-                SendPresence(netcode, null, KindPlace, IdOf(__result), Gzip.Compress(CoopGameSerializer.Serialize(__result)));
-                log.LogInfo("Zombie sync: shared the placement of " + CoopDiagnostics.GetMember(__result, "Name") + " " + Short(IdOf(__result)) + ".");
+                SendPresence(netcode, null, KindPlace, zombie.UniqueId.Id, Gzip.Compress(CoopGameSerializer.Serialize(zombie)));
+                log.LogInfo("Zombie sync: shared the placement of " + zombie.Name + " " + Short(zombie.UniqueId.Id) + ".");
             }
             catch (Exception ex)
             {
@@ -258,8 +365,7 @@ namespace GK2Coop
                     writer.WriteValueSafe(new FixedString64Bytes(change.Id));
                     writer.WriteValueSafe(change.Payload.Length);
                     writer.WriteBytesSafe(change.Payload, change.Payload.Length);
-                    NetworkDelivery delivery = change.Payload.Length > 1000 ? NetworkDelivery.ReliableFragmentedSequenced : NetworkDelivery.ReliableSequenced;
-                    netcode.CustomMessagingManager.SendNamedMessage(PresenceMessage, clientId, writer, delivery);
+                    netcode.CustomMessagingManager.SendNamedMessage(PresenceMessage, clientId, writer, NetworkDelivery.ReliableFragmentedSequenced);
                 }
             }
             return journal.Count;
@@ -273,7 +379,7 @@ namespace GK2Coop
                 writer.WriteValueSafe(new FixedString64Bytes(id));
                 writer.WriteValueSafe(payload.Length);
                 writer.WriteBytesSafe(payload, payload.Length);
-                NetworkDelivery delivery = payload.Length > 1000 ? NetworkDelivery.ReliableFragmentedSequenced : NetworkDelivery.ReliableSequenced;
+                const NetworkDelivery delivery = NetworkDelivery.ReliableFragmentedSequenced;
                 if (netcode.IsHost)
                 {
                     Journal(kind, id, payload);
@@ -299,6 +405,7 @@ namespace GK2Coop
             {
                 return;
             }
+            if (netcode.IsHost ? Array.IndexOf(CoopSession.MemberIds, sender) < 0 : sender != NetworkManager.ServerClientId) return;
             byte kind = 255;
             string id = "?";
             try
@@ -316,24 +423,27 @@ namespace GK2Coop
                     reader.ReadBytesSafe(ref payload, length);
                 }
                 id = idText.ToString();
-                if (netcode.IsHost)
-                {
-                    SendPresence(netcode, sender, kind, id, payload);
-                }
                 applying = true;
                 try
                 {
                     if (kind == KindPlace)
                     {
-                        Place(id, Gzip.Decompress(payload));
+                        var placed = Place(id, Gzip.Decompress(payload), out bool adjusted);
+                        if (netcode.IsHost && placed != null)
+                        {
+                            if (adjusted) payload = Gzip.Compress(CoopGameSerializer.Serialize(placed));
+                            SendPresence(netcode, adjusted ? (ulong?)null : sender, kind, id, payload);
+                        }
                     }
                     else if (kind == KindAttach)
                     {
                         Attach(id, System.Text.Encoding.UTF8.GetString(payload));
+                        if (netcode.IsHost) SendPresence(netcode, sender, kind, id, payload);
                     }
                     else if (kind == KindPickUp)
                     {
                         PickUp(id);
+                        if (netcode.IsHost) SendPresence(netcode, sender, kind, id, payload);
                     }
                 }
                 finally
@@ -351,14 +461,51 @@ namespace GK2Coop
         /// Puts the zombie into this machine's store (or refreshes the stored one from the sender's),
         /// then places it through the game's own call, exactly as on the sender.
         /// </summary>
-        private static void Place(string id, byte[] raw)
+        private static ZombieWgoData Place(string id, byte[] raw, out bool adjusted)
         {
-            object system = SystemData();
+            adjusted = false;
+            var system = MainGame.ZombieSystemData;
+            var received = (ZombieWgoData)CoopGameSerializer.Deserialize(typeof(ZombieWgoData), raw);
+            if (received?.UniqueId.Id != id) return null;
             if (OnScene(system, id))
             {
-                return;
+                var current = system.GetZombie(received.UniqueId);
+                if (NetworkManager.Singleton.IsHost || current == null || DockStation(current) == null)
+                    return null;
+                // A host correction can move a concurrent assignment to another dock.
+                var oldSlot = ReleaseDock(current);
+                current.Position = received.Position;
+                current.direction.Value = received.direction.Value;
+                current.takenDockPointsParentSGuid = received.takenDockPointsParentSGuid;
+                if (received.ZombieType == ZombieType.Fighter) current.AttachToFightersContainer();
+                RegisterDock(current);
+                RefreshDockStation(oldSlot);
+                return current;
             }
-            object received = CoopGameSerializer.Deserialize(Plugin.FindGameType("ZombieWgoData"), raw);
+            var requestedStation = DockStation(received);
+            if ((received.ZombieType == ZombieType.Fighter || requestedStation != null) && NetworkManager.Singleton.IsHost)
+            {
+                var dock = FindDock(received, requestedStation);
+                if (dock == null || (dock.IsOccupied && dock.OccupiedBy != received.UniqueId))
+                {
+                    // The host assigns the next free dock if two keepers used the same one.
+                    dock = IsPowerSource(requestedStation) ? FirstPowerDock(requestedStation) :
+                        requestedStation?.GetNearestDockPointData(received.Position);
+                    if (dock == null)
+                    {
+                        if (received.ZombieType == ZombieType.Fighter) received.ReleaseFighterRole();
+                        received.takenDockPointsParentSGuid = SGuid.Empty;
+                        received.IsInteractable = true;
+                        if (requestedStation != null) received.Position = requestedStation.Position + Vector3.back;
+                    }
+                    else
+                    {
+                        received.Position = DockPosition(requestedStation, dock);
+                        received.direction.Value = dock.Direction.ConvertToVector2XZ();
+                    }
+                    adjusted = true;
+                }
+            }
             // As every stored zombie is set up when a save loads (see CoopBuildSync.Place).
             received.GetType().GetMethod("PrepareForGame", Type.EmptyTypes)?.Invoke(received, null);
             object guid = CoopDiagnostics.GetMember(received, "UniqueId");
@@ -383,8 +530,73 @@ namespace GK2Coop
             Vector2 facing = CoopDiagnostics.GetMember(CoopDiagnostics.GetMember(received, "direction"), "Value") is Vector2 d ? d : Vector2.down;
             object direction = Enum.ToObject(place.GetParameters()[3].ParameterType, DirectionIndex(facing));
             place.Invoke(system, new[] { guid, CoopDiagnostics.GetMember(received, "WorldId"), CoopDiagnostics.GetMember(received, "Position"), direction });
+            RegisterDock(received);
             placements++;
             log.LogInfo("Zombie sync: placed " + CoopDiagnostics.GetMember(received, "Name") + " " + Short(id) + " as another player did.");
+            return received;
+        }
+
+        private static WgoData DockStation(ZombieWgoData zombie)
+        {
+            if (SGuid.IsNullOrEmpty(zombie.takenDockPointsParentSGuid)) return null;
+            var slot = MainGame.WorldData.GetWgoData(zombie.takenDockPointsParentSGuid);
+            if (slot == null || slot.WorldId != zombie.WorldId) return null;
+            if (zombie.ZombieType == ZombieType.Fighter)
+                return slot.id == "fighter_container" && MainGame.Instance.GameSave.militaryBaseData.fighterContainers.Contains(slot.UniqueId) ? slot : null;
+            return zombie.ZombieType == ZombieType.Free && IsPowerSource(slot) ? slot : null;
+        }
+
+        private static bool IsPowerSource(WgoData station) => station?.Definition?.conveyorType == ConveyorElementType.PowerSource;
+
+        private static DockPointData FirstPowerDock(WgoData station) =>
+            station.MainWgoPartData.GetDockPoints(DockPointData.Availability.OnlyNotOccupied, DockPointData.Filter.OnlyZombie).FirstOrDefault();
+
+        private static Vector3 DockPosition(WgoData station, DockPointData dock) =>
+            IsPowerSource(station) ? dock.GetPosFrom(station.Position) : station.GetDockPointDataWorldPosition(dock);
+
+        private static DockPointData FindDock(ZombieWgoData zombie, WgoData slot) =>
+            slot?.MainWgoPartData?.DockPointDataList.Find(dock =>
+                (!IsPowerSource(slot) || dock.BakedData.IsForZombie) && (DockPosition(slot, dock) - zombie.Position).sqrMagnitude < 0.01f);
+
+        private static void RegisterDock(ZombieWgoData zombie)
+        {
+            var slot = DockStation(zombie);
+            var dock = FindDock(zombie, slot);
+            if (dock == null) return;
+            zombie.OccupyDockPoint(dock, slot.UniqueId);
+            if (zombie.ZombieType == ZombieType.Fighter)
+            {
+                zombie.AttachToFightersContainer();
+                zombie.GameResStr.Set("fighters_flag", slot.GameResStr.Get("fighters_flag"));
+                GameScene.GetWgoViewGlobal(zombie.UniqueId)?.InitZombieFighter();
+            }
+            else zombie.IsInteractable = false;
+            RefreshDockStation(slot);
+        }
+
+        private static WgoData ReleaseDock(ZombieWgoData zombie)
+        {
+            var slot = DockStation(zombie);
+            if (slot?.MainWgoPartData.GetOccupiedDockPointBy(zombie.UniqueId) is DockPointData dock)
+                zombie.UnOccupyDockPoint(dock);
+            if (zombie.ZombieType == ZombieType.Fighter)
+            {
+                zombie.ReleaseFighterRole();
+                zombie.takenDockPointsParentSGuid = SGuid.Empty;
+            }
+            else if (slot != null)
+            {
+                zombie.IsInteractable = true;
+                zombie.takenDockPointsParentSGuid = SGuid.Empty;
+            }
+            return slot;
+        }
+
+        private static void RefreshDockStation(WgoData station)
+        {
+            if (station == null) return;
+            GameScene.GetWgoViewGlobal(station.UniqueId)?.DrawWidgets();
+            station.WorldZoneData?.NotifyWgoDataChanged();
         }
 
         /// <summary>The same assignment the sender made, to the same object, on this machine's copy.</summary>
@@ -400,7 +612,13 @@ namespace GK2Coop
             string target = detail.Substring(bar + 1);
             if (method == "UnAttachFromWgoData")
             {
+                var station = (zombie as ZombieWgoData)?.AttachedWgoData;
                 zombie.GetType().GetMethod(method, new[] { typeof(bool) })?.Invoke(zombie, new object[] { false });
+                if (NetworkManager.Singleton.IsHost && IsDedicatedWorkStation(station) && station.Worker == null)
+                {
+                    station.SetGameRes("stuff_disabled", 0);
+                    station.CraftComponent.Clear();
+                }
             }
             else
             {
@@ -414,6 +632,8 @@ namespace GK2Coop
                 }
                 object guid = AccessTools.Method(Plugin.FindGameType("SGuid"), "Parse").Invoke(null, new object[] { target });
                 attach?.Invoke(zombie, new[] { guid, CoopDiagnostics.GetMember(zombie, "ZombieItem"), null });
+                if (attach != null && method == nameof(ZombieWgoData.AttachToCraftWgoData) && NetworkManager.Singleton.IsHost && zombie is ZombieWgoData worker)
+                    StartDedicatedWork(worker);
             }
             log.LogInfo("Zombie sync: " + method + " for " + Short(id) + " as another player did.");
         }
@@ -426,7 +646,9 @@ namespace GK2Coop
             {
                 return;
             }
+            var slot = zombie is ZombieWgoData worker ? ReleaseDock(worker) : null;
             system.GetType().GetMethod("PutZombieFromGameSceneToStore", new[] { zombie.GetType() })?.Invoke(system, new[] { zombie });
+            RefreshDockStation(slot);
             lastSent.Remove(id);
             pickups++;
             log.LogInfo("Zombie sync: " + Short(id) + " was picked up by another player.");

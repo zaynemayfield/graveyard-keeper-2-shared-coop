@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -138,7 +139,7 @@ namespace GK2Coop
         private static void ChangingPrefix(object __instance, ref Dictionary<string, int> __state)
         {
             __state = null;
-            if (!Enabled || applyingRemote)
+            if (!Enabled || applyingRemote || CoopTransfers.Applying)
             {
                 return;
             }
@@ -164,7 +165,7 @@ namespace GK2Coop
 
         private static void ChangedPostfix(object __instance, Dictionary<string, int> __state)
         {
-            if (!Enabled || applyingRemote)
+            if (!Enabled || applyingRemote || CoopTransfers.Applying)
             {
                 return;
             }
@@ -196,7 +197,9 @@ namespace GK2Coop
                     return;
                 }
                 // A nested inventory (a body's organs) belongs to an item inside the container.
-                if (wasRich || !ReferenceEquals(container, __instance) || IsRich(container))
+                if (CoopBodySync.IsSurface(WorldObject(ownerId) as WgoData) && !netcode.IsHost) return;
+                if (wasRich || CoopBodySync.IsSurface(WorldObject(ownerId) as WgoData) ||
+                    !ReferenceEquals(container, __instance) || IsRich(container))
                 {
                     if (netcode.IsHost)
                     {
@@ -347,10 +350,19 @@ namespace GK2Coop
                 }
                 lastRequestSequencePerSender[sender] = sequence;
                 string owner = ownerId.ToString();
+                if (!CoopSession.MemberIds.Contains(senderClientId) ||
+                    CoopBodySync.IsSurface(WorldObject(owner) as WgoData))
+                    return;
                 requestsReceived++;
                 // Applied on top of whatever the host holds now, so a concurrent host edit is
                 // kept rather than overwritten by the client's view of the container.
                 bool applied = ApplyDelta(owner, snapshot.ToString());
+                if (applied)
+                {
+                    var changed = WorldObject(owner) as WgoData;
+                    CoopGraveSync.ReceivedContainer(changed);
+                    CoopVendorOrders.PalletChanged(changed);
+                }
 
                 // Published whether or not it applied. The client has *already* made the change
                 // locally, so a delta the host rejects — taking items that are no longer there —
@@ -746,6 +758,25 @@ namespace GK2Coop
             return AccessTools.Field(item.GetType(), "properties")?.GetValue(item) is ICollection properties && properties.Count > 0;
         }
 
+        internal static string OwnerOf(Inventory inventory) => inventory == null ? null : ResolveOwner(inventory);
+        internal static Inventory InventoryOf(string ownerId) => string.IsNullOrEmpty(ownerId) ? null : ContainerOf(ownerId) as Inventory;
+        internal static object WorldObject(string ownerId) => string.IsNullOrEmpty(ownerId) ? null : ResolveWgoData(ownerId);
+
+        internal static bool CanReach(ulong peer, PlayerData player, WgoData owner, Inventory inventory)
+        {
+            if (player == null || owner == null || inventory == null || CoopBodySync.IsSurface(owner)) return false;
+            var sceneId = CoopSceneSync.SceneOf(peer);
+            if (string.IsNullOrEmpty(sceneId)) return false;
+            var position = player.position.Value;
+            if (owner.WorldId == sceneId && Vector3.Distance(position, owner.Position) <= 12f) return true;
+
+            // Some conveyor bins offer the same stock from separate floors. Verify the native
+            // inventory reference at the nearby access point before allowing the transfer.
+            var scene = MainGame.WorldData?.GetGameSceneDataById(sceneId);
+            return scene != null && scene.wgoDataList.Any(point => point.Definition?.hasRefToOtherWgoInventory == true &&
+                Vector3.Distance(position, point.Position) <= 12f && ReferenceEquals(point.Inventory, inventory));
+        }
+
         private static object ContainerOf(string ownerId)
         {
             object wgoData = ResolveWgoData(ownerId);
@@ -767,7 +798,31 @@ namespace GK2Coop
             }
         }
 
-        private static void SendRich(NetworkManager netcode, ulong target, string ownerId, object inventory, int revision)
+        internal static bool SendWorkSurface(ulong target, string owner)
+        {
+            var net = NetworkManager.Singleton;
+            object inventory = ContainerOf(owner);
+            if (!Enabled) return true;
+            if (net?.IsHost != true || inventory == null) return false;
+            revisions.TryGetValue(owner, out int revision);
+            revisions[owner] = ++revision;
+            return SendRich(net, target, owner, inventory, revision);
+        }
+
+        internal static void ShareWorkSurface(NetworkManager netcode, WgoData surface)
+        {
+            if (!Enabled || !netcode.IsHost || surface?.Inventory == null) return;
+            string owner = surface.UniqueId.Id;
+            try
+            {
+                changedOwners.Add(owner);
+                PublishRich(netcode, owner, surface.Inventory, null);
+                CoopBodySync.RefreshWindow(surface);
+            }
+            catch (Exception ex) { log.LogWarning("Could not share a finished autopsy: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        private static bool SendRich(NetworkManager netcode, ulong target, string ownerId, object inventory, int revision)
         {
             object data = CoopDiagnostics.GetMember(inventory, "Data");
             byte[] compressed = Gzip.Compress(CoopGameSerializer.Serialize(data));
@@ -775,7 +830,7 @@ namespace GK2Coop
             {
                 unresolved++;
                 log.LogWarning("Container " + Shorten(ownerId) + " is too large to share (" + compressed.Length + " bytes).");
-                return;
+                return false;
             }
             using (var writer = new FastBufferWriter(160 + compressed.Length, Allocator.Temp))
             {
@@ -783,10 +838,11 @@ namespace GK2Coop
                 writer.WriteValueSafe(new FixedString128Bytes(ownerId));
                 writer.WriteValueSafe(compressed.Length);
                 writer.WriteBytesSafe(compressed, compressed.Length);
-                NetworkDelivery delivery = compressed.Length > 1000 ? NetworkDelivery.ReliableFragmentedSequenced : NetworkDelivery.ReliableSequenced;
-                netcode.CustomMessagingManager.SendNamedMessage(RichMessage, target, writer, delivery);
+                // Work-surface grants and releases share this ordered delivery channel.
+                netcode.CustomMessagingManager.SendNamedMessage(RichMessage, target, writer, NetworkDelivery.ReliableFragmentedSequenced);
             }
             richSent++;
+            return true;
         }
 
         internal static void ReceiveRich(ulong sender, FastBufferReader reader)
@@ -814,9 +870,14 @@ namespace GK2Coop
                     {
                         return;
                     }
+                    if (!CoopSession.MemberIds.Contains(sender) || CoopBodySync.IsSurface(WorldObject(owner) as WgoData))
+                        return;
                     object container = ContainerOf(owner);
                     if (container != null && ApplyRich(owner, container, Gzip.Decompress(compressed)))
                     {
+                        var changed = WorldObject(owner) as WgoData;
+                        CoopGraveSync.ReceivedContainer(changed);
+                        CoopVendorOrders.PalletChanged(changed);
                         changedOwners.Add(owner);
                         PublishRich(netcode, owner, container, sender);
                     }
@@ -834,6 +895,7 @@ namespace GK2Coop
                 if (inventory != null && ApplyRich(owner, inventory, Gzip.Decompress(compressed)))
                 {
                     lastAppliedRevision[owner] = revision;
+                    CoopBodySync.RefreshWindow(WorldObject(owner) as WgoData);
                 }
             }
             catch (Exception ex)
@@ -951,6 +1013,11 @@ namespace GK2Coop
                 }
                 foreach (object wgo in wgos)
                 {
+                    // Linked access points expose another object's inventory. The underlying
+                    // stock keeps its owner even when an additional access point is placed.
+                    if (wgo is WgoData access && access.Definition?.hasRefToOtherWgoInventory == true &&
+                        MainGame.WorldData.GetWgoData(access.Definition.refToOtherWgoInventory) is WgoData storage &&
+                        !ReferenceEquals(access, storage) && ReferenceEquals(access.Inventory, storage.Inventory)) continue;
                     object ownerGuid = CoopDiagnostics.GetMember(wgo, "UniqueId");
                     object ownerId = ownerGuid == null ? null : CoopDiagnostics.GetMember(ownerGuid, "Id");
                     object inventory = CoopDiagnostics.GetMember(wgo, "Inventory");

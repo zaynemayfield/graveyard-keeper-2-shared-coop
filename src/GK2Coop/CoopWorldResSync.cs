@@ -2,10 +2,11 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using BepInEx.Logging;
+using HarmonyLib;
 using Unity.Collections;
 using Unity.Netcode;
 
@@ -21,14 +22,17 @@ namespace GK2Coop
     /// so the two worlds drifted apart.
     ///
     /// Each machine compares the store with what it last saw every couple of seconds and sends
-    /// changed world values; the host applies a joiner's and passes them on; the last change wins.
+    /// changed world values. The host accepts a guest's change against the value it observed
+    /// and returns the resulting value to everyone, including the guest who submitted it.
     /// Left out: each player's own values (<see cref="CoopPlayerProfiles.PersonalResources"/>,
-    /// stamina), zone ratings (<c>wz_*</c>), which the game computes from the world itself, and the
-    /// action gems, which <see cref="CoopSharedGems"/> pools by adding up changes instead.
+    /// stamina), derived zone ratings, and the action gems, which <see cref="CoopSharedGems"/>
+    /// pools separately. Town quality is a stored value. The host adds each paid change and sends
+    /// the resulting total so both shops and story requirements read the same native value.
     /// </summary>
     internal static class CoopWorldResSync
     {
-        internal const string WorldResMessage = "GK2Coop.WorldRes.v1";
+        internal const string WorldResMessage = "GK2Coop.WorldRes.v3";
+        private const string TownQualityKey = "wz_town";
 
         private static ManualLogSource log;
         private static readonly Dictionary<string, float> seen = new Dictionary<string, float>();
@@ -36,12 +40,29 @@ namespace GK2Coop
         private static float nextCheck;
         private static int sent;
         private static int applied;
+        private static int conflicts;
+        private static bool townQualityHooked;
+        private static bool applyingTownQuality;
+
+        private readonly struct Change
+        {
+            internal readonly string Key;
+            internal readonly float Previous;
+            internal readonly float Value;
+
+            internal Change(string key, float previous, float value)
+            {
+                Key = key;
+                Previous = previous;
+                Value = value;
+            }
+        }
 
         internal static bool Enabled { get; set; } = true;
 
         internal static string Describe()
         {
-            return "world values sync: sent=" + sent + ", applied=" + applied;
+            return "world values sync: sent=" + sent + ", applied=" + applied + ", conflicts=" + conflicts;
         }
 
         internal static void Init(ManualLogSource source)
@@ -49,9 +70,62 @@ namespace GK2Coop
             log = source;
         }
 
+        internal static bool SharesTownQuality => Enabled && townQualityHooked;
+
+        internal static void Install(Harmony harmony)
+        {
+            try
+            {
+                harmony.Patch(AccessTools.PropertySetter(typeof(TownSystem), nameof(TownSystem.Quality)),
+                    prefix: new HarmonyMethod(typeof(CoopWorldResSync), nameof(TownQualityPrefix)));
+                townQualityHooked = true;
+            }
+            catch (Exception ex) { log.LogWarning("Town quality sync unavailable: " + Plugin.Unwrap(ex).Message); }
+            try
+            {
+                harmony.Patch(AccessTools.DeclaredMethod(typeof(PrayerStandInteractionHandler), nameof(PrayerStandInteractionHandler.Interact)),
+                    prefix: new HarmonyMethod(typeof(CoopWorldResSync), nameof(HasSermonZones)));
+            }
+            catch (Exception ex) { log.LogWarning("Sermon stand compatibility hook unavailable: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        private static bool HasSermonZones(Wgo ___assignedWgo, PlayerController interactor)
+        {
+            if (NetworkManager.Singleton?.IsListening != true || ___assignedWgo == null ||
+                MainGame.PlayerData.GetRes("sermon_ready") < 1f) return true;
+            var sermon = GameBalance.Me.GetDataOrNull<SermonConfigDef>(___assignedWgo.Id);
+            if (sermon == null) return true;
+            // A shared sermon-ready value can reach a stand whose authored zones are absent.
+            var scene = MainGame.WorldData.GetGameSceneDataById(interactor.PlayerData.currentGameSceneId);
+            return scene?.GetWorldZoneDataById(sermon.curWorldZoneId) != null &&
+                scene.GetWorldZoneDataById(sermon.attachedWorldZoneId) != null;
+        }
+
+        private static bool TownQualityPrefix(TownSystem __instance, int value)
+        {
+            var net = NetworkManager.Singleton;
+            if (!SharesTownQuality || applyingTownQuality || net?.IsListening != true ||
+                (!net.IsHost && !CoopSession.Welcomed) || __instance != MainGame.Instance?.GameSave?.townSystem) return true;
+
+            // The copy applying someone else's quest must not count its population reward again.
+            if (CoopQuestSync.ApplyingRemote) return false;
+            if (net.IsHost) return true;
+            if (CoopSceneShare.Replaying) return false;
+
+            int previous = __instance.Quality;
+            if (previous != value)
+            {
+                try { Send(net, NetworkManager.ServerClientId, new List<Change> { new Change(TownQualityKey, previous, value) }); }
+                catch (Exception ex) { log.LogWarning("Town quality sync could not share a change: " + Plugin.Unwrap(ex).Message); }
+            }
+            return false;
+        }
+
         private static bool IsWorldValue(string type)
         {
-            if (string.IsNullOrEmpty(type) || type.StartsWith("wz_", StringComparison.Ordinal) || type == "stamina" || CoopSharedGems.IsGem(type))
+            if (type == TownQualityKey) return SharesTownQuality;
+            if (string.IsNullOrEmpty(type) || type.StartsWith("wz_", StringComparison.Ordinal) || type == "stamina" ||
+                type == CoopSaveBootstrap.SavedOutsideRest || CoopSharedGems.IsGem(type))
             {
                 return false;
             }
@@ -95,7 +169,7 @@ namespace GK2Coop
             }
             try
             {
-                Send(netcode, clientId, null, new List<KeyValuePair<string, float>>(Read(res)));
+                Send(netcode, clientId, Read(res).Select(value => new Change(value.Key, value.Value, value.Value)).ToList());
             }
             catch (Exception ex)
             {
@@ -115,36 +189,39 @@ namespace GK2Coop
                 Rebaseline(res);
                 return;
             }
-            var changes = new List<KeyValuePair<string, float>>();
+            var changes = new List<Change>();
             foreach (KeyValuePair<string, float> value in Read(res))
             {
+                if (value.Key == TownQualityKey && !netcode.IsHost) continue;
                 if (!seen.TryGetValue(value.Key, out float previous) || previous != value.Value)
                 {
                     seen[value.Key] = value.Value;
-                    changes.Add(value);
+                    changes.Add(new Change(value.Key, previous, value.Value));
                 }
             }
             if (changes.Count == 0)
             {
                 return;
             }
-            Send(netcode, netcode.IsHost ? (ulong?)null : NetworkManager.ServerClientId, null, changes);
+            Send(netcode, netcode.IsHost ? (ulong?)null : NetworkManager.ServerClientId, changes);
             log.LogInfo("World values sync: shared " + Preview(changes) + ".");
         }
 
-        private static void Send(NetworkManager netcode, ulong? target, ulong? except, List<KeyValuePair<string, float>> values)
+        private static void Send(NetworkManager netcode, ulong? target, List<Change> values)
         {
             var text = new StringBuilder();
-            foreach (KeyValuePair<string, float> value in values)
+            foreach (Change value in values)
             {
-                text.Append(value.Key).Append('\t').Append(value.Value.ToString("R", CultureInfo.InvariantCulture)).Append('\n');
+                text.Append(value.Key).Append('\t').Append(value.Previous.ToString("R", CultureInfo.InvariantCulture))
+                    .Append('\t').Append(value.Value.ToString("R", CultureInfo.InvariantCulture)).Append('\n');
             }
             byte[] compressed = Gzip.Compress(Encoding.UTF8.GetBytes(text.ToString()));
             using (var writer = new FastBufferWriter(16 + compressed.Length, Allocator.Temp))
             {
                 writer.WriteValueSafe(compressed.Length);
                 writer.WriteBytesSafe(compressed, compressed.Length);
-                NetworkDelivery delivery = compressed.Length > 1000 ? NetworkDelivery.ReliableFragmentedSequenced : NetworkDelivery.ReliableSequenced;
+                // A join snapshot and later confirmations must arrive in the same order.
+                const NetworkDelivery delivery = NetworkDelivery.ReliableFragmentedSequenced;
                 if (target.HasValue)
                 {
                     netcode.CustomMessagingManager.SendNamedMessage(WorldResMessage, target.Value, writer, delivery);
@@ -153,7 +230,7 @@ namespace GK2Coop
                 {
                     foreach (ulong clientId in netcode.ConnectedClientsIds)
                     {
-                        if (clientId != netcode.LocalClientId && clientId != except)
+                        if (clientId != netcode.LocalClientId)
                         {
                             netcode.CustomMessagingManager.SendNamedMessage(WorldResMessage, clientId, writer, delivery);
                         }
@@ -170,6 +247,7 @@ namespace GK2Coop
             {
                 return;
             }
+            if (netcode.IsHost ? !CoopSession.MemberIds.Contains(sender) : sender != NetworkManager.ServerClientId) return;
             try
             {
                 reader.ReadValueSafe(out int length);
@@ -179,14 +257,14 @@ namespace GK2Coop
                 }
                 byte[] compressed = new byte[length];
                 reader.ReadBytesSafe(ref compressed, length);
-                var values = new List<KeyValuePair<string, float>>();
+                var values = new List<Change>();
                 foreach (string line in Encoding.UTF8.GetString(Gzip.Decompress(compressed)).Split('\n'))
                 {
-                    int tab = line.IndexOf('\t');
-                    if (tab > 0 && IsWorldValue(line.Substring(0, tab)) &&
-                        float.TryParse(line.Substring(tab + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out float value))
+                    string[] fields = line.Split('\t');
+                    if (fields.Length == 3 && IsWorldValue(fields[0]) && TryReadValue(fields[1], out float previous) &&
+                        TryReadValue(fields[2], out float value))
                     {
-                        values.Add(new KeyValuePair<string, float>(line.Substring(0, tab), value));
+                        values.Add(new Change(fields[0], previous, value));
                     }
                 }
                 object res = Store();
@@ -199,15 +277,16 @@ namespace GK2Coop
                 {
                     SendChanges(netcode);
                 }
-                int changed = Apply(res, values);
-                if (netcode.IsHost && sender != netcode.LocalClientId)
+                var confirmed = netcode.IsHost ? new List<Change>(values.Count) : null;
+                int changed = Apply(res, values, confirmed);
+                if (confirmed != null)
                 {
-                    Send(netcode, null, sender, values);
+                    Send(netcode, null, confirmed);
                 }
                 if (changed > 0)
                 {
                     applied += changed;
-                    log.LogInfo("World values sync: applied " + Preview(values) + " from " + (sender == NetworkManager.ServerClientId ? "the host" : "client " + sender) + ".");
+                    log.LogInfo("World values sync: applied " + Preview(confirmed ?? values) + " from " + (sender == NetworkManager.ServerClientId ? "the host" : "client " + sender) + ".");
                 }
             }
             catch (Exception ex)
@@ -221,35 +300,80 @@ namespace GK2Coop
         /// the same path player profiles use, since going through <c>GameRes.Set</c> clamps against
         /// balance expressions that can throw mid-update.
         /// </summary>
-        private static int Apply(object res, List<KeyValuePair<string, float>> values)
+        private static bool TryReadValue(string text, out float value) =>
+            float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) &&
+            !float.IsNaN(value) && !float.IsInfinity(value);
+
+        private static int Apply(object res, List<Change> values, List<Change> confirmed)
         {
             Type resType = res.GetType();
             MethodInfo setRaw = resType.GetMethod("SetWithoutSystemsCheck", new[] { typeof(string), typeof(float) });
             MethodInfo getRaw = resType.GetMethod("GetWithoutSystemsCheck", new[] { typeof(string), typeof(float) });
             MethodInfo getSystem = resType.GetMethod("GetSystem", new[] { typeof(string) });
             int changed = 0;
-            foreach (KeyValuePair<string, float> value in values)
+            foreach (Change change in values)
             {
-                float current = Convert.ToSingle(getRaw.Invoke(res, new object[] { value.Key, 0f }));
-                seen[value.Key] = value.Value;
-                if (current == value.Value)
+                if (change.Key == TownQualityKey)
+                {
+                    if (ApplyTownQuality(change, confirmed)) changed++;
+                    continue;
+                }
+                float current = Convert.ToSingle(getRaw.Invoke(res, new object[] { change.Key, 0f }));
+                float value = change.Value;
+                if (confirmed != null)
+                {
+                    if (current != change.Previous && current != value)
+                    {
+                        // A local scene can reset a shared value while a guest is still
+                        // finishing its earlier step. Keep the host's newer value.
+                        conflicts++;
+                        if (CoopDiagnostics.Detailed)
+                            log.LogInfo("World values sync: kept " + change.Key + "=" + current + " over a change based on " + change.Previous + ".");
+                        value = current;
+                    }
+                    confirmed.Add(new Change(change.Key, current, value));
+                }
+                seen[change.Key] = value;
+                if (current == value)
                 {
                     continue;
                 }
-                setRaw.Invoke(res, new object[] { value.Key, value.Value });
+                setRaw.Invoke(res, new object[] { change.Key, value });
                 try
                 {
-                    object system = getSystem?.Invoke(res, new object[] { value.Key });
-                    system?.GetType().GetMethod("Set", new[] { typeof(float), typeof(bool) })?.Invoke(system, new object[] { value.Value, false });
+                    object system = getSystem?.Invoke(res, new object[] { change.Key });
+                    system?.GetType().GetMethod("Set", new[] { typeof(float), typeof(bool) })?.Invoke(system, new object[] { value, false });
                 }
                 catch (Exception)
                 {
-                    setRaw.Invoke(res, new object[] { value.Key, value.Value });
+                    setRaw.Invoke(res, new object[] { change.Key, value });
                 }
                 changed++;
             }
             return changed;
         }
+
+        private static bool ApplyTownQuality(Change change, List<Change> confirmed)
+        {
+            var town = MainGame.Instance?.GameSave?.townSystem;
+            if (town == null || !IsInteger(change.Previous) || !IsInteger(change.Value)) return false;
+            int current = town.Quality;
+            // Requests carry the change paid by this keeper. Independent purchases can start
+            // from the same total. Receipts always carry the host's new total.
+            long result = confirmed == null ? (long)change.Value : current + ((long)change.Value - (long)change.Previous);
+            if (result < int.MinValue || result > int.MaxValue) return false;
+            int value = (int)result;
+            confirmed?.Add(new Change(TownQualityKey, current, value));
+            seen[TownQualityKey] = value;
+            if (value == current) return false;
+            applyingTownQuality = true;
+            try { town.Quality = value; }
+            finally { applyingTownQuality = false; }
+            return true;
+        }
+
+        private static bool IsInteger(float value) =>
+            value >= int.MinValue && (double)value <= int.MaxValue && value == Math.Truncate(value);
 
         private static void Rebaseline(object res)
         {
@@ -263,13 +387,15 @@ namespace GK2Coop
 
         private static IEnumerable<KeyValuePair<string, float>> Read(object res)
         {
+            if (SharesTownQuality && MainGame.Instance?.GameSave?.townSystem is TownSystem town)
+                yield return new KeyValuePair<string, float>(TownQualityKey, town.Quality);
             MethodInfo getRaw = res.GetType().GetMethod("GetWithoutSystemsCheck", new[] { typeof(string), typeof(float) });
             if (CoopDiagnostics.GetMember(res, "TypesList") is IEnumerable types)
             {
                 foreach (object type in new List<object>(Cast(types)))
                 {
                     string name = Convert.ToString(type);
-                    if (IsWorldValue(name))
+                    if (name != TownQualityKey && IsWorldValue(name))
                     {
                         yield return new KeyValuePair<string, float>(name, Convert.ToSingle(getRaw.Invoke(res, new object[] { name, 0f })));
                     }
@@ -291,7 +417,7 @@ namespace GK2Coop
             return player == null ? null : CoopDiagnostics.GetMember(player, "res");
         }
 
-        private static string Preview(List<KeyValuePair<string, float>> values)
+        private static string Preview(List<Change> values)
         {
             var parts = new List<string>();
             for (int i = 0; i < values.Count && i < 5; i++)

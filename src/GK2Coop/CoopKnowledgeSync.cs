@@ -27,6 +27,7 @@ namespace GK2Coop
     /// </summary>
     internal static class CoopKnowledgeSync
     {
+        internal static bool ApplyingRemote { get; private set; }
         internal const string KnowledgeMessage = "GK2Coop.Knowledge.v1";
 
         /// <summary>Shared lists, each with the game method that adds one entry (null: plain list add).</summary>
@@ -126,6 +127,37 @@ namespace GK2Coop
             }
         }
 
+        internal static void PublishStudy(SurveyDef study)
+        {
+            var netcode = NetworkManager.Singleton;
+            if (!Enabled || netcode?.IsListening != true || (!netcode.IsHost && !CoopSession.Welcomed) ||
+                MainGame.Instance?.GameSave?.knowledgeSystem.IsSurveyCompleted(study) != true) return;
+            try
+            {
+                Send(netcode, netcode.IsHost ? (ulong?)null : NetworkManager.ServerClientId, null,
+                    new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("oneTimeCompletedCrafts", study.id) });
+            }
+            catch (Exception ex) { log.LogWarning("Knowledge sync: could not publish study " + study.id + ": " + Plugin.Unwrap(ex).Message); }
+        }
+
+        internal static void PublishBuildingForPurchase(NetworkManager netcode, string buildingId, NetworkDelivery delivery)
+        {
+            var knowledge = MainGame.Instance?.GameSave?.knowledgeSystem;
+            if (!Enabled || knowledge?.unlockedBuildings.Contains(buildingId) != true) return;
+            try
+            {
+                // Use the purchase's ordered channel even for a small payload, so
+                // the host can check the unlock before it processes the purchase.
+                Send(netcode, NetworkManager.ServerClientId, null,
+                    new List<KeyValuePair<string, string>> { new KeyValuePair<string, string>("unlockedBuildings", buildingId) },
+                    delivery);
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning("Knowledge sync: could not publish building " + buildingId + ": " + Plugin.Unwrap(ex).Message);
+            }
+        }
+
         private static void SendNews(NetworkManager netcode)
         {
             object knowledge = Knowledge();
@@ -166,7 +198,8 @@ namespace GK2Coop
             log.LogInfo("Knowledge sync: shared " + news.Count + " new entr" + (news.Count == 1 ? "y" : "ies") + " (" + Preview(news) + ").");
         }
 
-        private static void Send(NetworkManager netcode, ulong? target, ulong? except, List<KeyValuePair<string, string>> entries)
+        private static void Send(NetworkManager netcode, ulong? target, ulong? except, List<KeyValuePair<string, string>> entries,
+            NetworkDelivery? orderedDelivery = null)
         {
             var text = new StringBuilder();
             foreach (KeyValuePair<string, string> entry in entries)
@@ -178,7 +211,8 @@ namespace GK2Coop
             {
                 writer.WriteValueSafe(compressed.Length);
                 writer.WriteBytesSafe(compressed, compressed.Length);
-                NetworkDelivery delivery = compressed.Length > 1000 ? NetworkDelivery.ReliableFragmentedSequenced : NetworkDelivery.ReliableSequenced;
+                NetworkDelivery delivery = orderedDelivery ?? (compressed.Length > 1000
+                    ? NetworkDelivery.ReliableFragmentedSequenced : NetworkDelivery.ReliableSequenced);
                 if (target.HasValue)
                 {
                     netcode.CustomMessagingManager.SendNamedMessage(KnowledgeMessage, target.Value, writer, delivery);
@@ -232,7 +266,10 @@ namespace GK2Coop
                 {
                     SendNews(netcode);
                 }
-                int learned = Apply(knowledge, entries);
+                int learned;
+                ApplyingRemote = true;
+                try { learned = Apply(knowledge, entries); }
+                finally { ApplyingRemote = false; }
                 Rebaseline(knowledge);
                 if (netcode.IsHost && sender != netcode.LocalClientId)
                 {

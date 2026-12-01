@@ -22,6 +22,8 @@ namespace GK2Coop
         private static int collects;
         private static int adds;
         private static float nextSummary;
+        private static float nextAddTraceWindow;
+        private static int addTraceLines;
         private static int stacksLeft = 6;
 
         internal static bool Enabled { get; set; }
@@ -131,6 +133,16 @@ namespace GK2Coop
             try
             {
                 adds++;
+                // A full bag can retry the same drop every frame. Keep the full counter
+                // for the summary and bound how many detailed lines go to disk.
+                float now = Time.unscaledTime;
+                if (now >= nextAddTraceWindow)
+                {
+                    nextAddTraceWindow = now + 1f;
+                    addTraceLines = 0;
+                }
+                if (addTraceLines >= 8) return;
+                addTraceLines++;
                 object localPlayerData = CoopDiagnostics.GetStatic(Plugin.FindGameType("MainGame"), "PlayerData");
                 bool isLocal = ReferenceEquals(__instance, localPlayerData);
                 log.LogInfo("CollectDrop -> playerData#" + Hash(__instance) +

@@ -3,7 +3,7 @@ name: Problem report
 about: Tell us about a problem in a co-op game
 ---
 
-**Version of the mod** (the Co-op window on the main menu shows it):
+**Game and mod versions** (the Co-op window on the main menu shows the mod version):
 
 **Number of players and type of connection** (Steam or address):
 
@@ -13,5 +13,6 @@ about: Tell us about a problem in a co-op game
 
 **What you expected:**
 
-**Log files:** Attach the file `BepInEx\LogOutput.log` from the game folder of each player.
-Copy each file immediately after the session. The game replaces the file when it starts.
+**Diagnostics** (optional): Include relevant excerpts from F9 diagnostics or
+`BepInEx\LogOutput.log`. Copy them before launching the game again. Review
+excerpts and remove player names, addresses, and private paths before posting.

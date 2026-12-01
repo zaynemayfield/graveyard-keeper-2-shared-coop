@@ -25,6 +25,10 @@ namespace GK2Coop
         private static bool open;
         private static bool quickPage;
         private static bool testPage;
+        private static bool recoveryPage;
+        private static bool worldSettingsPage;
+        private static bool saveQuitPage;
+        private static CoopMenu.IMenuUi worldSettingsUi;
         private static float nextLook;
         private static readonly GameUiPanel panel = new GameUiPanel("GK2Coop.InGame") { PadNavigation = true };
 
@@ -68,6 +72,8 @@ namespace GK2Coop
             if (!inSession)
             {
                 open = false;
+                saveQuitPage = worldSettingsPage = recoveryPage = quickPage = testPage = false;
+                CoopRecovery.Reset();
             }
             if (open)
             {
@@ -141,8 +147,8 @@ namespace GK2Coop
 
         private static void Draw()
         {
-            string title = testPage ? CoopTestTools.Title : quickPage ? L.T("Quick message") : L.T("Co-op");
-            if (!panel.Begin(title, new Vector2(0f, 0f), 250f))
+            string title = saveQuitPage ? L.T("Save and quit") : worldSettingsPage ? L.T("World settings") : recoveryPage ? L.T("Host recovery") : testPage ? CoopTestTools.Title : quickPage ? L.T("Quick message") : L.T("Co-op");
+            if (!panel.Begin(title, new Vector2(0f, 0f), recoveryPage ? 410f : worldSettingsPage ? 320f : 250f))
             {
                 return;
             }
@@ -151,6 +157,38 @@ namespace GK2Coop
             window.pivot = new Vector2(0.5f, 0.5f);
             window.anchoredPosition = Vector2.zero;
             RefreshLabel();
+            if (saveQuitPage)
+            {
+                panel.Label(L.T("Save the world and return to the main menu? Everyone will disconnect."));
+                if (panel.Button(L.T("Cancel"))) saveQuitPage = false;
+                if (panel.Button(L.T("Save and quit")))
+                {
+                    saveQuitPage = false;
+                    if (CoopSaveBootstrap.SaveHostWorld(quit: true)) open = false;
+                }
+                panel.End();
+                if (panel.CloseClicked() || panel.BackPressed()) saveQuitPage = false;
+                return;
+            }
+            if (worldSettingsPage)
+            {
+                if (worldSettingsUi == null) worldSettingsUi = CoopMenu.ForPanel(panel);
+                CoopWorldSettingsMenu.Draw(worldSettingsUi, lobby: false, readOnly: !CoopWorldSettings.Hosting);
+                if (panel.Button(L.T("Back")) || panel.BackPressed()) { worldSettingsPage = false; panel.ScrollToTop(); }
+                panel.End();
+                if (panel.CloseClicked()) { worldSettingsPage = false; open = false; }
+                return;
+            }
+            if (recoveryPage)
+            {
+                if (Unity.Netcode.NetworkManager.Singleton?.IsHost == true) CoopRecovery.Draw(panel);
+                else recoveryPage = false;
+                if (panel.Button(L.T("Back"))) recoveryPage = false;
+                panel.End();
+                if (panel.CloseClicked()) { recoveryPage = false; open = false; }
+                if (panel.BackPressed()) recoveryPage = false;
+                return;
+            }
             if (testPage)
             {
                 CoopTestTools.Draw(panel, out bool closeForTest, out bool backFromTest);
@@ -202,6 +240,32 @@ namespace GK2Coop
             if (panel.Button(L.T("Quick message")))
             {
                 quickPage = true;
+            }
+            panel.Label(CoopSaveBootstrap.LastSaveText(), GameUi.TextKind.Hint);
+            if (Unity.Netcode.NetworkManager.Singleton?.IsHost == true)
+            {
+                if (panel.Button(L.T("Save world"))) CoopSaveBootstrap.SaveHostWorld();
+                if (panel.Button(L.T("Save and quit")))
+                {
+                    saveQuitPage = true;
+                    panel.ScrollToTop();
+                }
+                if (panel.Button(L.T("Host recovery"))) recoveryPage = true;
+            }
+            if (panel.Button(CoopWorldSettings.Hosting ? L.T("World settings") : L.T("World rules")))
+            {
+                worldSettingsPage = true;
+                panel.ScrollToTop();
+            }
+            if (panel.Button(L.T("Control help"))) { open = false; CoopControlHelp.Open(); }
+            if (panel.Button(L.T("Export diagnostics"))) CoopRecovery.Export();
+            CoopRecovery.DrawExportResult(panel);
+            if (panel.Button(L.T("Unstuck: return home"))) { open = false; CoopPartyTools.Unstuck(); }
+            foreach (ulong player in CoopSession.MemberIds)
+            {
+                if (player == Unity.Netcode.NetworkManager.Singleton.LocalClientId) continue;
+                if (panel.Button(L.F("Go to {0}", CoopSession.NameFor(player)))) { open = false; CoopPartyTools.TeleportTo(player); }
+                if (Unity.Netcode.NetworkManager.Singleton.IsHost && panel.Button(L.F("Bring {0} here", CoopSession.NameFor(player)))) { open = false; CoopPartyTools.Bring(player); }
             }
             if (panel.Button(L.T("Write a message")))
             {

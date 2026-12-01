@@ -76,13 +76,13 @@ $runs = @(
     Run 'late-ans' @{ LateWatchExperiment = $true; LateWithAnswer = $true } ($sceneFiles + 'CoopPauseEntry') 6.8
     Run 'speech' @{ SpeechExperiment = $true } @('CoopSpeechShare', 'CoopHud') 1.9
     Run 'sermon' @{ SceneShareExperiment = $true; ShareScene = 'System_Pray:sermon_start' } $sceneFiles 2.5
-    Run 'worklock' @{ WorkLockExperiment = $true } @('CoopWorkLock') 1.6
+    Run 'worklock' @{ WorkLockExperiment = $true } @('CoopBodySync') 1.6
     Run 'tabs' @{ TabsExperiment = $true } @('CoopKnowledgeSync', 'CoopPauseEntry') 1.5
     Run 'fightwatch' @{ FightWatchExperiment = $true } @('CoopFightWatch') 2
     Run 'fightbuild' @{ FightBuildExperiment = $true } @('CoopBuildSync') 1.8
     Run 'fightlock' @{ FightLockExperiment = $true } @('CoopFightLock', 'CoopSession') 3
     Run 'worldcopy' @{ WorldCopyExperiment = $true } @('CoopSaveBootstrap') 3
-    Run 'testtools' @{ TestToolsExperiment = $true } @('CoopTestTools', 'CoopBuildSync', 'CoopWorkLock', 'CoopPauseEntry', 'CoopZombieSync') 2.5
+    Run 'testtools' @{ TestToolsExperiment = $true } @('CoopTestTools', 'CoopBuildSync', 'CoopBodySync', 'CoopPauseEntry', 'CoopZombieSync') 2.5
     Run 'tagtrace' @{ TagTraceExperiment = $true } @('CoopHud') 2
     Run 'soak' @{ SoakMinutes = 15 } @() 17 -Full
     # The older focused experiments (each proved its feature when it was built); Full only.

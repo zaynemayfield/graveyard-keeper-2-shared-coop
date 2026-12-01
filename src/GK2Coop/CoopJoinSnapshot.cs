@@ -68,8 +68,12 @@ namespace GK2Coop
                 // Buildings before contents: a chest built while they were joining has to exist
                 // before its contents arrive.
                 builds = CoopBuildSync.SendSnapshotTo(clientId);
+                // Repaired stations must have their final definition before canonical contents.
+                CoopCraftEndSync.SendSnapshotTo(clientId);
                 zombies = CoopZombieSync.SendSnapshotTo(clientId);
                 containers = CoopContainerSync.SendSnapshotTo(clientId);
+                CoopTakeAll.SendSnapshotTo(clientId);
+                CoopBodySync.SendResurrectionSnapshot(clientId);
                 drops = CoopDropSync.SendSnapshotTo(clientId);
                 quests = CoopQuestSync.SendSnapshotTo(clientId);
                 // A night already passing: the message goes out only when it starts.

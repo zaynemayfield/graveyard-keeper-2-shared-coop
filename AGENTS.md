@@ -4,10 +4,10 @@ Guide for AI coding agents (and people) working in this repository.
 
 ## What this is
 
-A BepInEx 5 plugin (C#, .NET Framework 4.7.2) that adds 2 to 4 player co-op to Graveyard Keeper 2
+A BepInEx 5 plugin (C#, .NET Framework 4.7.2) that adds 2 to 8 player co-op to Graveyard Keeper 2
 (Windows, Steam). The host plays their own save; joiners play in a copy of it. The mod finishes
 the game's own unfinished Unity Netcode co-op and shares the world through its own named network
-messages. Players are friends on home PCs; any one session has one host and up to three joiners.
+messages. Players are friends on home PCs; any one session has one host and up to seven joiners.
 
 Start with [docs/README.md](docs/README.md): the architecture, then one page per feature.
 

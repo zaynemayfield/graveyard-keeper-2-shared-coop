@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
 using BepInEx.Logging;
 using Unity.Collections;
 using Unity.Netcode;
@@ -12,21 +14,21 @@ namespace GK2Coop
     /// host's own log file contains both sides of a test. Without this, reading the guest's
     /// diagnostics means a manual file transfer out of the VM for every single change.
     ///
-    /// Lines are queued from plugin startup, so the backlog that accumulates before the connection
-    /// exists is delivered once the client connects.
+    /// Keep the guest's recent lines while its co-op handshake is in progress.
     /// </summary>
     internal static class CoopLogRelay
     {
         internal const string LogMessage = "GK2Coop.Log.v1";
 
-        /// <summary>Kept under the transport's payload limit with room for the count prefix.</summary>
-        private const int MaxBatchBytes = 900;
+        // Bound per-second traffic while letting a guest catch up after a busy join or cutscene.
+        private const int MaxBatchBytes = 3600;
+        private const int MaxBatchLines = 24;
         private const int MaxQueuedLines = 600;
-        private const float FlushInterval = 0.5f;
+        private const int MaxLineBytes = 480;
 
         private static ManualLogSource log;
         private static readonly Queue<string> pending = new Queue<string>();
-        private static float nextFlush;
+        private static float nextSendWarning;
         private static int droppedLines;
         private static bool subscribed;
 
@@ -50,7 +52,17 @@ namespace GK2Coop
                 log.LogEvent -= OnLogEvent;
                 subscribed = false;
             }
-            pending.Clear();
+            ResetSession();
+        }
+
+        internal static void ResetSession()
+        {
+            lock (pending)
+            {
+                pending.Clear();
+                droppedLines = 0;
+            }
+            nextSendWarning = 0f;
         }
 
         private static void OnLogEvent(object sender, LogEventArgs args)
@@ -59,81 +71,78 @@ namespace GK2Coop
             {
                 return;
             }
-            // Only the client relays, so a host writing "[guest] ..." can never loop back.
-            if (NetworkManager.Singleton == null || NetworkManager.Singleton.IsHost)
+            var net = NetworkManager.Singleton;
+            if (net?.IsClient != true || net.IsHost)
             {
                 return;
             }
-            string line = args.Level + ": " + args.Data;
-            if (line.Length > 480)
+            string line = DateTime.UtcNow.ToString("HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture) + " " +
+                args.Level + ": " + args.Data.ToString().Replace("\r\n", " | ").Replace('\n', ' ').Replace('\r', ' ');
+            if (Encoding.UTF8.GetByteCount(line) > MaxLineBytes)
+                line = CoopSessionDiagnostics.LimitUtf8(line, MaxLineBytes - 3, keepTail: false) + "…";
+            lock (pending)
             {
-                line = line.Substring(0, 480) + "…";
+                if (pending.Count >= MaxQueuedLines)
+                {
+                    pending.Dequeue();
+                    droppedLines++;
+                }
+                pending.Enqueue(line);
             }
-            if (pending.Count >= MaxQueuedLines)
-            {
-                pending.Dequeue();
-                droppedLines++;
-            }
-            pending.Enqueue(line);
         }
 
         /// <summary>Driven from the plugin's one-second poll.</summary>
         internal static void Tick()
         {
-            if (!Enabled ||
-                pending.Count == 0 ||
-                Time.unscaledTime < nextFlush ||
-                NetworkManager.Singleton == null ||
-                NetworkManager.Singleton.IsHost ||
-                !NetworkManager.Singleton.IsConnectedClient ||
-                NetworkManager.Singleton.CustomMessagingManager == null)
+            var net = NetworkManager.Singleton;
+            if (!Enabled || net == null || net.IsHost || !net.IsConnectedClient || !CoopSession.Welcomed ||
+                net.CustomMessagingManager == null)
             {
                 return;
             }
-            nextFlush = Time.unscaledTime + FlushInterval;
 
             try
             {
-                if (droppedLines > 0)
+                List<string> batch;
+                lock (pending)
                 {
-                    pending.Enqueue("Warning: " + droppedLines + " relayed log lines were dropped (queue full).");
-                    droppedLines = 0;
-                }
-
-                var batch = new List<string>();
-                int bytes = 0;
-                while (pending.Count > 0 && batch.Count < 12)
-                {
-                    string next = pending.Peek();
-                    int cost = next.Length + 4;
-                    if (bytes + cost > MaxBatchBytes && batch.Count > 0)
+                    if (pending.Count == 0) return;
+                    batch = new List<string>(MaxBatchLines);
+                    int bytes = sizeof(int);
+                    if (droppedLines > 0)
                     {
-                        break;
+                        string notice = "Warning: " + droppedLines + " relayed log lines were dropped (queue full).";
+                        batch.Add(notice);
+                        bytes += Encoding.UTF8.GetByteCount(notice) + sizeof(int);
+                        droppedLines = 0;
                     }
-                    batch.Add(pending.Dequeue());
-                    bytes += cost;
-                }
-                if (batch.Count == 0)
-                {
-                    return;
+                    while (pending.Count > 0 && batch.Count < MaxBatchLines)
+                    {
+                        int cost = Encoding.UTF8.GetByteCount(pending.Peek()) + sizeof(int);
+                        if (bytes + cost > MaxBatchBytes) break;
+                        batch.Add(pending.Dequeue());
+                        bytes += cost;
+                    }
                 }
 
-                using (var writer = new FastBufferWriter(MaxBatchBytes + 128, Allocator.Temp))
+                using (var writer = new FastBufferWriter(MaxBatchBytes, Allocator.Temp))
                 {
                     writer.WriteValueSafe(batch.Count);
                     foreach (string line in batch)
                     {
                         writer.WriteValueSafe(new FixedString512Bytes(line));
                     }
-                    NetworkManager.Singleton.CustomMessagingManager.SendNamedMessage(
+                    net.CustomMessagingManager.SendNamedMessage(
                         LogMessage, NetworkManager.ServerClientId, writer, NetworkDelivery.ReliableFragmentedSequenced);
                 }
             }
             catch (Exception ex)
             {
-                // Never let the relay disturb the session; back off and keep playing.
-                Enabled = false;
-                UnityEngine.Debug.LogWarning("GK2Coop log relay disabled after a failure: " + ex.Message);
+                if (Time.unscaledTime >= nextSendWarning)
+                {
+                    nextSendWarning = Time.unscaledTime + 10f;
+                    log.LogWarning("Could not relay a guest log batch: " + Plugin.Unwrap(ex).Message);
+                }
             }
         }
 
@@ -148,7 +157,7 @@ namespace GK2Coop
             {
                 int count;
                 reader.ReadValueSafe(out count);
-                if (count <= 0 || count > 64)
+                if (count <= 0 || count > MaxBatchLines)
                 {
                     return;
                 }
@@ -161,7 +170,7 @@ namespace GK2Coop
             }
             catch (Exception ex)
             {
-                log.LogWarning("Could not read relayed guest log lines: " + ex.Message);
+                log.LogWarning("Could not read relayed guest log lines: " + Plugin.Unwrap(ex).Message);
             }
         }
     }

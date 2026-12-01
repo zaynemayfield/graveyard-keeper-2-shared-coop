@@ -4,11 +4,41 @@ These pages explain each feature of the mod: what it does, which files hold it, 
 messages it sends, which settings change it, what it cannot do yet, and which test run checks it.
 Read [architecture](#architecture) first.
 
+## Current coverage and open issues
+
+**0.66.126 · protocol 91 · game 1.012.7**
+
+[Installation](install.md) · [Public verification results](verification/README.md)
+
+| Area | Shipped fixes and verification |
+| --- | --- |
+| Opening, joining and recovery | Hosting creates the first save, normal and skipped starts share starter gear, and group rest restores full energy and releases controls. During a join, the game discards movement packets received before the host record is ready. See [Joining](joining.md), [Sleep](time-and-weather.md), [Control help](ui.md#keys-and-settings), and [opening playthroughs](quest-checklist.md#two-player-opening-playthroughs). |
+| Story, rewards and world state | Shared progress, prompts and NPC changes reach players who decline a replay. Scene viewers wait for arrival, follow the owner's choices and regroup, with recovery for orphaned controls. Guest-led burial, town access, the boat, Doctor, forest mine, factory and Resurrection passed in private two-player playthroughs. See [Scenes](scenes.md), [Quests](quests.md), and the [quest checklist](quest-checklist.md). |
+| Shared work and host controls | Players see native progress bars and hand off eligible work, including repairs and autopsy. Town purchases share repaired houses and replacement scenery. The host resolves chest transfers and ground pickups. World settings control resource and fishing stock, pacing, inventory and sprint. See [Crafting](crafting.md), [Buildings](buildings.md), [Bodies and autopsy](work-lock.md), [Chests](containers.md), and [World settings](world-settings.md). |
+| Combat, movement and appearance | The host owns fight results and damage. Two rendered copies verified attacks and hit reactions, everyday poses, carried bodies and stacked logs, and live hair changes. Three rendered copies verified guest-to-guest crafting and appearance, and a rejoin during a carry with 110 ms of extra delay each way. See [Fights](fights.md), [Player bodies](player-bodies.md), and [Testing](testing.md#everyday-animation-and-appearance). |
+
+All 562 objectives have two-player completion evidence across fresh starts and prepared
+saves. The last 24 follow existing game milestones. The last-item trade passed with
+either player buying. After reproducing the first-sleep outhouse stall from a fresh
+start, the patched retest from that saved world confirmed that the host could finish
+the work alone and the returning guest received the completed objective.
+[Quest checklist](quest-checklist.md) and [0.66.65 test evidence](testing.md#06665-quest-trading-and-first-wake-up-checks).
+
+A guest can copy and rejoin over Ethernet using the host's Ethernet IPv4 as
+the listen address. The campaign on separate PCs went from the original prison
+start through the factory, final Sewer Arena, Palace and credits. It kept the
+ending through Save and Quit, Continue, and a fresh Ethernet world copy. The run
+used scripted controls, calendar advances, and supplied resources for some
+prerequisites. The rendered delay tests used private copies on one PC.
+[Two-PC join evidence](testing.md#06666-direct-join-on-separate-pcs) and
+[campaign ending and rejoin](testing.md#ending-of-the-continuous-two-pc-campaign).
+
 ## Features
 
 | Page | What players see |
 | --- | --- |
 | [Session and handshake](session.md) | Joining, leaving, version check, names, the shared clock |
+| [Party rules and test history](party-coop.md) | Shared resources, party settings, and archived verification |
 | [Joining: the world copy](joining.md) | A joiner plays in a copy of the host's world |
 | [Steam](steam.md) | Hosting and joining over Steam, invites, the lobby |
 | [Player profiles](player-profiles.md) | A joiner keeps their own inventory between sessions |
@@ -16,17 +46,19 @@ Read [architecture](#architecture) first.
 | [Drops](drops.md) | Items on the ground exist once; only one player picks each up |
 | [Chests](containers.md) | One content per chest for everyone |
 | [Crafting](crafting.md) | Workbenches, ovens, repairs, cleared paths, conveyors |
+| [World settings](world-settings.md) | Host controls for resources, pacing and party rules |
 | [Gardens](gardens.md) | A planted seed grows for everyone |
 | [Quests](quests.md) | Quest progress is shared |
+| [Quest checklist](quest-checklist.md) | Completion evidence, playthroughs, and open objectives |
 | [Tech tree, recipes and gems](knowledge.md) | One tech tree; one pool of action gems |
-| [World values](world-values.md) | Reputation, congregation, sermon readiness |
+| [World values](world-values.md) | Town rating, reputation, congregation, sermon readiness |
 | [Vendors](vendors.md) | One stock per vendor |
 | [Buildings](buildings.md) | Build mode changes reach everyone |
 | [Zombies](zombies.md) | The host runs the zombies; joiners see them work |
-| [Sleep, time, pause and weather](time-and-weather.md) | The night passes when all sleep; one sky |
+| [Sleep, time, pause and weather](time-and-weather.md) | Shared rest until full energy; one sky |
 | [Story scenes and conversations](scenes.md) | Watch another player's scene; see their conversation |
-| [Fights](fights.md) | One fight at a time; shared fight progress |
-| [Work lock](work-lock.md) | One player at a time at a grave or autopsy table |
+| [Fights](fights.md) | The whole party can fight in the same arena |
+| [Bodies and autopsy](work-lock.md) | Shared corpse moves, autopsy work and burial |
 | [Chat](chat.md) | Text chat |
 | [Appearance](appearance.md) | Each player is drawn with their own look |
 | [Player bodies](player-bodies.md) | Other players' characters in your world |
@@ -62,9 +94,10 @@ and passes it on to the other joiners. A message handler therefore starts by che
 | Picking up and merging drops | Host |
 | Chest contents | Host (joiners send what changed) |
 | Crafting stations, zombies, conveyors | Host runs them |
-| Work lock, fight lock | Host |
+| Corpse moves, fight control | Host |
 | Action gem pool | Host (adds up everyone's changes) |
-| Deaths, quests, tech tree, world values, buildings, planting, finished crafts, vendors, looks, fight level stage | The player who acted; the host passes it on |
+| Deaths, quests, tech tree, buildings, planting, finished crafts, vendors, looks, fight level stage | The player who acted; the host passes it on |
+| World values | The host validates guest changes against the previous value and confirms the result |
 
 **Reading and changing the game.** Most game access is by reflection: `Plugin.FindGameType`
 finds a game type once, `CoopDiagnostics.GetMember` / `GetStatic` read a member (cached per

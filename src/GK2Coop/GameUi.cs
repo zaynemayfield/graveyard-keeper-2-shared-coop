@@ -771,6 +771,9 @@ namespace GK2Coop
                 text.text = value;
                 EnsureGlyphs(text);
             }
+            if (text.font == null) return;
+            if (text.fontSharedMaterial == null) text.fontSharedMaterial = text.font.material;
+            if (text.fontSharedMaterial == null) return;
             float natural = text.GetPreferredValues(value, 10000f, 10000f).x;
             LayoutElement element = text.GetComponent<LayoutElement>();
             float wanted = Mathf.Min(natural + 1f, maxWidth);
@@ -1077,7 +1080,7 @@ namespace GK2Coop
         }
 
         /// <summary>A game button; true on the frame after it was clicked.</summary>
-        internal bool Button(string text, float preferredWidth = 0f, bool selected = true)
+        internal bool Button(string text, float preferredWidth = 0f, bool selected = true, Action onClick = null)
         {
             Item item = Next("button");
             if (item.Go == null)
@@ -1085,7 +1088,11 @@ namespace GK2Coop
                 item.Button = GameUi.NewButton(Parent, text, out item.Text);
                 item.Go = item.Button.gameObject;
                 Item captured = item;
-                item.Button.onClick.AddListener(() => captured.Clicked = true);
+                item.Button.onClick.AddListener(() =>
+                {
+                    if (onClick == null) captured.Clicked = true;
+                    else onClick();
+                });
                 item.Layout = item.Go.GetComponent<LayoutElement>() ?? item.Go.AddComponent<LayoutElement>();
                 item.Layout.minHeight = 26f;
                 item.Layout.preferredHeight = 26f;
@@ -1488,6 +1495,9 @@ namespace GK2Coop
         /// <summary>Tests: the first button whose text contains <paramref name="text"/>.</summary>
         internal Button FindButton(string text)
         {
+            foreach (Item item in items)
+                if (item.Button != null && string.Equals(item.Shown, text, StringComparison.OrdinalIgnoreCase))
+                    return item.Button;
             foreach (Item item in items)
             {
                 if (item.Button != null && item.Shown != null && item.Shown.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0)

@@ -9,7 +9,7 @@ namespace GK2Coop
     /// <summary>
     /// Steam lobbies, invites and "Join game".
     ///
-    /// A host playing over Steam opens a friends-visible lobby sized for the session (2–4 players)
+    /// A host playing over Steam opens a friends-visible lobby sized for the session (2–8 players)
     /// that carries the mod version and protocol, and sets rich presence so friends see the game and
     /// can click "Join game". <see cref="OpenInviteDialog"/> opens Steam's invite overlay.
     ///
@@ -39,8 +39,8 @@ namespace GK2Coop
         private static bool creating;
         private static bool launchArgumentChecked;
 
-        /// <summary>[Network] MaxPlayers: 2, 3 or 4.</summary>
-        internal static int MaxPlayers { get; set; } = 4;
+        /// <summary>[Network] MaxPlayers: 2 through 8.</summary>
+        internal static int MaxPlayers { get; set; } = 8;
 
         /// <summary>Tests only: join the lobby's host over local IP instead of its SteamID (one PC, one account).</summary>
         internal static bool TestJoinOverLocalIp { get; set; }
@@ -106,7 +106,7 @@ namespace GK2Coop
                 if (hostingOverSteam && !hostedLobby.IsValid() && !creating)
                 {
                     creating = true;
-                    created.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, Math.Max(2, Math.Min(4, MaxPlayers))));
+                    created.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, Math.Max(2, Math.Min(8, MaxPlayers))));
                 }
                 else if (!hostingOverSteam && hostedLobby.IsValid())
                 {
@@ -179,7 +179,7 @@ namespace GK2Coop
             // What friends see next to the host's name in their Steam friends list.
             SteamFriends.SetRichPresence("status", L.T("Hosting co-op in Graveyard Keeper 2"));
             LastOutcome = "hosting lobby " + hostedLobby.m_SteamID;
-            log.LogInfo("Steam lobby: " + hostedLobby.m_SteamID + " open for friends (" + Math.Max(2, Math.Min(4, MaxPlayers)) + " players).");
+            log.LogInfo("Steam lobby: " + hostedLobby.m_SteamID + " open for friends (" + Math.Max(2, Math.Min(8, MaxPlayers)) + " players).");
         }
 
         /// <summary>Hosting a Steam lobby that friends can be invited to.</summary>

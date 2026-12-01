@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using BepInEx.Logging;
 using HarmonyLib;
 using Unity.Collections;
@@ -25,20 +27,36 @@ namespace GK2Coop
     /// </summary>
     internal static class CoopCraftEndSync
     {
-        internal const string EndMessage = "GK2Coop.CraftEnd.v1";
+        internal const string EndMessage = "GK2Coop.CraftEnd.v2";
+        internal const string QuarryDemolitionScript = "Building_QuarryBlock";
+        private const string QuarryDemolitionCraft = "quarry_cave_blocked_work";
+        private static readonly Regex ConveyorReplacementCall = new Regex(
+            @"^\s*SpawnConveyorWgoOnThis\s*\(\s*""([A-Za-z0-9_]+)""\s*(?:,\s*(?:true|false)\s*)?\)\s*;?\s*$");
+        private static readonly Regex WorldEventCall = new Regex(
+            @"^\s*(?:WGOFireEvent|GSFireEvent)\s*\(\s*""[A-Za-z0-9_]+""\s*,\s*""[A-Za-z0-9_]+""\s*\)\s*;?\s*$");
 
         private static ManualLogSource log;
         private static bool applying;
+        internal static bool Applying => applying;
         private static int sent;
         private static int applied;
         private static int alreadyDone;
         private static int logsLeft = 12;
+        private static readonly Dictionary<string, Pending> completed = new Dictionary<string, Pending>();
+        private static readonly HashSet<(string Object, string Craft)> replayedWorldEvents = new HashSet<(string, string)>();
+        internal static void ResetSession() { completed.Clear(); replayedWorldEvents.Clear(); pending = null; applying = false; }
+        internal static int SendSnapshotTo(ulong client)
+        {
+            foreach (Pending repair in completed.Values) Send(NetworkManager.Singleton, null, repair, client);
+            return completed.Count;
+        }
 
         private sealed class Pending
         {
             internal string WgoId;
             internal string ObjectType;
             internal string CraftId;
+            internal bool QuarryWithoutPresentation;
         }
 
         [ThreadStatic] private static Pending pending;
@@ -73,6 +91,9 @@ namespace GK2Coop
                 harmony.Patch(onCraftEnd,
                     prefix: new HarmonyMethod(typeof(CoopCraftEndSync).GetMethod(nameof(OnCraftEndPrefix), BindingFlags.Static | BindingFlags.NonPublic)),
                     postfix: new HarmonyMethod(typeof(CoopCraftEndSync).GetMethod(nameof(OnCraftEndPostfix), BindingFlags.Static | BindingFlags.NonPublic)));
+                harmony.Patch(AccessTools.Method(typeof(WorldData), "ReplaceWgoData"), prefix: new HarmonyMethod(typeof(CoopCraftEndSync), nameof(ReplacePrefix)));
+                harmony.Patch(AccessTools.Method(typeof(GlobalScriptsManager), nameof(GlobalScriptsManager.FireEvent)),
+                    prefix: new HarmonyMethod(typeof(CoopCraftEndSync), nameof(QuarryPresentationPrefix)));
                 log.LogInfo("Craft end sync: repairs, cleared blockages and other world-changing crafts finish for everyone.");
             }
             catch (Exception ex)
@@ -80,6 +101,22 @@ namespace GK2Coop
                 Enabled = false;
                 log.LogWarning("Craft end sync disabled: " + ex.Message);
             }
+        }
+
+        private static bool QuarryPresentationPrefix(string scriptName, string eventName)
+        {
+            if (scriptName != QuarryDemolitionScript || eventName != "demolish" ||
+                pending == null || !IsQuarryDemolition(pending.ObjectType, pending.CraftId) ||
+                NetworkManager.Singleton?.IsHost != true ||
+                !(FindWgo(pending.WgoId) is WgoData quarry)) return true;
+            var player = MainGame.PlayerController;
+            // A guest can finish the quarry from another screen. The host's native
+            // presentation expects a local player and the nearby demolition view.
+            if (!CoopPlayerContext.IsActive && player != null && player.PlayerData.currentGameSceneId == quarry.WorldId &&
+                UnityEngine.Vector3.Distance(player.transform.position, quarry.Position) <= 8f)
+                return true;
+            pending.QuarryWithoutPresentation = true;
+            return false;
         }
 
         /// <summary>Captured before the object is replaced, while it still has its old type.</summary>
@@ -91,21 +128,25 @@ namespace GK2Coop
             {
                 return;
             }
-            object def = CoopDiagnostics.GetMember(ce, "Def");
-            if (def == null || def.GetType().Name != "CraftDef" || string.IsNullOrEmpty(Convert.ToString(CoopDiagnostics.GetMember(def, "replaceWgoId"))))
+            if (CoopGardenSync.Enabled && CoopGardenSync.IsPlot(__instance as WgoData)) return;
+            string craftId = Convert.ToString(CoopDiagnostics.GetMember(ce, "CraftId"));
+            string objectType = Convert.ToString(CoopDiagnostics.GetMember(__instance, "id"));
+            if (CoopDiagnostics.GetMember(ce, "Def") is not CraftDef def || def.GetType() != typeof(CraftDef) ||
+                (!IsQuarryDemolition(objectType, craftId) && string.IsNullOrEmpty(def.replaceWgoId) &&
+                    ConveyorReplacement(def.onCraftEndExpressions, out _) == null && !IsWorldEventRepair(def)))
             {
                 return;
             }
             object component = CoopDiagnostics.GetMember(__instance, "CraftComponent");
-            if (component != null && CoopCraftSync.IsShared(component))
+            if (component != null && CoopCraftSync.IsShared(component) || IsWorldEventRepair(def) && !netcode.IsHost)
             {
                 return;
             }
             pending = new Pending
             {
                 WgoId = WgoId(__instance),
-                ObjectType = Convert.ToString(CoopDiagnostics.GetMember(__instance, "id")),
-                CraftId = Convert.ToString(CoopDiagnostics.GetMember(ce, "CraftId"))
+                ObjectType = objectType,
+                CraftId = craftId
             };
         }
 
@@ -120,10 +161,13 @@ namespace GK2Coop
             }
             try
             {
+                if (done.QuarryWithoutPresentation && FindWgo(done.WgoId) is WgoData quarry)
+                    ApplyQuarryDemolition(quarry);
                 Send(netcode, null, done);
                 sent++;
                 if (netcode.IsHost)
                 {
+                    completed[done.WgoId] = done;
                     // What the craft left in the object (a garden's harvest) is rolled on each
                     // machine; the host's roll is the one everyone keeps.
                     CoopContainerSync.PublishNow(done.WgoId);
@@ -140,7 +184,21 @@ namespace GK2Coop
             }
         }
 
-        private static void Send(NetworkManager netcode, ulong? except, Pending done)
+        private static bool ReplacePrefix(WorldData __instance, WgoData wgoData, string newWgoId, ref WgoData __result)
+        {
+            if (NetworkManager.Singleton?.IsListening != true || (!applying && pending == null)) return true;
+            // A repair is still the same world object. Native Replace generates a fresh random
+            // GUID on each viewer, breaking later chest updates and rejoin reconciliation.
+            __instance.RemoveWgoDataFromGameScene(wgoData);
+            var replacement = new WgoData(newWgoId, wgoData.Position, wgoData.WorldId);
+            AccessTools.Field(typeof(WgoData), "uniqueId").SetValue(replacement, wgoData.UniqueId);
+            replacement.SpawnWGOComponent.SpawnStages = wgoData.SpawnWGOComponent.SpawnStages;
+            __instance.AddWgoData(replacement);
+            __result = replacement;
+            return false;
+        }
+
+        private static void Send(NetworkManager netcode, ulong? except, Pending done, ulong? only = null)
         {
             using (var writer = new FastBufferWriter(384, Allocator.Temp))
             {
@@ -151,7 +209,7 @@ namespace GK2Coop
                 {
                     foreach (ulong clientId in netcode.ConnectedClientsIds)
                     {
-                        if (clientId != netcode.LocalClientId && clientId != except)
+                        if (clientId != netcode.LocalClientId && clientId != except && (!only.HasValue || clientId == only.Value))
                         {
                             netcode.CustomMessagingManager.SendNamedMessage(EndMessage, clientId, writer, NetworkDelivery.ReliableSequenced);
                         }
@@ -167,7 +225,8 @@ namespace GK2Coop
         internal static void Receive(ulong sender, FastBufferReader reader)
         {
             NetworkManager netcode = NetworkManager.Singleton;
-            if (!Enabled || netcode == null)
+            if (!Enabled || netcode == null || !netcode.IsListening ||
+                (netcode.IsHost ? sender == netcode.LocalClientId || !System.Linq.Enumerable.Contains(CoopSession.MemberIds, sender) : sender != NetworkManager.ServerClientId))
             {
                 return;
             }
@@ -179,6 +238,9 @@ namespace GK2Coop
                 var done = new Pending { WgoId = wgoText.ToString(), ObjectType = typeText.ToString(), CraftId = craftText.ToString() };
                 if (netcode.IsHost)
                 {
+                    // Conveyor repairs go through the host's craft queue and pay there.
+                    if (ConveyorRepairFor(done) != null || WorldEventRepairFor(done) != null) return;
+                    completed[done.WgoId] = done;
                     Send(netcode, sender, done);
                 }
                 Apply(done);
@@ -201,6 +263,33 @@ namespace GK2Coop
             {
                 // Gone, or already turned into what the other machine made of it.
                 alreadyDone++;
+                return;
+            }
+            if (IsQuarryDemolition(done.ObjectType, done.CraftId) && wgo is WgoData quarry)
+            {
+                ApplyQuarryDemolition(quarry);
+                applied++;
+                return;
+            }
+            if (wgo is WgoData beforeRepair && ConveyorRepairFor(done) is LazyExpression conveyorRepair)
+            {
+                // The host has already run the job and paid its rewards. Replay only the
+                // native replacement, which also sets up the conveyor links and power.
+                beforeRepair.CraftComponent.Clear();
+                beforeRepair.EvaluateOnCraftEndExpressions(new List<LazyExpression> { conveyorRepair });
+                applied++;
+                return;
+            }
+            if (wgo is WgoData repaired && WorldEventRepairFor(done) is CraftDef worldEventRepair)
+            {
+                var key = (done.WgoId, done.CraftId);
+                if (replayedWorldEvents.Contains(key)) return;
+                // The host has paid and finished the job. Replay only the native event
+                // calls that open or unlock the world, without paying or finishing again.
+                if (HasNativeRepairEvent(worldEventRepair)) repaired.FireEvent(worldEventRepair.globalScriptOnCraftEnd);
+                repaired.EvaluateOnCraftEndExpressions(worldEventRepair.onCraftEndExpressions.Where(IsWorldEventCall).ToList());
+                replayedWorldEvents.Add(key);
+                applied++;
                 return;
             }
             object component = CoopDiagnostics.GetMember(wgo, "CraftComponent");
@@ -227,6 +316,62 @@ namespace GK2Coop
             {
                 applying = false;
             }
+        }
+
+        private static bool IsQuarryDemolition(string objectType, string craftId) =>
+            objectType == QuarryDemolitionCraft && craftId == QuarryDemolitionCraft;
+
+        internal static bool IsWorldEventRepair(CraftDef recipe) =>
+            !recipe.isAuto && !recipe.isStarCraft && !recipe.isAutopsyCraft && !recipe.isObjDestroyCraft && !recipe.skipQueue &&
+            string.IsNullOrEmpty(recipe.replaceWgoId) && recipe.outputItems?.HasOutputItems != true &&
+            recipe.addItemsToWgoOnFinish?.HasOutputItems != true &&
+            (HasNativeRepairEvent(recipe) || recipe.onCraftEndExpressions.Any(IsWorldEventCall));
+
+        private static bool HasNativeRepairEvent(CraftDef recipe) => recipe.globalScriptOnCraftEnd == "repair";
+
+        private static bool IsWorldEventCall(LazyExpression expression) =>
+            WorldEventCall.IsMatch(expression?.GetRawExpressionString() ?? string.Empty);
+
+        private static CraftDef WorldEventRepairFor(Pending done) =>
+            GameBalance.Me.craftsInCache.TryGetValue(done.ObjectType, out var recipes)
+                ? recipes.OfType<CraftDef>().FirstOrDefault(recipe => recipe.id == done.CraftId && IsWorldEventRepair(recipe))
+                : null;
+
+        private static LazyExpression ConveyorRepairFor(Pending done)
+        {
+            if (!GameBalance.Me.craftsInCache.TryGetValue(done.ObjectType, out var recipes) ||
+                recipes.FirstOrDefault(recipe => recipe.id == done.CraftId) is not CraftDef craft ||
+                !string.IsNullOrEmpty(craft.replaceWgoId)) return null;
+            return ConveyorReplacement(craft.onCraftEndExpressions, out _);
+        }
+
+        internal static LazyExpression ConveyorReplacement(List<LazyExpression> expressions, out string definition)
+        {
+            definition = null;
+            if (expressions == null) return null;
+            foreach (LazyExpression expression in expressions)
+            {
+                string raw = expression?.GetRawExpressionString();
+                if (raw == null || raw.IndexOf("SpawnConveyorWgoOnThis", StringComparison.Ordinal) < 0) continue;
+                Match call = ConveyorReplacementCall.Match(raw);
+                if (!call.Success) continue;
+                definition = call.Groups[1].Value;
+                return expression;
+            }
+            return null;
+        }
+
+        private static void ApplyQuarryDemolition(WgoData quarry)
+        {
+            // This craft uses an effects script rather than replaceWgoId. Share its
+            // persistent changes without moving the remote player's character.
+            var world = MainGame.WorldData;
+            if (world == null) return;
+            var blocked = world.gdPointsData.GetGDPointDataById("gd_quarry_cave_broken");
+            var open = world.gdPointsData.GetGDPointDataById("gd_quarry_cave");
+            if (blocked != null) blocked.Enabled = false;
+            if (open != null) open.Enabled = true;
+            world.RemoveWgoDataFromGameScene(quarry);
         }
 
         private static object FindWgo(string id)

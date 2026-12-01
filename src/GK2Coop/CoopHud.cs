@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -193,9 +193,8 @@ namespace GK2Coop
             if (ShowStatus && Time.unscaledTime >= nextStatusText)
             {
                 nextStatusText = Time.unscaledTime + 0.25f;
-                NetworkManager session = NetworkManager.Singleton;
-                bool inSession = session != null && session.IsListening && !CoopSession.Rejected;
-                statusCache = inSession ? BuildStatusText() : null;
+                // Starting, failed and rejected connections also need a visible status plate.
+                statusCache = BuildStatusText();
             }
             bool statusShown = ShowStatus && !string.IsNullOrEmpty(statusCache);
             if (statusPlate.gameObject.activeSelf != statusShown)
@@ -605,10 +604,12 @@ namespace GK2Coop
                 // invisible, so the phase is reported rather than a flat "offline".
                 switch (CoopStatus.Phase)
                 {
+                    case CoopPhase.Hosting:
+                        return L.T("Hosting") + "\n" + CoopStatus.Detail;
                     case CoopPhase.Connecting:
                         return L.T("Connecting…") + "\n" + CoopStatus.Detail;
                     case CoopPhase.Failed:
-                        return L.T("Could not connect") + "\n" + CoopStatus.Detail;
+                        return L.T("Something went wrong") + "\n" + CoopStatus.Detail;
                     default:
                         return null;
                 }
@@ -619,6 +620,8 @@ namespace GK2Coop
             }
 
             SampleRtt();
+            string sleep = CoopSleepSync.StatusText();
+            string sleepLine = sleep == null ? string.Empty : "\n" + sleep;
 
             if (netcode.IsHost)
             {
@@ -627,10 +630,10 @@ namespace GK2Coop
                     .ToArray();
                 if (peers.Length == 0)
                 {
-                    return L.T("Hosting") + "\n" + L.T("Waiting for players…");
+                    return L.T("Hosting") + "\n" + L.T("Waiting for players…") + sleepLine;
                 }
                 string names = string.Join(", ", peers.Select(id => CoopSession.NameFor(id) + Elsewhere(id)).ToArray());
-                return L.T("Hosting") + "\n" + L.F("With {0}", names) + "\n" + L.F("Ping {0} ms", rttText);
+                return L.T("Hosting") + "\n" + L.F("With {0}", names) + "\n" + L.F("Ping {0} ms", rttText) + sleepLine;
             }
 
             if (!netcode.IsConnectedClient)
@@ -638,7 +641,7 @@ namespace GK2Coop
                 return L.T("Connecting…");
             }
             return L.F("In {0}'s world", CoopSession.NameFor(NetworkManager.ServerClientId) + Elsewhere(NetworkManager.ServerClientId)) + "\n" +
-                   L.F("Ping {0} ms", rttText);
+                   L.F("Ping {0} ms", rttText) + sleepLine;
         }
 
         /// <summary>" (in Prison)" for a player in another scene, whom the scene sync hides.</summary>
@@ -699,7 +702,7 @@ namespace GK2Coop
                     continue;
                 }
                 bool isLocal = ReferenceEquals(bodyData, localPlayerData);
-                if (!isLocal && TryResolveClientId(bodyData, out ulong tagClient) && CoopSceneSync.IsElsewhere(tagClient))
+                if (!isLocal && TryResolveClientId(bodyData, out ulong tagClient) && CoopSceneSync.HideNameTag(tagClient))
                 {
                     continue;
                 }

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text;
 using BepInEx.Logging;
+using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -45,7 +46,7 @@ namespace GK2Coop
             public int Suppressed;
         }
 
-        /// <summary>[Diagnostics] DetailedLogs: the detailed logs are written (tests, looking into a problem).</summary>
+        /// <summary>[Diagnostics] DetailedLogs: include detailed local diagnostics.</summary>
         internal static bool Detailed { get; set; }
 
         internal static bool CensusEnabled { get; set; }
@@ -54,6 +55,63 @@ namespace GK2Coop
         internal static void Init(ManualLogSource source)
         {
             log = source;
+        }
+
+        private static float nextWorkAttempt;
+        private static readonly TakenControlType[] ControlTypes = (TakenControlType[])Enum.GetValues(typeof(TakenControlType));
+
+        internal static string DescribeControlLocks(PlayerController controller)
+        {
+            if (controller == null) return "Input locks: no local player";
+            string locks = string.Join(", ", ControlTypes.Where(type => !controller.IsControlEnabledByType(type)));
+            return "Input locks: " + (locks.Length == 0 ? "none" : locks);
+        }
+
+        internal static void InstallInteractionDiagnostics(Harmony harmony)
+        {
+            try
+            {
+                harmony.Patch(AccessTools.Method(typeof(PlayerWorkComponent), nameof(PlayerWorkComponent.TryStartInteraction)),
+                    postfix: new HarmonyMethod(typeof(CoopDiagnostics), nameof(WorkAttempt)));
+            }
+            catch (Exception ex) { log.LogWarning("Interaction diagnostics unavailable: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        private static void WorkAttempt(PlayerWorkComponent __instance, bool __result)
+        {
+            if (!Detailed || Time.unscaledTime < nextWorkAttempt) return;
+            nextWorkAttempt = Time.unscaledTime + 2f;
+            log.LogInfo("Work attempt at " + Time.unscaledTime.ToString("F1") + "s: accepted=" + __result + "; " + DescribeInteraction(__instance.Wgo));
+        }
+
+        internal static string DescribeInteraction(Wgo target = null)
+        {
+            try
+            {
+                var controller = MainGame.Instance == null ? null : MainGame.PlayerController;
+                if (controller == null) return "Interaction: no player";
+                var work = controller.PlayerWorkComponent;
+                var nearby = controller.PlayerInteractionComponent.WgoUnderInteraction;
+                var selected = target ?? nearby ?? work.Wgo;
+                string result = "Interaction: nearby=" + (nearby?.Id ?? "none") + ", selected=" + (selected?.Id ?? "none") +
+                    ", control=" + controller.IsControlsEnabled + ", paused=" + controller.PlayerInteractionComponent.IsPaused +
+                    ", work active=" + work.IsActive + ", moving=" + work.IsMoving + ", working=" + work.WorkInProgress +
+                    ", belt=[" + string.Join(",", MainGame.PlayerData.toolBeltInventory.Data.Inventory.Where(i => i != null && !i.IsEmpty).Select(i => i.id)) + "]";
+                if (selected?.Data == null) return result;
+                var data = selected.Data;
+                var craft = data.CraftComponent;
+                var definition = craft.CurrentCraftElement?.Def;
+                var tool = selected.InteractionHandler.GetRequiredInteractionToolType();
+                var equipped = MainGame.PlayerData.toolBeltInventory.Data.GetItemByType(tool);
+                return result + ", handler=" + selected.InteractionHandler.GetType().Name + ", interactable=" + data.IsInteractable +
+                    ", required tool=" + tool + ", equipped=" + (equipped == null || equipped.IsEmpty ? "none" : equipped.id) +
+                    ", talent=" + data.Definition.talent + ", mastery=" + controller.GetMasteryLevelForTalentBranch(data.Definition.talent, definition) +
+                    ", required mastery=" + (definition?.talentLock ?? data.Definition.MasteryLock) +
+                    ", craft status=" + craft.Status + ", started=" + craft.IsStarted + ", queue=" + craft.HasCraftsInQueue +
+                    ", craft=" + (definition?.id ?? "none") + ", start status=" + (craft.CurrentCraftElement == null ? "none" : craft.GetStartCraftStatus(craft.CurrentCraftElement, null).ToString()) +
+                    ", worker=" + (data.Worker?.GetType().Name ?? "none");
+            }
+            catch (Exception ex) { return "Interaction diagnostics: " + Plugin.Unwrap(ex).Message; }
         }
 
         // ---------------------------------------------------------------- Unity log bridge
@@ -485,7 +543,18 @@ namespace GK2Coop
                 }
             }
             BindingFlags flags = isStatic ? AnyStatic : Any;
-            MemberInfo found = (MemberInfo)type.GetProperty(name, flags) ?? type.GetField(name, flags);
+            MemberInfo found;
+            try { found = (MemberInfo)type.GetProperty(name, flags) ?? type.GetField(name, flags); }
+            catch (AmbiguousMatchException)
+            {
+                // ValueInput<T> hides ValueInput.value with a differently typed property.
+                // GetProperty by name alone throws inside the scene flow dispatcher.
+                found = null;
+                for (Type declaring = type; declaring != null && found == null; declaring = declaring.BaseType)
+                    found = (MemberInfo)declaring.GetProperties(flags | BindingFlags.DeclaredOnly)
+                        .FirstOrDefault(p => p.Name == name && p.GetIndexParameters().Length == 0)
+                        ?? declaring.GetField(name, flags | BindingFlags.DeclaredOnly);
+            }
             lock (memberCache)
             {
                 memberCache[key] = found;

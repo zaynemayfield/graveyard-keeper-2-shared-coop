@@ -1,12 +1,26 @@
 # Menus, HUD, controller and translations
 
+Version 0.66.8 adds Export diagnostics to Pause > Co-op for every player and a
+host-only Host recovery page. The page lists observed connections, the scene
+controller, world-copy transfer progress and pending item, battle and rest waits.
+It uses the existing viewing-release and return-home actions. See
+[diagnostics](diagnostics.md) for report contents and the limits of loading status.
+
+Version 0.66.7 adds party icons and names to the native world map. Their coordinates use
+the game's projection outdoors and its world-zone anchors indoors. Departed/stale players
+are hidden. Pause > Co-op has Go to, host-only Bring here and Unstuck: return home.
+The host's `AllowPlayerTeleport` setting controls guest travel. Travel is unavailable while
+either participant is in a scene, a fight or sleep. Denied requests show an in-game reason.
+Right-click inventory items to give a chosen quantity to a nearby player; quest/protected
+items stay with their owner. Transfer notices and these controls follow the game language.
+
 The Co-op menu on the main menu, the status panel and name tags in the game, a Co-op entry in
 the pause menu, full controller support, and every text in the game's eleven languages.
 
 ## Co-op menu
 
 [CoopMenu.cs](../src/GK2Coop/CoopMenu.cs). A "Co-op" button in the main menu opens pages to host
-(players 2 to 4, "Host on Steam" or without Steam, the night rule) or join (Steam friends who
+(players 2 to 8, "Host on Steam" or without Steam, the night rule) or join (Steam friends who
 host, by address, recent addresses). It does not start the game itself: the player then presses
 New Game or Continue as always, and the choice is written to the settings
 (`[Network] StartupMode`, `Address`, `Port`, `Transport`, `MaxPlayers`, `NightPasses`), which the
@@ -22,6 +36,11 @@ keeper heads is [CoopProgressWindow.cs](../src/GK2Coop/CoopProgressWindow.cs).
 - **Pause > Co-op.** [CoopPauseEntry.cs](../src/GK2Coop/CoopPauseEntry.cs): invite friends, change
   look, status and name tags, the mod's version, and (test copies only) test tools. It is how a
   controller reaches what the F keys do.
+- **Host controls.** This menu shows the last world save to everyone. The host can
+  use **Save world**, **Save and quit**, **Host recovery**, and **World settings**.
+  Guests can read the active settings under **World rules**.
+- **Sleep status.** The HUD and bed panel report how many players are asleep, who
+  is still awake and whose energy is still filling during rest.
 
 ## The game's look
 
@@ -53,6 +72,8 @@ placeholders. Developer-only screens (F8, test tools) stay English.
 `[UI] ShowCoopMenu` (true), `GameStyle` (true), `ShowSessionStatus` (true), `SessionStatusKey`
 (F6), `ShowNameTags` (true), `NameTagKey` (F7), `InviteKey` (F10), `ChangeLookKey` (F11),
 `ChatKey` (T), `OverlayKey` (F8, [diagnostics](diagnostics.md)); `[Coop] RecentAddresses`.
+
+**Control help** (F5 or Pause → Co-op) reports the current input lock. It also shows a brief hint for recognized movement, interaction, and work refusals. Press F5 again or click the action to release an active sleep, work, or scene lock when a recovery is available. F9 includes the last detected reason.
 
 ## Tests
 

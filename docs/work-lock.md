@@ -1,33 +1,25 @@
-# Work lock
+# Bodies and autopsy
 
-Only one player at a time can work at a grave or an autopsy table.
+Players can open a grave or autopsy table at the same time. A player can start an
+operation and another player can finish it.
 
-## Why
+- The host accepts a corpse transfer while the expected body and destination are
+  still available. A successful move keeps the body and its nested item IDs.
+- The host updates the table and grave state for every player. A window that is
+  already open redraws when the table changes.
+- Either player can carry a body to an embalming table or take it off. The host
+  matches the body ID and reagent against the native treatment, charges one
+  reagent when it starts, and publishes the treated body.
+- Shared autopsy progress uses the game's tools and recipe. The player who
+  completes an extraction receives the extracted item if it fits in their bag.
+- Organ insertions and replacements use the same shared queue. The host checks
+  the body's organ slot and charges the selected organ when the job starts.
+  On a replacement the host checks the ID of the organ already in the body.
+- The host recognizes the tutorial's native placement, burial and grave marker
+  objectives from the resulting world state.
+- When the game replaces a grave at the same tile during work, the host shares
+  the new stage and its body together. The old stage's removal does not replay
+  against the new grave.
 
-Their contents travel whole and the last change wins ([rich containers](containers.md)), and the
-work runs on the machine of the player doing it. Two players at one table could each take the
-same organ out of the same body; one burial could be dug twice.
-
-## How it works
-
-- The player who opens a grave or table holds it until their window is closed and nothing is in
-  progress there on their machine.
-- Anyone else who tries meanwhile is told who is working there.
-- The host decides who holds what (`WorkLock`) and frees whatever a player who left was holding.
-- [Fights](fights.md) use the same pattern.
-
-## Files
-
-[CoopWorkLock.cs](../src/GK2Coop/CoopWorkLock.cs) (`Update` runs every frame from `Plugin.Update`).
-
-## Messages
-
-`GK2Coop.WorkLock.v1`.
-
-## Limits
-
-Burials and autopsies in progress are not shared; only one player works at each.
-
-## Tests
-
-Regression runs `worklock`, `testtools`.
+The gameplay check in Check-GuestGrave verifies pickup and handoff, shared table
+access, autopsy work from each side, burial and grave markers.

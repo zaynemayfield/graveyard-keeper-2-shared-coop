@@ -40,6 +40,9 @@ namespace GK2Coop
         // This session's deaths: object id -> what died there (a harvested bed is replaced under
         // the same id by an empty one, so the id alone does not say whether a world has seen it).
         private static readonly Dictionary<string, string> knownDeaths = new Dictionary<string, string>();
+        private static readonly Dictionary<WgoData, (float Due, bool Remote)> pendingDeathCleanup =
+            new Dictionary<WgoData, (float Due, bool Remote)>();
+        private static readonly List<WgoData> dueDeathCleanup = new List<WgoData>();
         private static int detailedLogsLeft = 6;
 
         internal static bool Enabled { get; set; }
@@ -111,6 +114,12 @@ namespace GK2Coop
                     harmony.Patch(dropItem, prefix: new HarmonyMethod(
                         AccessTools.Method(typeof(CoopWorldSync), nameof(DropItemPrefix))));
                 }
+                var hitAnimation = AccessTools.Method(typeof(Wgo), "PlayHPTickAnimation");
+                if (hitAnimation != null)
+                    harmony.Patch(hitAnimation, prefix: new HarmonyMethod(typeof(CoopWorldSync), nameof(HitAnimationPrefix)));
+                var destroyAnimation = AccessTools.Method(typeof(Wgo), "PlayDestroyAnimation");
+                if (destroyAnimation != null)
+                    harmony.Patch(destroyAnimation, prefix: new HarmonyMethod(typeof(CoopWorldSync), nameof(DestroyAnimationPrefix)));
                 log.LogInfo("Patched world-object death for replication.");
             }
             catch (Exception ex)
@@ -119,6 +128,15 @@ namespace GK2Coop
                 log.LogWarning("Could not patch world-object death: " + ex.Message);
             }
         }
+
+        // A guest can work somewhere the host has not loaded. Native damage and drops still
+        // need to run there even when the host has no mesh to animate.
+        private static bool HitAnimationPrefix(Wgo __instance) =>
+            NetworkManager.Singleton?.IsListening != true || __instance.MainWgoPart != null;
+
+        private static bool DestroyAnimationPrefix(Wgo __instance) =>
+            NetworkManager.Singleton?.IsListening != true ||
+            (__instance.MainWgoPart != null && __instance.MainWgoPart.Object3D != null);
 
         private static bool FireTriggerPrefix()
         {
@@ -129,7 +147,7 @@ namespace GK2Coop
 
         private static bool DropItemPrefix(ref bool __result)
         {
-            if (!suppressOwnDeathDrops && (RemoteDeathDrops || !(ApplyingRemoteDeath || mirroringLaterDeath)))
+            if (!SuppressDeathDrops)
             {
                 return true;
             }
@@ -142,6 +160,8 @@ namespace GK2Coop
         /// drop can say where it came from; null otherwise.
         /// </summary>
         internal static string LocalDeathOrigin { get; private set; }
+        internal static bool SuppressDeathDrops =>
+            suppressOwnDeathDrops || (!RemoteDeathDrops && (ApplyingRemoteDeath || mirroringLaterDeath));
 
         // The host's own death logic of an object another player harvested a moment ago: both
         // finished it at once, and their harvest is the one that stands.
@@ -153,12 +173,16 @@ namespace GK2Coop
         // "Ran death logic locally" after "Replicated death applied", with the harvest's drops).
         private static bool mirroringLaterDeath;
 
+        private static bool IsLocalDeathOnly(WgoData data) =>
+            data != null && (data.isTempObject || CoopPartyCombat.OwnsBattleDeath(data));
+
         // ------------------------------------------------------------------ capture
 
         // What died, read before the death runs: a harvested bed becomes the empty bed inside it.
         private static void DeathPrefix(object __instance, out string __state)
         {
             __state = null;
+            if (IsLocalDeathOnly(__instance as WgoData)) return;
             try
             {
                 __state = KindOf(__instance);
@@ -198,7 +222,7 @@ namespace GK2Coop
 
         private static void DeathPostfix(object __instance, string __state)
         {
-            if (!Enabled || ApplyingRemoteDeath || mirroringLaterDeath)
+            if (!Enabled || ApplyingRemoteDeath || mirroringLaterDeath || IsLocalDeathOnly(__instance as WgoData))
             {
                 return;
             }
@@ -213,6 +237,7 @@ namespace GK2Coop
                     return;
                 }
                 string kind = string.IsNullOrEmpty(__state) ? KindOf(__instance) : __state;
+                if (CoopGraveSync.QueueNativeReplacement(__instance as WgoData, kind)) return;
                 knownDeaths[uniqueId] = kind;
 
                 NetworkManager netcode = NetworkManager.Singleton;
@@ -386,6 +411,59 @@ namespace GK2Coop
             lastSequencePerSender.Clear();
             appliedRemotely.Clear();
             knownDeaths.Clear();
+            pendingDeathCleanup.Clear();
+        }
+
+        internal static void WatchHarvestCompletion(WgoData data)
+        {
+            // The native delayed-death step can attach the callback after the last hit returns.
+            if (Enabled && !IsLocalDeathOnly(data))
+                WatchDeathCallback(data, remote: false);
+        }
+
+        private static void WatchDeathCallback(WgoData data, bool remote)
+        {
+            if (!pendingDeathCleanup.ContainsKey(data))
+                pendingDeathCleanup.Add(data, (Time.realtimeSinceStartup + Mathf.Max(5f, data.Definition.customDeathTime + 2f), remote));
+        }
+
+        internal static void Tick()
+        {
+            if (pendingDeathCleanup.Count == 0 || !InWorld())
+                return;
+
+            float now = Time.realtimeSinceStartup;
+            foreach (var pending in pendingDeathCleanup)
+                if (now >= pending.Value.Due)
+                    dueDeathCleanup.Add(pending.Key);
+
+            foreach (var data in dueDeathCleanup)
+            {
+                if (!pendingDeathCleanup.TryGetValue(data, out var pending)) continue;
+                pendingDeathCleanup.Remove(data);
+                if (!ReferenceEquals(MainGame.WorldData?.GetWgoData(data.UniqueId), data) ||
+                    data.HpComponent?.Hp != 0 || CoopDiagnostics.GetMember(data, "customDeathCallback") == null)
+                    continue;
+
+                // A tree can wait on a missing animation event. Finish the original callback
+                // once its animation window has elapsed and preserve the owner's normal yield.
+                ApplyingRemoteDeath = pending.Remote;
+                try
+                {
+                    data.TriggerCustomDeathMoment();
+                    if (!pending.Remote && CoopDiagnostics.Detailed)
+                        log.LogInfo("World sync: finished a pending harvest callback for " + KindOf(data) + ".");
+                }
+                catch (Exception ex)
+                {
+                    log.LogWarning("Could not finish a pending world-object death: " + Plugin.Unwrap(ex).Message);
+                }
+                finally
+                {
+                    ApplyingRemoteDeath = false;
+                }
+            }
+            dueDeathCleanup.Clear();
         }
 
         private static void Apply(string uniqueId, string kind)
@@ -393,11 +471,17 @@ namespace GK2Coop
             // Not yet in a world (connected in the main menu to copy it): nothing to apply it to, and
             // marking it as done made the join snapshot's copy of it be skipped — an object felled
             // while a friend was joining stayed standing for them.
-            if (string.IsNullOrEmpty(uniqueId) || !InWorld() || IsEcho(uniqueId))
+            if (string.IsNullOrEmpty(uniqueId) || !InWorld())
             {
                 return;
             }
             object wgoData = ResolveWgoData(uniqueId);
+            // A deposit that refills under the same ID can be harvested again before the
+            // echo window closes. The message sequence already rejects repeated packets.
+            if (IsEcho(uniqueId) && !(wgoData is WgoData renewable && renewable.Definition.reviveOnDie))
+            {
+                return;
+            }
             // Something else is there now under that id (the empty bed after the harvest): this
             // world has seen the death already.
             if (wgoData != null && !string.IsNullOrEmpty(kind) && KindOf(wgoData) != kind)
@@ -432,6 +516,9 @@ namespace GK2Coop
                 {
                     // Through the game's own HP path so the death animation and cleanup still run.
                     applyDamage.Invoke(hp, new object[] { int.MaxValue / 2 });
+                    if (wgoData is WgoData dying && dying.HpComponent.Hp == 0 &&
+                        ReferenceEquals(MainGame.WorldData?.GetWgoData(dying.UniqueId), dying))
+                        WatchDeathCallback(dying, remote: true);
                     applied++;
                 }
                 else

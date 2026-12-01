@@ -32,11 +32,11 @@ namespace GK2Coop
 
             TryPatch(harmony, "PlayerPhysicalBody", "InitNetworkPlayer", null, nameof(InitNetworkPlayerPostfix));
             TryPatch(harmony, "MainGame", "SpawnPlayer", null, nameof(SpawnPlayerPostfix));
+            TryPatch(harmony, "CharMoveCommand", "Execute", nameof(CharMoveExecutePrefix), null);
             if (!enableTelemetry)
             {
                 return;
             }
-            TryPatch(harmony, "CharMoveCommand", "Execute", nameof(CharMoveExecutePrefix), null);
             TryPatch(harmony, "CommandFactory", "SerializeCommand", nameof(SerializeCommandPrefix), null);
             TryPatch(harmony, "CommandFactory", "DeserializeCommand", null, nameof(DeserializeCommandPostfix));
         }
@@ -407,6 +407,9 @@ namespace GK2Coop
         /// </summary>
         private static bool CharMoveExecutePrefix(object __instance, object[] __args)
         {
+            // Native movement dereferences the host record even for a forwarded or unresolved sender.
+            if (__args?[1] is GameSave startupSave && startupSave.hostPlayer == null) return false;
+            if (!telemetry) return true;
             try
             {
                 ulong senderClientId = __args != null && __args.Length > 0 ? Convert.ToUInt64(__args[0]) : 0uL;
@@ -429,6 +432,8 @@ namespace GK2Coop
                 bool resolved = !applied || CanResolve(gameSave, forwarded ? playerId : (int)senderClientId);
 
                 CoopDiagnostics.RecordMoveCommand(playerId, senderClientId, position, applied, resolved);
+                int actorId = forwarded ? playerId : (int)senderClientId;
+                if (applied && actorId >= 0 && CoopSceneSync.HasFreshPose((ulong)actorId)) return false;
                 if (applied && !resolved)
                 {
                     // Running the original here would throw inside GetClient.
@@ -462,9 +467,13 @@ namespace GK2Coop
                 return false;
             }
             object hostPlayer = CoopDiagnostics.GetMember(gameSave, "hostPlayer");
-            if (hostPlayer != null && Convert.ToInt32(CoopDiagnostics.GetMember(hostPlayer, "clientId")) == clientId)
+            if (hostPlayer == null)
             {
-                return true;
+                return false;
+            }
+            if (Convert.ToInt32(CoopDiagnostics.GetMember(hostPlayer, "clientId")) == clientId)
+            {
+                return CoopDiagnostics.GetMember(hostPlayer, "playerData") != null;
             }
             var clients = CoopDiagnostics.GetMember(gameSave, "clientPlayers") as IEnumerable;
             if (clients == null)
@@ -475,7 +484,7 @@ namespace GK2Coop
             {
                 if (Convert.ToInt32(CoopDiagnostics.GetMember(client, "clientId")) == clientId)
                 {
-                    return true;
+                    return CoopDiagnostics.GetMember(client, "playerData") != null;
                 }
             }
             return false;

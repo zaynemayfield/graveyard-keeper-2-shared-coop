@@ -43,10 +43,10 @@ namespace GK2Coop
         internal const string HelloMessage = "GK2Coop.Profile.Hello.v1";
         internal const string DataMessage = "GK2Coop.Profile.Data.v1";
 
-        private static readonly string[] OwnResources = { "money", "energy", "insanity" };
+        private static readonly string[] OwnResources = { "energy", "insanity", CoopTransfers.RevisionMarker, CoopTutorialGear.WeaponMarker, CoopTutorialGear.ArmorMarker, CoopTutorialGear.PickaxeMarker, CoopTutorialGear.AxeMarker, CoopTutorialGear.MedallionMarker, CoopTutorialGear.HammerMarker, CoopTutorialGear.ShovelMarker, CoopIntroSkip.KitMarker, CoopInventoryRules.CapacityAdjustment };
         private static readonly string[] OwnResourcesAndGems =
         {
-            "money", "energy", "insanity", "tech_red", "tech_green", "tech_blue"
+            "money", "energy", "insanity", "tech_red", "tech_green", "tech_blue", CoopTransfers.RevisionMarker, CoopTutorialGear.WeaponMarker, CoopTutorialGear.ArmorMarker, CoopTutorialGear.PickaxeMarker, CoopTutorialGear.AxeMarker, CoopTutorialGear.MedallionMarker, CoopTutorialGear.HammerMarker, CoopTutorialGear.ShovelMarker, CoopIntroSkip.KitMarker, CoopInventoryRules.CapacityAdjustment
         };
 
         /// <summary>
@@ -89,6 +89,7 @@ namespace GK2Coop
         // Client side
         private static bool helloSent;
         private static bool settled;
+        internal static bool Ready => settled;
         private static float nextUpload;
         private static int outgoingTransfer;
         private static Incoming incomingRestore;
@@ -101,6 +102,7 @@ namespace GK2Coop
         private static readonly Dictionary<ulong, Incoming> uploads = new Dictionary<ulong, Incoming>();
 
         internal static bool Enabled { get; set; } = true;
+        internal static bool InventoryReady => !Enabled || settled;
 
         /// <summary>For the HUD and tests: what happened to this player's state this session.</summary>
         internal static string LastOutcome { get; private set; } = "none";
@@ -233,6 +235,7 @@ namespace GK2Coop
 
         private static void Upload(NetworkManager netcode, string reason)
         {
+            if (CoopTransfers.Busy) return;
             try
             {
                 object playerData = LocalPlayerData();
@@ -428,13 +431,21 @@ namespace GK2Coop
 
         private static void StoreUpload(ulong sender, byte[] compressed)
         {
+            if (CoopTransfers.BlocksUpload(sender)) return;
+            WriteProfile(sender, compressed);
+        }
+
+        private static void WriteProfile(ulong sender, byte[] compressed)
+        {
             if (!keysByClient.TryGetValue(sender, out string key))
             {
                 log.LogWarning("Player profile: client " + sender + " uploaded state before introducing itself; ignored.");
                 return;
             }
             // Reject anything the game cannot read back before it replaces a good copy on disk.
-            Deserialize(Gzip.Decompress(compressed));
+            var uploading = (PlayerData)Deserialize(Gzip.Decompress(compressed));
+            if (uploading.GetResInt(CoopTransfers.RevisionMarker) < InventoryRevision(sender))
+            { log.LogInfo("Player profile: ignored an upload older than the host's committed item transfer."); return; }
             string path = ProfilePath(key);
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             string temp = path + ".tmp";
@@ -447,8 +458,13 @@ namespace GK2Coop
             {
                 File.Move(temp, path);
             }
-            File.WriteAllText(Path.ChangeExtension(path, ".txt"),
-                CoopSession.NameFor(sender) + "\r\n" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\r\n");
+            try
+            {
+                File.WriteAllText(Path.ChangeExtension(path, ".txt"),
+                    CoopSession.NameFor(sender) + "\r\n" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\r\n");
+            }
+            catch (IOException ex) { log.LogWarning("The player inventory was saved, but its label could not be written: " + ex.Message); }
+            catch (UnauthorizedAccessException ex) { log.LogWarning("The player inventory was saved, but its label could not be written: " + ex.Message); }
             MirrorIntoShadow(sender, compressed);
             log.LogInfo($"Player profile: stored {compressed.Length} bytes for {CoopSession.NameFor(sender)} ({ShortKey(key)}).");
         }
@@ -477,6 +493,32 @@ namespace GK2Coop
             }
         }
 
+        internal static int InventoryRevision(ulong client)
+        {
+            if (!Enabled || !keysByClient.TryGetValue(client, out string key) || !File.Exists(ProfilePath(key))) return 0;
+            return ((PlayerData)Deserialize(Gzip.Decompress(File.ReadAllBytes(ProfilePath(key))))).GetResInt(CoopTransfers.RevisionMarker);
+        }
+
+        internal static int StoreTransferInventory(ulong client, Inventory inventory, bool advanceRevision = true)
+        {
+            if (!Enabled) return 0;
+            if (!keysByClient.TryGetValue(client, out string key)) throw new InvalidOperationException("Player profile not ready");
+            string path = ProfilePath(key);
+            object talents;
+            var player = File.Exists(path) ? DeserializeBundle(Gzip.Decompress(File.ReadAllBytes(path)), out talents) as PlayerData
+                : CoopDropSync.ResolvePlayerDataFor(client) as PlayerData;
+            if (player == null) throw new InvalidOperationException("Player record not ready");
+            var items = ((Item)CoopGameSerializer.Deserialize(typeof(Item), CoopGameSerializer.Serialize(inventory.Data))).Inventory;
+            player.inventory.Data.Inventory.Clear();
+            player.inventory.Data.Inventory.AddRange(items);
+            HarmonyLib.AccessTools.Field(typeof(Item), "inventoryFillSize").SetValue(player.inventory.Data, -1);
+            int revision = player.GetResInt(CoopTransfers.RevisionMarker) + (advanceRevision ? 1 : 0);
+            player.SetRes(CoopTransfers.RevisionMarker, revision);
+            // Only canonical results bypass an in-flight transfer's upload lock.
+            WriteProfile(client, Gzip.Compress(Serialize(player)));
+            return revision;
+        }
+
         private static string ProfilePath(string key)
         {
             string slot = LoadedSlotName();
@@ -484,7 +526,32 @@ namespace GK2Coop
             {
                 slot = "unsaved";
             }
-            return Path.Combine(Paths.ConfigPath, "GK2Coop", "players", slot, key + ".dat");
+            string profileRoot = CoopSaveBootstrap.TestSaveFolder ?? Paths.ConfigPath;
+            return Path.Combine(profileRoot, "GK2Coop", "players", slot, key + ".dat");
+        }
+
+        /// <summary>Read-only migration for a story item held by a departed player.</summary>
+        internal static HashSet<string> RecordedStoryItems(string[] itemIds)
+        {
+            var found = new HashSet<string>(StringComparer.Ordinal);
+            string slot = LoadedSlotName();
+            if (string.IsNullOrEmpty(slot) || !Regex.IsMatch(slot, "^[A-Za-z0-9_-]{1,80}$")) return found;
+            string folder = Path.GetDirectoryName(ProfilePath(new string('0', 32)));
+            if (!Directory.Exists(folder)) return found;
+            foreach (string path in Directory.EnumerateFiles(folder, "*.dat"))
+            {
+                if (!Regex.IsMatch(Path.GetFileNameWithoutExtension(path), "^[0-9a-f]{32}$")) continue;
+                try
+                {
+                    if (new FileInfo(path).Length > MaxBytes) continue;
+                    var stored = Deserialize(Gzip.Decompress(File.ReadAllBytes(path))) as PlayerData;
+                    foreach (string itemId in itemIds)
+                        if ((stored?.inventory?.Data?.GetTotalCountInInventory(itemId) ?? 0) +
+                            (stored?.toolBeltInventory?.Data?.GetTotalCountInInventory(itemId) ?? 0) > 0) found.Add(itemId);
+                }
+                catch (Exception ex) { log.LogWarning("Player profile: could not inspect a recorded story item: " + Plugin.Unwrap(ex).Message); }
+            }
+            return found;
         }
 
         // ------------------------------------------------------------------ transfer
@@ -666,7 +733,7 @@ namespace GK2Coop
         private static string RestoreTalents(object source)
         {
             object live = TalentSystem();
-            if (source == null || live == null)
+            if (NetworkManager.Singleton?.IsListening == true || source == null || live == null)
             {
                 return string.Empty;
             }

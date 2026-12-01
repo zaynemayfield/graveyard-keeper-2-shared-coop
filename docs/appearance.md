@@ -1,5 +1,10 @@
 # Appearance
 
+The player's armor view follows the same keeper across the host and guests. The remote
+model uses its own armor palette, preserves the player's face in the no-helmet version,
+and restores their usual palette when armor view ends. Drawing this model leaves the
+viewer’s own appearance and equipment alone.
+
 Each player is drawn with their own look on everyone's screen. F11 opens the game's character
 customization during a session; the others see the new look.
 
@@ -7,10 +12,12 @@ customization during a session; the others see the new look.
 
 - The game draws a player from `PlayerData.customization` through helpers that know only the
   local player, so every remote player looked like whoever was watching.
-- Each machine sends its own player's customization (`Appearance`, the game's `LazySerializer`)
-  when it changes and whenever the set of players changes; the host passes joiners' looks on.
-- Every machine draws each remote body with that player's preset and colour palette and redraws
-  a body that respawns.
+- Confirming customization publishes the player's complete look immediately using the game's
+  `LazySerializer`. The host passes joiners' looks on and sends the current looks to each newcomer.
+  Closing a preview clears its callback, so it cannot carry over to the next edit.
+- Every machine draws each remote body with that player's preset and colour palette. A new body,
+  room change or replacement of its skin preset triggers a redraw. An unavailable renderer
+  retries with increasing delays up to eight seconds between attempts.
 - A returning joiner's look is part of their [profile](player-profiles.md).
 
 ## Files
@@ -28,4 +35,8 @@ customization during a session; the others see the new look.
 
 ## Tests
 
-Regression run `rejoin` (Full).
+Regression run `rejoin` (Full). The rendered everyday action checks compare the hair style and
+rendered palette, capture the acting keeper and the observer, and check both roles and guest to guest.
+The delayed three-player test verifies that a returning guest draws the other
+guest's latest hairstyle and color after copying the world again.
+[0.66.64 evidence](testing.md#everyday-animation-and-appearance).

@@ -1,7 +1,8 @@
 Third-party software in the Graveyard Keeper 2 Co-op release
 
-The release zip contains the mod loader BepInEx 5.4.23.5 and the libraries it ships with,
-unchanged. They are not part of this mod and keep their own licenses.
+The Shared Co-op release installs into BepInEx 5, which is downloaded separately.
+The optional legacy packaging script can bundle BepInEx 5.4.23.5 and its libraries
+unchanged. Each upstream component keeps its own license.
 
 Unity Doorstop 4.5.0 (winhttp.dll, .doorstop_version, doorstop_config.ini)
   https://github.com/NeighTools/UnityDoorstop

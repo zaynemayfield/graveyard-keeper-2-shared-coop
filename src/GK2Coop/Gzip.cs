@@ -24,7 +24,9 @@ namespace GK2Coop
             }
         }
 
-        internal static byte[] Decompress(byte[] compressed)
+        internal static byte[] Decompress(byte[] compressed) => Decompress(compressed, MaxBytes);
+
+        internal static byte[] Decompress(byte[] compressed, long maxBytes)
         {
             using (var input = new GZipStream(new MemoryStream(compressed), CompressionMode.Decompress))
             using (var output = new MemoryStream())
@@ -34,9 +36,9 @@ namespace GK2Coop
                 while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     output.Write(buffer, 0, read);
-                    if (output.Length > MaxBytes)
+                    if (output.Length > maxBytes)
                     {
-                        throw new InvalidDataException("packed data expands beyond " + MaxBytes / (1024 * 1024) + " MB");
+                        throw new InvalidDataException("packed data expands beyond " + maxBytes + " bytes");
                     }
                 }
                 return output.ToArray();

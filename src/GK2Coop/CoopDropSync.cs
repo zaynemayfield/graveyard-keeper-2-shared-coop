@@ -1,9 +1,11 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using BepInEx.Logging;
 using HarmonyLib;
+using LazyBearTechnology;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
@@ -30,10 +32,14 @@ namespace GK2Coop
     /// </summary>
     internal static class CoopDropSync
     {
-        internal const string SpawnMessage = "GK2Coop.DropSpawn.v1";
+        internal static bool IsOverheadItem(string id) => !string.IsNullOrEmpty(id) &&
+            GameBalance.Me.GetDataOrNull<ItemDef>(id)?.itemSize == ItemSize.Big;
+        internal const string SpawnMessage = "GK2Coop.DropSpawn.v3";
+        private const int MaxPackedDrop = 65536;
         internal const string PickupRequestMessage = "GK2Coop.DropPickupRequest.v2";
         internal const string PickupResultMessage = "GK2Coop.DropPickupResult.v2";
         internal const string MergeMessage = "GK2Coop.DropMerge.v1";
+        internal const string CleanupMessage = "GK2Coop.DropCleanup.v1";
 
         private static ManualLogSource log;
         private static int spawnsSent;
@@ -47,12 +53,17 @@ namespace GK2Coop
         private static int outgoingSequence;
         private static readonly HashSet<string> mirrored = new HashSet<string>();
         private static readonly HashSet<string> completedPickups = new HashSet<string>();
+        private static readonly Dictionary<string, float> pickupAwaitingReply = new Dictionary<string, float>();
+        private const float PickupRetrySeconds = 2f;
         private static int detailedLogsLeft = 12;
+        [ThreadStatic] private static Item absorbingDrop;
+        private static readonly string[] TechDropIds = { "game_res_tech_red", "game_res_tech_green", "game_res_tech_blue" };
 
         internal static bool Enabled { get; set; }
 
         /// <summary>True while creating or removing a mirrored drop, so it cannot echo back.</summary>
         private static bool applyingRemote;
+        [ThreadStatic] private static bool nativeCleanup;
 
         internal static void Init(ManualLogSource source)
         {
@@ -86,8 +97,40 @@ namespace GK2Coop
                     Enabled = false;
                     return;
                 }
-                harmony.Patch(intoWorld, postfix: new HarmonyMethod(
+                harmony.Patch(intoWorld, prefix: new HarmonyMethod(typeof(CoopDropSync), nameof(PrepareDrop)), postfix: new HarmonyMethod(
                     AccessTools.Method(typeof(CoopDropSync), nameof(DropIntoWorldPostfix))));
+                harmony.Patch(AccessTools.Method(typeof(GameSceneData), nameof(GameSceneData.AddDropToQueue)),
+                    prefix: new HarmonyMethod(typeof(CoopDropSync), nameof(QueueSharedDrop)));
+                var absorb = AccessTools.Method(dropSystem, "TryAbsorbIntoNearbySmallDrop");
+                if (absorb != null)
+                {
+                    harmony.Patch(absorb,
+                        prefix: new HarmonyMethod(typeof(CoopDropSync), nameof(BeforeAbsorb)),
+                        finalizer: new HarmonyMethod(typeof(CoopDropSync), nameof(AfterAbsorb)));
+                    harmony.Patch(AccessTools.Method(typeof(DropData), nameof(DropData.NotifyCountChanged)),
+                        postfix: new HarmonyMethod(typeof(CoopDropSync), nameof(AbsorbedIntoStack)));
+                }
+                harmony.Patch(AccessTools.Method(typeof(DropSystem), nameof(DropSystem.DropItem)),
+                    prefix: new HarmonyMethod(typeof(CoopDropSync), nameof(DropQuestReward)));
+                harmony.Patch(AccessTools.Method(typeof(TechPointsSpawner), nameof(TechPointsSpawner.CreateSpawner)),
+                    prefix: new HarmonyMethod(typeof(CoopDropSync), nameof(SpawnTechPointsPrefix)));
+
+                harmony.Patch(AccessTools.Method(typeof(BigDropInteractionHandler), nameof(BigDropInteractionHandler.Interact)),
+                    prefix: new HarmonyMethod(typeof(CoopDropSync), nameof(PickUpOverhead)));
+                harmony.Patch(AccessTools.Method(typeof(PlayerData), "RefreshOverheadVisuals"),
+                    postfix: new HarmonyMethod(typeof(CoopDropSync), nameof(CarryingChanged)));
+
+                harmony.Patch(AccessTools.Method(typeof(DropSystem), nameof(DropSystem.CustomUpdate)),
+                    prefix: new HarmonyMethod(typeof(CoopDropSync), nameof(BeforeNativeCleanup)),
+                    finalizer: new HarmonyMethod(typeof(CoopDropSync), nameof(AfterNativeCleanup)));
+                harmony.Patch(AccessTools.Method(typeof(GameSceneData), nameof(GameSceneData.RemoveDrop)),
+                    prefix: new HarmonyMethod(typeof(CoopDropSync), nameof(BeforeCleanupRemoval)),
+                    postfix: new HarmonyMethod(typeof(CoopDropSync), nameof(AfterCleanupRemoval)));
+                harmony.Patch(AccessTools.Method(typeof(CrowNest), "TryMoveIntoNestAndRemove"),
+                    prefix: new HarmonyMethod(typeof(CoopDropSync), nameof(BeforeNestCollection)),
+                    postfix: new HarmonyMethod(typeof(CoopDropSync), nameof(AfterNestCollection)));
+                harmony.Patch(AccessTools.Method(typeof(WorldData), nameof(WorldData.AddWgoData), new[] { typeof(WgoData) }),
+                    postfix: new HarmonyMethod(typeof(CoopDropSync), nameof(AfterCleanupObject)));
 
                 Type playerData = Plugin.FindGameType("PlayerData");
                 MethodInfo collect = playerData == null ? null : AccessTools.Method(playerData, "CollectDrop");
@@ -134,11 +177,183 @@ namespace GK2Coop
             }
         }
 
+        private static bool BeforeNativeCleanup(out bool __state)
+        {
+            __state = nativeCleanup;
+            var net = NetworkManager.Singleton;
+            if (!Enabled || net?.IsListening != true) return true;
+            // Native expiry uses the local view and drop age. The host applies both kinds
+            // of cleanup before a keeper can pick up that drop.
+            if (!net.IsHost) return false;
+            nativeCleanup = SessionIsLive(net);
+            return true;
+        }
+
+        private static void AfterNativeCleanup(bool __state) => nativeCleanup = __state;
+
+        private static void BeforeCleanupRemoval(DropData drop, out bool __state) =>
+            __state = nativeCleanup && drop != null && !drop.IsRemoving;
+
+        private static void AfterCleanupRemoval(DropData drop, bool __state)
+        {
+            if (__state && drop.IsRemoving) PublishCleanup(drop, 0);
+        }
+
+        private static void BeforeNestCollection(DropData drop, out int __state) =>
+            __state = nativeCleanup && drop != null ? drop.Count : 0;
+
+        private static void AfterNestCollection(DropData drop, int __state)
+        {
+            // A full nest may take only part of the stack.
+            if (__state <= 0 || drop.Count <= 0 || drop.Count >= __state) return;
+            drop.NotifyCountChanged();
+            PublishCleanup(drop, drop.Count);
+        }
+
+        private static void AfterCleanupObject(WorldData __instance, WgoData data)
+        {
+            if (nativeCleanup && data?.id == "body_drop_grave_object" &&
+                __instance.GetWgoData(data.UniqueId) == data)
+                CoopBuildSync.PublishStoryObject(data);
+        }
+
+        private static void PublishCleanup(DropData drop, int remaining)
+        {
+            string id = drop.UniqueId.Id;
+            if (string.IsNullOrEmpty(id)) return;
+            var net = NetworkManager.Singleton;
+            if (!SessionIsLive(net) || !net.IsHost) return;
+            try
+            {
+                using (var writer = new FastBufferWriter(160, Allocator.Temp))
+                {
+                    writer.WriteValueSafe(new FixedString128Bytes(id));
+                    writer.WriteValueSafe(remaining);
+                    Broadcast(net, CleanupMessage, writer);
+                }
+                Detail("Host cleaned up drop " + Shorten(id) + "; remaining=" + remaining + ".");
+            }
+            catch (Exception ex) { log.LogWarning("Could not share automatic drop cleanup: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        internal static void ReceiveCleanup(ulong sender, FastBufferReader reader)
+        {
+            var net = NetworkManager.Singleton;
+            if (!Enabled || net?.IsListening != true || net.IsHost || sender != NetworkManager.ServerClientId) return;
+            try
+            {
+                reader.ReadValueSafe(out FixedString128Bytes id);
+                reader.ReadValueSafe(out int remaining);
+                if (id.Length == 0 || remaining < 0) return;
+                string key = id.ToString();
+                object drop = FindDrop(key) ?? MainGame.WorldData?.gameSceneDataList
+                    .SelectMany(scene => scene.queuedDrops).FirstOrDefault(item => item?.UniqueId.Id == key);
+                if (drop == null) return;
+                if (remaining == 0) RemoveDrop(drop);
+                else SetDropCount(drop, remaining);
+            }
+            catch (Exception ex) { log.LogWarning("Could not apply automatic drop cleanup: " + Plugin.Unwrap(ex).Message); }
+        }
+
         // ------------------------------------------------------------------ spawn
 
-        private static void DropIntoWorldPostfix(object[] __args)
+        private static bool IsTechDrop(string itemId) => Array.IndexOf(TechDropIds, itemId) >= 0;
+
+        private static bool DropQuestReward(Item droppableItem, ref bool __result)
         {
-            if (!Enabled || applyingRemote)
+            if (!Enabled || !CoopQuestSync.ApplyingRemote || !SessionIsLive(NetworkManager.Singleton) ||
+                droppableItem == null || droppableItem.IsEmpty) return true;
+            // The originating quest puts the reward into the shared world. Applying the
+            // journal update here can still run the other quest effects. Personal starter
+            // gear is granted by CoopTutorialGear through each player's inventory.
+            __result = true;
+            return false;
+        }
+
+        private static bool SpawnTechPointsPrefix(Vector3 pos, ref int r, ref int g, ref int b, int h)
+        {
+            NetworkManager netcode = NetworkManager.Singleton;
+            if (!Enabled || !SessionIsLive(netcode) || (r <= 0 && g <= 0 && b <= 0))
+            {
+                return true;
+            }
+            // A remote worker has a logical scene but its host-side controller may
+            // have no loaded scene view. World drops do not need the view.
+            GameSceneData scene = CoopPlayerContext.IsActive && CoopHud.TryResolveClientId(MainGame.PlayerData, out ulong actor)
+                ? MainGame.WorldData?.GetGameSceneDataById(CoopSceneSync.SceneOf(actor))
+                : MainGame.PlayerController?.CurrentGameScene?.GameSceneData;
+            if (scene == null)
+            {
+                return true;
+            }
+
+            if (!CoopWorldSync.SuppressDeathDrops && !CoopCraftEndSync.Applying && !CoopQuestSync.ApplyingRemote)
+            {
+                PublishTechDrop(netcode, scene, pos, TechDropIds[0], r);
+                PublishTechDrop(netcode, scene, pos, TechDropIds[1], g);
+                PublishTechDrop(netcode, scene, pos, TechDropIds[2], b);
+            }
+            // Native tech orbs have no shared identity. Only the host's DropData is collectible,
+            // and the existing drop messages let every peer see and request that same pickup.
+            r = g = b = 0;
+            return h > 0;
+        }
+
+        private static void PublishTechDrop(NetworkManager netcode, GameSceneData scene, Vector3 position,
+            string itemId, int count)
+        {
+            if (count <= 0)
+            {
+                return;
+            }
+            var item = new Item(itemId, count);
+            // A guest waits for the host to publish the drop back. This prevents pickup requests
+            // from overtaking creation and leaves no local copy if the host rejects a second harvest.
+            if (netcode.IsHost)
+            {
+                scene.AddDrop(item, position);
+            }
+            PublishSpawn(netcode, item, scene.id, position);
+        }
+
+        internal static void PrepareTechDropsForLoad(WorldData world, bool joiningCopy, bool hosting)
+        {
+            if (!Enabled || world == null || (!joiningCopy && !hosting))
+            {
+                return;
+            }
+            foreach (GameSceneData scene in world.gameSceneDataList)
+            {
+                // The join snapshot supplies the live drops. Remove stale copies before they
+                // have views or can be picked up while the guest is still loading.
+                if (joiningCopy)
+                {
+                    scene.droppedItems.RemoveAll(drop => IsTechDrop(drop?.Id));
+                    scene.queuedDrops.RemoveAll(drop => IsTechDrop(drop?.Id));
+                }
+                if (scene.techPointDrops == null)
+                {
+                    continue;
+                }
+                for (int i = scene.techPointDrops.Count - 1; i >= 0; i--)
+                {
+                    TechPointDropData legacy = scene.techPointDrops[i];
+                    if (legacy == null || (uint)legacy.type >= TechDropIds.Length)
+                    {
+                        continue;
+                    }
+                    if (!joiningCopy)
+                    {
+                        scene.AddDrop(new Item(TechDropIds[(int)legacy.type]), legacy.pos);
+                    }
+                    scene.techPointDrops.RemoveAt(i);
+                }
+            }
+        }
+
+        private static void DropIntoWorldPostfix(Item droppableItem, string worldId, Vector3 pos, bool __runOriginal)
+        {
+            if (!__runOriginal || !Enabled || applyingRemote)
             {
                 return;
             }
@@ -149,36 +364,10 @@ namespace GK2Coop
                 {
                     return;
                 }
-                object item = __args != null && __args.Length > 0 ? __args[0] : null;
-                string worldId = __args != null && __args.Length > 1 ? Convert.ToString(__args[1]) : null;
-                object rawPos = __args != null && __args.Length > 2 ? __args[2] : null;
-                if (item == null || string.IsNullOrEmpty(worldId) || !(rawPos is Vector3))
-                {
-                    return;
-                }
-
-                string uniqueId = ReadItemGuid(item);
-                string itemId = Convert.ToString(CoopDiagnostics.GetMember(item, "id"));
-                int count = Convert.ToInt32(CoopDiagnostics.GetMember(item, "Count"));
-                if (string.IsNullOrEmpty(uniqueId) || string.IsNullOrEmpty(itemId))
-                {
-                    return;
-                }
-                var position = (Vector3)rawPos;
-
-                using (var writer = new FastBufferWriter(512, Allocator.Temp))
-                {
-                    writer.WriteValueSafe(++outgoingSequence);
-                    writer.WriteValueSafe(new FixedString128Bytes(uniqueId));
-                    writer.WriteValueSafe(new FixedString128Bytes(itemId));
-                    writer.WriteValueSafe(count);
-                    writer.WriteValueSafe(new FixedString128Bytes(worldId));
-                    writer.WriteValueSafe(position);
-                    // The world object whose harvest this is (empty for other drops); read by 0.65.3 on.
-                    writer.WriteValueSafe(new FixedString128Bytes(CoopWorldSync.LocalDeathOrigin ?? string.Empty));
-                    Broadcast(netcode, SpawnMessage, writer);
-                }
-                spawnsSent++;
+                var scene = MainGame.WorldData?.GetGameSceneDataById(worldId);
+                var drop = scene?.droppedItems.Find(candidate => ReferenceEquals(candidate.Item, droppableItem));
+                if (drop != null)
+                    PublishSpawn(netcode, droppableItem, worldId, pos);
             }
             catch (Exception ex)
             {
@@ -186,10 +375,114 @@ namespace GK2Coop
             }
         }
 
+        private static bool QueueSharedDrop(GameSceneData __instance, Item droppableItem, Vector3 pos)
+        {
+            var netcode = NetworkManager.Singleton;
+            if (!Enabled || !SessionIsLive(netcode)) return true;
+            if (droppableItem == null || droppableItem.Count <= 0 || !PrepareDrop(droppableItem)) return false;
+
+            // Keep the native queued representation and preserve the item's identity until the
+            // scene loads and the host can merge visible stacks.
+            __instance.queuedDrops.Add(new DropData(droppableItem, pos, __instance.id));
+            if (!applyingRemote)
+            {
+                try { PublishSpawn(netcode, droppableItem, __instance.id, pos); }
+                catch (Exception ex) { log.LogWarning("Could not report a queued drop: " + ex.Message); }
+            }
+            return false;
+        }
+
+        private static bool PrepareDrop(Item droppableItem)
+        {
+            if (applyingRemote || !Enabled || !SessionIsLive(NetworkManager.Singleton) || droppableItem == null || droppableItem.IsEmpty)
+                return true;
+            string id = droppableItem.UniqueId.Id;
+            if (droppableItem.Definition.itemSize == ItemSize.Big) return FindDrop(id) == null;
+            // An item going back on the ground needs a fresh pickup if its old drop was collected.
+            if (completedPickups.Contains(id)) ForceItemGuid(droppableItem, Guid.NewGuid().ToString());
+            return true;
+        }
+
+        private static byte[] PackDrop(Item item, out bool carriesZombie)
+        {
+            carriesZombie = false;
+            if (item == null || item.Definition.itemSize != ItemSize.Big) return Array.Empty<byte>();
+            // The item GUID also names the native zombie record. Sharing only the body item
+            // leaves the other player unable to place it or assign it to work after pickup.
+            var zombie = item.Definition.itemGroupIds.Contains("zombie") ? MainGame.ZombieSystemData?.GetZombie(item.UniqueId) : null;
+            carriesZombie = zombie?.ZombieItem?.UniqueId.Id == item.UniqueId.Id;
+            var packed = Gzip.Compress(CoopGameSerializer.Serialize(carriesZombie ? (object)zombie : item));
+            if (packed.Length > MaxPackedDrop) throw new InvalidOperationException("Carried drop is too large to share.");
+            return packed;
+        }
+
+        private static void WriteDropItem(FastBufferWriter writer, byte[] packed, bool carriesZombie)
+        {
+            writer.WriteValueSafe(packed.Length);
+            if (packed.Length > 0) writer.WriteBytesSafe(packed, packed.Length);
+            writer.WriteValueSafe(carriesZombie);
+        }
+
+        private static void PublishSpawn(NetworkManager netcode, Item item, string worldId, Vector3 position)
+        {
+            if (item == null || string.IsNullOrEmpty(worldId) || string.IsNullOrEmpty(item.id) ||
+                string.IsNullOrEmpty(item.UniqueId?.Id))
+            {
+                return;
+            }
+            byte[] packed = PackDrop(item, out bool carriesZombie);
+            using (var writer = new FastBufferWriter(512 + packed.Length, Allocator.Temp))
+            {
+                writer.WriteValueSafe(++outgoingSequence);
+                writer.WriteValueSafe(new FixedString128Bytes(item.UniqueId.Id));
+                writer.WriteValueSafe(new FixedString128Bytes(item.id));
+                writer.WriteValueSafe(item.Count);
+                writer.WriteValueSafe(new FixedString128Bytes(worldId));
+                writer.WriteValueSafe(position);
+                writer.WriteValueSafe(new FixedString128Bytes(CoopWorldSync.LocalDeathOrigin ?? string.Empty));
+                WriteDropItem(writer, packed, carriesZombie);
+                Broadcast(netcode, SpawnMessage, writer);
+            }
+            spawnsSent++;
+        }
+
         // ------------------------------------------------------------------ merge
 
         private static int mergesSent;
         private static int mergesApplied;
+
+        private static bool BeforeAbsorb(Item droppableItem, out Item __state)
+        {
+            __state = absorbingDrop;
+            var netcode = NetworkManager.Singleton;
+            if (!Enabled || !SessionIsLive(netcode)) return true;
+            // An incoming replicated drop already has an identity. Preserve it until the
+            // host merges it, so every peer can resolve that merge against the same drops.
+            if (!netcode.IsHost || applyingRemote) return false;
+            absorbingDrop = droppableItem;
+            return true;
+        }
+
+        private static void AfterAbsorb(Item __state)
+        {
+            absorbingDrop = __state;
+        }
+
+        private static void AbsorbedIntoStack(DropData __instance)
+        {
+            if (absorbingDrop == null || applyingRemote) return;
+            try
+            {
+                // Native placement can add to an old stack before it creates a DropView.
+                // Publish the new count here even when it consumed the entire incoming stack.
+                SendMerge(NetworkManager.Singleton, __instance.UniqueId.Id, __instance.Count,
+                    absorbingDrop.UniqueId.Id, absorbingDrop.Count);
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning("Could not report a drop absorbed during placement: " + ex.Message);
+            }
+        }
 
         /// <summary>
         /// Only the host merges. A client's own merge would race the host's and could pick the
@@ -269,30 +562,30 @@ namespace GK2Coop
                 object absorbed = FindDrop(absorbedId);
                 int absorbedCount = absorbed == null ? 0 : Convert.ToInt32(CoopDiagnostics.GetMember(absorbed, "Count"));
 
-                using (var writer = new FastBufferWriter(384, Allocator.Temp))
-                {
-                    writer.WriteValueSafe(++outgoingSequence);
-                    writer.WriteValueSafe(new FixedString128Bytes(survivorId));
-                    writer.WriteValueSafe(survivorCount);
-                    writer.WriteValueSafe(new FixedString128Bytes(absorbedId));
-                    writer.WriteValueSafe(absorbedCount);
-                    foreach (ulong clientId in netcode.ConnectedClientsIds)
-                    {
-                        if (clientId != netcode.LocalClientId)
-                        {
-                            netcode.CustomMessagingManager.SendNamedMessage(
-                                MergeMessage, clientId, writer, NetworkDelivery.ReliableFragmentedSequenced);
-                        }
-                    }
-                }
-                mergesSent++;
-                Detail("Host merged drop " + Shorten(absorbedId) + " into " + Shorten(survivorId) +
-                       "; survivor now " + survivorCount + ", absorbed " + absorbedCount + ".");
+                SendMerge(netcode, survivorId, survivorCount, absorbedId, absorbedCount);
             }
             catch (Exception ex)
             {
                 log.LogWarning("Could not report a drop merge: " + ex.Message);
             }
+        }
+
+        private static void SendMerge(NetworkManager netcode, string survivorId, int survivorCount, string absorbedId, int absorbedCount)
+        {
+            if (!SessionIsLive(netcode) || !netcode.IsHost || string.IsNullOrEmpty(survivorId) || string.IsNullOrEmpty(absorbedId))
+                return;
+            using (var writer = new FastBufferWriter(384, Allocator.Temp))
+            {
+                writer.WriteValueSafe(++outgoingSequence);
+                writer.WriteValueSafe(new FixedString128Bytes(survivorId));
+                writer.WriteValueSafe(survivorCount);
+                writer.WriteValueSafe(new FixedString128Bytes(absorbedId));
+                writer.WriteValueSafe(absorbedCount);
+                Broadcast(netcode, MergeMessage, writer);
+            }
+            mergesSent++;
+            Detail("Host merged drop " + Shorten(absorbedId) + " into " + Shorten(survivorId) +
+                   "; survivor now " + survivorCount + ", absorbed " + absorbedCount + ".");
         }
 
         internal static void ReceiveMerge(ulong senderClientId, FastBufferReader reader)
@@ -353,6 +646,12 @@ namespace GK2Coop
 
         internal static void ReceiveSpawn(ulong senderClientId, FastBufferReader reader)
         {
+            NetworkManager netcode = NetworkManager.Singleton;
+            if (!Enabled || !SessionIsLive(netcode) ||
+                (netcode.IsHost ? senderClientId == netcode.LocalClientId : senderClientId != NetworkManager.ServerClientId))
+            {
+                return;
+            }
             try
             {
                 int sequence;
@@ -372,8 +671,18 @@ namespace GK2Coop
                 {
                     reader.ReadValueSafe(out origin);
                 }
+                byte[] packed = Array.Empty<byte>();
+                if (reader.Position < reader.Length)
+                {
+                    reader.ReadValueSafe(out int length);
+                    if (length < 0 || length > MaxPackedDrop) return;
+                    packed = new byte[length];
+                    if (length > 0) reader.ReadBytesSafe(ref packed, length);
+                }
+                reader.ReadValueSafe(out bool carriesZombie);
+                if (carriesZombie && (packed.Length == 0 || count != 1 ||
+                    (netcode.IsHost && !CoopSession.MemberIds.Contains(senderClientId)))) return;
 
-                string key = uniqueId.ToString();
                 // Not yet in a world (connected in the main menu to copy it): the drop cannot be made here,
                 // and marking it as seen made the join snapshot's copy of it be skipped later — a drop
                 // the host made while a friend was joining was missing for them (found by `mix`).
@@ -381,7 +690,22 @@ namespace GK2Coop
                 {
                     return;
                 }
-                if (!mirrored.Add(key) || completedPickups.Contains(key))
+                string key = uniqueId.ToString();
+                string item = itemId.ToString();
+                string sceneId = worldId.ToString();
+                bool techDrop = IsTechDrop(item);
+                GameSceneData techScene = null;
+                if (techDrop)
+                {
+                    techScene = MainGame.WorldData?.GetGameSceneDataById(sceneId);
+                    if (string.IsNullOrEmpty(key) || count <= 0 || techScene == null ||
+                        (netcode.IsHost && !CoopSession.MemberIds.Contains(senderClientId)))
+                    {
+                        return;
+                    }
+                }
+                // A carried item can return to the ground with the same native identity.
+                if ((!mirrored.Add(key) && !IsOverheadItem(item)) || completedPickups.Contains(key))
                 {
                     return;
                 }
@@ -392,23 +716,25 @@ namespace GK2Coop
                 {
                     return;
                 }
-                NetworkManager hostSide = NetworkManager.Singleton;
-                if (hostSide != null && hostSide.IsHost && SecondHarvest(origin.ToString(), senderClientId))
+                if (netcode.IsHost && SecondHarvest(origin.ToString(), senderClientId))
                 {
                     // Another player finished the same object a moment before: theirs stands, this
                     // one is taken back from everyone (the sender has it on the ground already).
                     completedPickups.Add(key);
-                    SendPickupResult(hostSide, ulong.MaxValue, key, itemId.ToString(), 0, 0, false);
+                    SendPickupResult(netcode, ulong.MaxValue, key, item, 0, 0, false);
                     return;
                 }
-                SpawnMirrored(key, itemId.ToString(), count, worldId.ToString(), position);
+                if (!SpawnMirrored(key, item, count, sceneId, position, techScene, packed, carriesZombie))
+                {
+                    mirrored.Remove(key);
+                    return;
+                }
 
                 // The host is the only route between two clients: a client broadcasts only to the
                 // server, so without this a drop one client creates never reaches the other.
-                NetworkManager netcode = NetworkManager.Singleton;
-                if (netcode != null && netcode.IsHost)
+                if (netcode.IsHost)
                 {
-                    using (var writer = new FastBufferWriter(512, Allocator.Temp))
+                    using (var writer = new FastBufferWriter(512 + packed.Length, Allocator.Temp))
                     {
                         writer.WriteValueSafe(++outgoingSequence);
                         writer.WriteValueSafe(uniqueId);
@@ -417,9 +743,10 @@ namespace GK2Coop
                         writer.WriteValueSafe(worldId);
                         writer.WriteValueSafe(position);
                         writer.WriteValueSafe(origin);
+                        WriteDropItem(writer, packed, carriesZombie);
                         foreach (ulong clientId in netcode.ConnectedClientsIds)
                         {
-                            if (clientId != netcode.LocalClientId && clientId != senderClientId)
+                            if (clientId != netcode.LocalClientId && (techDrop || clientId != senderClientId))
                             {
                                 netcode.CustomMessagingManager.SendNamedMessage(
                                     SpawnMessage, clientId, writer, NetworkDelivery.ReliableFragmentedSequenced);
@@ -536,38 +863,61 @@ namespace GK2Coop
             harvests.Clear();
             mirrored.Clear();
             completedPickups.Clear();
+            pickupAwaitingReply.Clear();
         }
 
-        private static void SpawnMirrored(string uniqueId, string itemId, int count, string worldId, Vector3 position)
+        private static bool SpawnMirrored(string uniqueId, string itemId, int count, string worldId, Vector3 position,
+            GameSceneData techScene, byte[] packed, bool carriesZombie)
         {
             applyingRemote = true;
             try
             {
-                Type itemType = Plugin.FindGameType("Item");
-                object item = Activator.CreateInstance(itemType, itemId, count);
-                ForceItemGuid(item, uniqueId);
-
-                object dropSystem = GetDropSystem();
-                MethodInfo asDropView = dropSystem == null
-                    ? null
-                    : AccessTools.Method(dropSystem.GetType(), "DropItemAsDropView");
-                if (asDropView == null)
+                Item item;
+                ZombieWgoData zombie = null;
+                if (packed.Length > 0)
                 {
-                    unresolved++;
-                    return;
+                    byte[] raw = Gzip.Decompress(packed);
+                    if (carriesZombie)
+                    {
+                        zombie = CoopGameSerializer.Deserialize(typeof(ZombieWgoData), raw) as ZombieWgoData;
+                        if (zombie?.UniqueId.Id != uniqueId || zombie.Definition == null) return false;
+                        item = zombie.ZombieItem;
+                    }
+                    else item = CoopGameSerializer.Deserialize(typeof(Item), raw) as Item;
+                    if (item?.id != itemId || item.UniqueId.Id != uniqueId || item.Count != count ||
+                        item.Definition.itemSize != ItemSize.Big) return false;
+                    if (carriesZombie && !item.Definition.itemGroupIds.Contains("zombie")) return false;
                 }
-                asDropView.Invoke(dropSystem, new[] { item, worldId, (object)position });
+                else
+                {
+                    item = new Item(itemId, count);
+                    ForceItemGuid(item, uniqueId);
+                }
+
+                if (techScene != null || packed.Length > 0)
+                {
+                    var scene = techScene ?? MainGame.WorldData?.GetGameSceneDataById(worldId);
+                    if (scene == null) return false;
+                    if (zombie != null && !CoopZombieSync.StoreDrop(zombie, scene.id, position)) return false;
+                    if (scene.AddDrop(item, position) == null) return false;
+                }
+                else
+                {
+                    MainGame.Instance.dropSystem.DropItemAsDropView(item, worldId, position);
+                }
                 spawnsApplied++;
                 if (detailedLogsLeft > 0)
                 {
                     detailedLogsLeft--;
                     log.LogInfo("Mirrored drop " + itemId + " x" + count + " in " + worldId + ".");
                 }
+                return true;
             }
             catch (Exception ex)
             {
                 unresolved++;
                 log.LogWarning("Could not mirror a drop: " + ex.Message);
+                return false;
             }
             finally
             {
@@ -606,6 +956,10 @@ namespace GK2Coop
                 }
                 else
                 {
+                    float now = Time.unscaledTime;
+                    if (completedPickups.Contains(uniqueId) ||
+                        (pickupAwaitingReply.TryGetValue(uniqueId, out float deadline) && now < deadline))
+                        return false;
                     // The joiner's own bag says how much fits; the host's copy of it can be behind,
                     // and a pickup the host granted beyond it was lost (`mix` phase 2c).
                     int room = LocalRoomFor(__args != null && __args.Length > 0 ? __args[0] : null);
@@ -619,6 +973,8 @@ namespace GK2Coop
                         return false;
                     }
                     SendPickupRequest(netcode, uniqueId, room);
+                    // Several colliders can request the same drop before the host's reply arrives.
+                    pickupAwaitingReply[uniqueId] = now + PickupRetrySeconds;
                 }
                 return false;
             }
@@ -707,6 +1063,52 @@ namespace GK2Coop
             }
         }
 
+        private static bool PickUpOverhead(DropView ___drop, ref bool __result)
+        {
+            NetworkManager net = NetworkManager.Singleton;
+            DropData data = ___drop?.Data;
+            if (!Enabled || !SessionIsLive(net) || data == null || data.IsResDrop || data.Size != ItemSize.Big) return true;
+
+            __result = false;
+            if (MainGame.PlayerData?.HasFreeOverheadSlot != true) return false;
+            try
+            {
+                if (net.IsHost) TryHostPickup(net.LocalClientId, data.UniqueId.Id, 1);
+                else SendPickupRequest(net, data.UniqueId.Id, 1);
+                __result = true;
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning("Overhead pickup: " + Plugin.Unwrap(ex).Message);
+            }
+            return false;
+        }
+
+        private static void CarryingChanged(PlayerData __instance)
+        {
+            if (!CoopPlayerContext.IsActive && MainGame.Instance != null && __instance == MainGame.PlayerData)
+                CoopPlayerProfiles.OwnInventoryChanged(__instance.inventory);
+        }
+
+        private static void TakeOverhead(NetworkManager net, ulong actor, DropData drop, int room)
+        {
+            var player = ResolvePlayerDataFor(actor) as PlayerData;
+            bool local = actor == net.LocalClientId;
+            string scene = local ? player?.currentGameSceneId : CoopSceneSync.SceneOf(actor);
+            if (player == null || room < 1 || (local && !player.HasFreeOverheadSlot) ||
+                scene != drop.WorldId || (player.position.Value - drop.Position).sqrMagnitude > 36f ||
+                !CoopSession.MemberIds.Contains(actor) || drop.Count != 1) return;
+
+            Item carried = drop.Item;
+            byte[] packed = Gzip.Compress(CoopGameSerializer.Serialize(carried));
+            if (packed.Length > 65536) return;
+            MainGame.Instance.dropSystem.RemoveDrop(drop, drop.WorldId);
+            if (local) player.AddOverheadItem(carried);
+            // Keep item properties when the ground item moves to the carry slot.
+            SendPickupResult(net, actor, carried.UniqueId.Id, carried.id, 1, 0, true, packed);
+            pickupAccepted++;
+        }
+
         private static void TryHostPickup(ulong actorClientId, string uniqueId, int joinerRoom)
         {
             NetworkManager netcode = NetworkManager.Singleton;
@@ -718,6 +1120,13 @@ namespace GK2Coop
             object drop = FindDrop(uniqueId);
             string itemId = drop == null ? string.Empty : Convert.ToString(CoopDiagnostics.GetMember(drop, "Id"));
             int remaining = drop == null ? 0 : Convert.ToInt32(CoopDiagnostics.GetMember(drop, "Count"));
+            if (completedPickups.Contains(uniqueId) && drop is DropData stale)
+            {
+                // Release the stale particle too, otherwise its pickup trigger retries every frame.
+                MainGame.Instance.dropSystem.RemoveDrop(stale, stale.WorldId);
+                drop = null;
+                remaining = 0;
+            }
             if (completedPickups.Contains(uniqueId) || drop == null ||
                 Convert.ToBoolean(CoopDiagnostics.GetMember(drop, "IsRemoving")))
             {
@@ -726,10 +1135,17 @@ namespace GK2Coop
                 return;
             }
 
-            object playerData = ResolvePlayerData(actorClientId);
+            if (drop is DropData carriedDrop && !carriedDrop.IsResDrop && carriedDrop.Size == ItemSize.Big)
+            {
+                TakeOverhead(netcode, actorClientId, carriedDrop, joinerRoom);
+                return;
+            }
+
+            bool isResource = Convert.ToBoolean(CoopDiagnostics.GetMember(drop, "IsResDrop"));
+            bool sharedTech = isResource && IsTechDrop(itemId) && CoopSharedGems.Shared;
+            object playerData = sharedTech ? MainGame.PlayerData : ResolvePlayerData(actorClientId);
             object inventory = playerData == null ? null : CoopDiagnostics.GetMember(playerData, "inventory");
             object sourceItem = CoopDiagnostics.GetMember(drop, "Item");
-            bool isResource = Convert.ToBoolean(CoopDiagnostics.GetMember(drop, "IsResDrop"));
             // A joiner that told how much its own bag takes is believed: the host's copy of that bag
             // can be behind. The copy is still credited, as far as it takes it.
             bool joinerSaid = !isResource && joinerRoom >= 0 && actorClientId != netcode.LocalClientId;
@@ -765,14 +1181,26 @@ namespace GK2Coop
             }
             pickupAccepted++;
             SendPickupResult(netcode, actorClientId, uniqueId, itemId, accepted, remaining, true);
+            if (actorClientId == netcode.LocalClientId)
+            {
+                ApplyPickupEffects(itemId, accepted);
+            }
+            if (sharedTech)
+            {
+                CoopSharedGems.PublishHostBalance();
+            }
+            if (actorClientId == netcode.LocalClientId && IsTechDrop(itemId))
+            {
+                ShowTechPickup();
+            }
             Detail("Host accepted pickup " + Shorten(uniqueId) + " for client " + actorClientId +
                    ": " + itemId + " x" + accepted + ", remaining=" + remaining + ".");
         }
 
         private static void SendPickupResult(NetworkManager netcode, ulong actorClientId, string uniqueId,
-            string itemId, int accepted, int remaining, bool success)
+            string itemId, int accepted, int remaining, bool success, byte[] overhead = null)
         {
-            using (var writer = new FastBufferWriter(384, Allocator.Temp))
+            using (var writer = new FastBufferWriter(384 + (overhead?.Length ?? 0), Allocator.Temp))
             {
                 writer.WriteValueSafe(new FixedString128Bytes(uniqueId ?? string.Empty));
                 writer.WriteValueSafe((int)actorClientId);
@@ -780,12 +1208,18 @@ namespace GK2Coop
                 writer.WriteValueSafe(new FixedString128Bytes(itemId ?? string.Empty));
                 writer.WriteValueSafe(accepted);
                 writer.WriteValueSafe(remaining);
+                if (overhead != null)
+                {
+                    writer.WriteValueSafe(overhead.Length);
+                    writer.WriteBytesSafe(overhead, overhead.Length);
+                }
                 foreach (ulong clientId in netcode.ConnectedClientsIds)
                 {
                     if (clientId != netcode.LocalClientId)
                     {
+                        // A result can remove or resize a drop, so keep it ordered with spawns and merges.
                         netcode.CustomMessagingManager.SendNamedMessage(
-                            PickupResultMessage, clientId, writer, NetworkDelivery.ReliableSequenced);
+                            PickupResultMessage, clientId, writer, NetworkDelivery.ReliableFragmentedSequenced);
                     }
                 }
             }
@@ -815,16 +1249,43 @@ namespace GK2Coop
 
                 string key = uniqueId.ToString();
                 string awardedItemId = itemId.ToString();
+                if (actorClientId == (int)netcode.LocalClientId || remaining <= 0)
+                    pickupAwaitingReply.Remove(key);
                 object localPlayerData = CoopDiagnostics.GetStatic(Plugin.FindGameType("MainGame"), "PlayerData");
                 bool mine = success && actorClientId == (int)netcode.LocalClientId && accepted > 0;
+                if (success && IsOverheadItem(awardedItemId))
+                {
+                    reader.ReadValueSafe(out int length);
+                    if (length <= 0 || length > 65536 || accepted != 1 || remaining != 0) return;
+                    var packed = new byte[length];
+                    reader.ReadBytesSafe(ref packed, length);
+                    Item carried = mine ? (Item)CoopGameSerializer.Deserialize(typeof(Item), Gzip.Decompress(packed)) : null;
+                    if (mine && (carried?.id != awardedItemId || carried.UniqueId.Id != key || carried.Count != 1)) return;
+                    // A carried item may be put down again, so its identity is never a pickup tombstone.
+                    if (FindDrop(key) is DropData ground) MainGame.Instance.dropSystem.RemoveDrop(ground, ground.WorldId);
+                    if (mine && localPlayerData is PlayerData player &&
+                        !player.TryGetOverheadItem(item => item.UniqueId.Id == key, out _))
+                    {
+                        player.AddOverheadItem(carried);
+                        CoopPlayerProfiles.UploadNow("overhead pickup");
+                    }
+                    pickupResultsApplied++;
+                    return;
+                }
+
                 // Where the drop lay (it is removed below): what does not fit goes back there.
                 object pending = mine ? FindDrop(key) : null;
                 if (mine && awardedItemId.StartsWith("game_res_", StringComparison.Ordinal))
                 {
-                    if (!CreditResource(localPlayerData, awardedItemId, accepted))
+                    bool sharedTech = IsTechDrop(awardedItemId) && CoopSharedGems.Shared;
+                    if (!sharedTech && !CreditResource(localPlayerData, awardedItemId, accepted))
                     {
                         unresolved++;
                         log.LogError("Host awarded " + awardedItemId + " x" + accepted + " but the local player state rejected it; state needs resync.");
+                    }
+                    else
+                    {
+                        ApplyPickupEffects(awardedItemId, accepted);
                     }
                 }
                 else if (mine)
@@ -834,14 +1295,24 @@ namespace GK2Coop
                     object inventory = CoopDiagnostics.GetMember(localPlayerData, "inventory");
                     int before = GetInventoryItemCount(inventory, awardedItemId);
                     CreditInventory(inventory, awardedItemId, accepted);
-                    int left = accepted - Math.Max(0, GetInventoryItemCount(inventory, awardedItemId) - before);
+                    int collected = Math.Max(0, GetInventoryItemCount(inventory, awardedItemId) - before);
+                    int left = accepted - collected;
                     if (left > 0)
                     {
                         PutBack(localPlayerData, pending, awardedItemId, left);
                     }
+                    ApplyPickupEffects(awardedItemId, collected);
                 }
 
                 object drop = FindDrop(key);
+                // The committed carry result clears the ground item. A losing request can
+                // arrive on another channel after that same item has been dropped again.
+                if (!success && drop is DropData refused && !refused.IsResDrop && refused.Size == ItemSize.Big) return;
+                if (success && remaining <= 0 && IsTechDrop(awardedItemId))
+                {
+                    // A result can arrive before a spawn sent on the fragmented channel.
+                    completedPickups.Add(key);
+                }
                 if (drop != null)
                 {
                     if (remaining <= 0)
@@ -859,6 +1330,10 @@ namespace GK2Coop
                     unresolved++;
                 }
                 pickupResultsApplied++;
+                if (mine && IsTechDrop(awardedItemId))
+                {
+                    ShowTechPickup();
+                }
                 Detail(success
                     ? "Applied host pickup result " + Shorten(key) + ": " + itemId + " x" + accepted + ", remaining=" + remaining + "."
                     : "Host rejected pickup " + Shorten(key) + "; drop remains available.");
@@ -867,6 +1342,26 @@ namespace GK2Coop
             {
                 unresolved++;
                 log.LogWarning("Could not apply a host pickup result: " + ex.Message);
+            }
+        }
+
+        private static void ShowTechPickup()
+        {
+            LazyUI.Get<HUD>()?.TryTurnOnTechPointsPanel();
+            LazyAudio.Play("tech_point_collect");
+        }
+
+        /// <summary>Run the native item expressions once, on the player who received the items.</summary>
+        private static void ApplyPickupEffects(string itemId, int collected)
+        {
+            if (collected <= 0) return;
+            var effects = GameBalance.Me?.GetDataOrNull<ItemDef>(itemId)?.onDropCollected;
+            if (effects == null || effects.Count == 0) return;
+            var pickedUp = new Item(itemId, collected);
+            foreach (var effect in effects)
+            {
+                try { effect.Evaluate(pickedUp); }
+                catch (Exception ex) { log.LogWarning("Pickup effect for " + itemId + ": " + Plugin.Unwrap(ex).Message); }
             }
         }
 
@@ -1041,7 +1536,7 @@ namespace GK2Coop
             int count = 0;
             foreach (object scene in scenes)
             {
-                foreach (object drop in ToList(CoopDiagnostics.GetMember(scene, "droppedItems") as IEnumerable))
+                foreach (object drop in SharedDropsIn(scene))
                 {
                     string uniqueId = ReadDropGuid(drop);
                     object item = CoopDiagnostics.GetMember(drop, "Item");
@@ -1052,7 +1547,8 @@ namespace GK2Coop
                         continue;
                     }
                     object rawPos = CoopDiagnostics.GetMember(drop, "Position");
-                    using (var writer = new FastBufferWriter(512, Allocator.Temp))
+                    byte[] packed = PackDrop(item as Item, out bool carriesZombie);
+                    using (var writer = new FastBufferWriter(512 + packed.Length, Allocator.Temp))
                     {
                         writer.WriteValueSafe(++outgoingSequence);
                         writer.WriteValueSafe(new FixedString128Bytes(uniqueId));
@@ -1060,6 +1556,8 @@ namespace GK2Coop
                         writer.WriteValueSafe(Convert.ToInt32(CoopDiagnostics.GetMember(drop, "Count")));
                         writer.WriteValueSafe(new FixedString128Bytes(worldId));
                         writer.WriteValueSafe(rawPos is Vector3 ? (Vector3)rawPos : Vector3.zero);
+                        writer.WriteValueSafe(new FixedString128Bytes(string.Empty));
+                        WriteDropItem(writer, packed, carriesZombie);
                         netcode.CustomMessagingManager.SendNamedMessage(
                             SpawnMessage, clientId, writer, NetworkDelivery.ReliableFragmentedSequenced);
                     }
@@ -1072,6 +1570,7 @@ namespace GK2Coop
 
         private static object FindDrop(string uniqueId)
         {
+            if (string.IsNullOrEmpty(uniqueId)) return null;
             object worldData = GetWorldData();
             var scenes = worldData == null ? null : CoopDiagnostics.GetMember(worldData, "gameSceneDataList") as IEnumerable;
             if (scenes == null)
@@ -1080,7 +1579,7 @@ namespace GK2Coop
             }
             foreach (object scene in scenes)
             {
-                foreach (object drop in ToList(CoopDiagnostics.GetMember(scene, "droppedItems") as IEnumerable))
+                foreach (object drop in SharedDropsIn(scene))
                 {
                     if (string.Equals(ReadDropGuid(drop), uniqueId, StringComparison.Ordinal))
                     {
@@ -1090,6 +1589,9 @@ namespace GK2Coop
             }
             return null;
         }
+
+        private static IEnumerable<DropData> SharedDropsIn(object scene) =>
+            scene is GameSceneData data ? data.droppedItems.Concat(data.queuedDrops) : Enumerable.Empty<DropData>();
 
         private static void SetDropCount(object drop, int count)
         {
@@ -1159,13 +1661,6 @@ namespace GK2Coop
                 netcode.CustomMessagingManager.SendNamedMessage(
                     message, NetworkManager.ServerClientId, writer, NetworkDelivery.ReliableFragmentedSequenced);
             }
-        }
-
-        private static string ReadItemGuid(object item)
-        {
-            object guid = CoopDiagnostics.GetMember(item, "UniqueId");
-            object id = guid == null ? null : CoopDiagnostics.GetMember(guid, "Id");
-            return id == null ? null : id.ToString();
         }
 
         private static void ForceItemGuid(object item, string uniqueId)

@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx.Logging;
@@ -19,13 +20,13 @@ namespace GK2Coop
         /// Bumped whenever the wire format of any GK2Coop message changes. Two builds with
         /// different values must not play together, even if the plugin version happens to match.
         /// </summary>
-        internal const int ProtocolVersion = 34;
+        internal const int ProtocolVersion = 91;
 
         /// <summary>Tells a client that another client exists, so it can create a body for it.</summary>
         internal const string PeerMessage = "GK2Coop.Peer.v1";
         internal const string PeerLeftMessage = "GK2Coop.PeerLeft.v1";
 
-        private const string HelloMessage = "GK2Coop.Hello.v1";
+        private const string HelloMessage = "GK2Coop.Hello.v2";
         private const string WelcomeMessage = "GK2Coop.Welcome.v1";
         private const string ClockMessage = "GK2Coop.Clock.v1";
 
@@ -35,6 +36,9 @@ namespace GK2Coop
 
         private static ManualLogSource log;
         private static readonly Dictionary<ulong, string> peerNames = new Dictionary<ulong, string>();
+        internal static bool IsKnownGuest(ulong id) => peerNames.ContainsKey(id);
+
+        internal static ulong[] MemberIds => peerNames.Keys.Where(id => NetworkManager.Singleton != null && (!NetworkManager.Singleton.IsHost || NetworkManager.Singleton.ConnectedClientsIds.Contains(id))).Concat(new[] { NetworkManager.ServerClientId, NetworkManager.Singleton?.LocalClientId ?? NetworkManager.ServerClientId }).Distinct().ToArray();
 
         private static bool handlersRegistered;
         private static object registeredMessaging;
@@ -145,6 +149,7 @@ namespace GK2Coop
         internal static void ForgetPeer(ulong clientId)
         {
             peerNames.Remove(clientId);
+            CoopAppearanceSync.Forget(clientId);
         }
 
         internal static bool KnowsName(ulong clientId)
@@ -175,12 +180,20 @@ namespace GK2Coop
                 log.LogInfo("Netcode restarted with a new message manager; registering co-op handlers again.");
             }
             registeredMessaging = messaging;
+            messaging.RegisterNamedMessageHandler(CoopPartyCombat.CombatMessage, CoopPartyCombat.Receive);
+            messaging.RegisterNamedMessageHandler(CoopMercenarySync.Message, CoopMercenarySync.Receive);
+            messaging.RegisterNamedMessageHandler(CoopSharedTalents.TalentMessage, CoopSharedTalents.Receive);
+            messaging.RegisterNamedMessageHandler(CoopTakeAll.Message, CoopTakeAll.Receive);
+            messaging.RegisterNamedMessageHandler(CoopPartyRules.RulesMessage, CoopPartyRules.Receive);
+            messaging.RegisterNamedMessageHandler(CoopPartyRules.NoticeMessage, CoopPartyRules.ReceiveNotice);
             messaging.RegisterNamedMessageHandler(HelloMessage, ReceiveHello);
             messaging.RegisterNamedMessageHandler(WelcomeMessage, ReceiveWelcome);
             messaging.RegisterNamedMessageHandler(ClockMessage, ReceiveClock);
             messaging.RegisterNamedMessageHandler(PeerMessage, ReceivePeer);
             messaging.RegisterNamedMessageHandler(PeerLeftMessage, ReceivePeerLeft);
             messaging.RegisterNamedMessageHandler(CoopLogRelay.LogMessage, CoopLogRelay.Receive);
+            messaging.RegisterNamedMessageHandler(CoopSessionDiagnostics.SnapshotMessage, CoopSessionDiagnostics.Receive);
+            messaging.RegisterNamedMessageHandler(CoopIncidentTimeline.Message, CoopIncidentTimeline.Receive);
             messaging.RegisterNamedMessageHandler(CoopToolSync.ToolUseMessage, CoopToolSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopWorldSync.DeathMessage, CoopWorldSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopQuestSync.QuestMessage, CoopQuestSync.Receive);
@@ -188,10 +201,15 @@ namespace GK2Coop
             messaging.RegisterNamedMessageHandler(CoopDropSync.PickupRequestMessage, CoopDropSync.ReceivePickupRequest);
             messaging.RegisterNamedMessageHandler(CoopDropSync.PickupResultMessage, CoopDropSync.ReceivePickupResult);
             messaging.RegisterNamedMessageHandler(CoopDropSync.MergeMessage, CoopDropSync.ReceiveMerge);
+            messaging.RegisterNamedMessageHandler(CoopDropSync.CleanupMessage, CoopDropSync.ReceiveCleanup);
             messaging.RegisterNamedMessageHandler(CoopContainerSync.RequestMessage, CoopContainerSync.ReceiveRequest);
+            messaging.RegisterNamedMessageHandler(CoopTransfers.Message, CoopTransfers.Receive);
+            messaging.RegisterNamedMessageHandler(CoopPartyTools.Message, CoopPartyTools.Receive);
             messaging.RegisterNamedMessageHandler(CoopContainerSync.StateMessage, CoopContainerSync.ReceiveState);
             messaging.RegisterNamedMessageHandler(CoopContainerSync.RichMessage, CoopContainerSync.ReceiveRich);
             messaging.RegisterNamedMessageHandler(CoopSaveBootstrap.RequestMessage, CoopSaveBootstrap.ReceiveRequest);
+            messaging.RegisterNamedMessageHandler(CoopSaveBootstrap.QueuedMessage, CoopSaveBootstrap.ReceiveQueued);
+            messaging.RegisterNamedMessageHandler(CoopSaveBootstrap.LastSaveMessage, CoopSaveBootstrap.ReceiveLastSave);
             messaging.RegisterNamedMessageHandler(CoopSaveBootstrap.MetaMessage, CoopSaveBootstrap.ReceiveMeta);
             messaging.RegisterNamedMessageHandler(CoopSaveBootstrap.ChunkMessage, CoopSaveBootstrap.ReceiveChunk);
             messaging.RegisterNamedMessageHandler(CoopSaveBootstrap.AckMessage, CoopSaveBootstrap.ReceiveAck);
@@ -200,16 +218,26 @@ namespace GK2Coop
             messaging.RegisterNamedMessageHandler(CoopPlayerProfiles.DataMessage, CoopPlayerProfiles.ReceiveData);
             messaging.RegisterNamedMessageHandler(CoopCraftSync.RequestMessage, CoopCraftSync.ReceiveRequest);
             messaging.RegisterNamedMessageHandler(CoopCraftSync.StateMessage, CoopCraftSync.ReceiveState);
+            messaging.RegisterNamedMessageHandler(CoopHarvestWork.Message, CoopHarvestWork.Receive);
+            messaging.RegisterNamedMessageHandler(CoopStoryNpcSync.Message, CoopStoryNpcSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopCraftSync.InventoryMessage, CoopCraftSync.ReceiveInventory);
             messaging.RegisterNamedMessageHandler(CoopCraftSync.TakeMessage, CoopCraftSync.ReceiveTake);
             messaging.RegisterNamedMessageHandler(CoopCraftSync.TakeResultMessage, CoopCraftSync.ReceiveTakeResult);
             messaging.RegisterNamedMessageHandler(CoopCraftSync.ConsumeMessage, CoopCraftSync.ReceiveConsume);
             messaging.RegisterNamedMessageHandler(CoopGardenSync.PlantMessage, CoopGardenSync.Receive);
+            messaging.RegisterNamedMessageHandler(CoopWorldSettings.Message, CoopWorldSettings.Receive);
+            messaging.RegisterNamedMessageHandler(CoopInventoryRules.Message, CoopInventoryRules.Receive);
+            messaging.RegisterNamedMessageHandler(CoopRenewableResources.Message, CoopRenewableResources.Receive);
+            messaging.RegisterNamedMessageHandler(CoopFishingStock.Message, CoopFishingStock.Receive);
             messaging.RegisterNamedMessageHandler(CoopCraftEndSync.EndMessage, CoopCraftEndSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopSleepSync.SleepMessage, CoopSleepSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopSleepSync.NightMessage, CoopSleepSync.ReceiveNight);
+            messaging.RegisterNamedMessageHandler(CoopSleepSync.StatusMessage, CoopSleepSync.ReceiveStatus);
             messaging.RegisterNamedMessageHandler(CoopAppearanceSync.AppearanceMessage, CoopAppearanceSync.Receive);
+            messaging.RegisterNamedMessageHandler(CoopTutorialHints.Message, CoopTutorialHints.Receive);
+            messaging.RegisterNamedMessageHandler(CoopDonkeyDeparture.Message, CoopDonkeyDeparture.Receive);
             messaging.RegisterNamedMessageHandler(CoopVendorSync.VendorMessage, CoopVendorSync.Receive);
+            messaging.RegisterNamedMessageHandler(CoopVendorOrders.Message, CoopVendorOrders.Receive);
             messaging.RegisterNamedMessageHandler(CoopKnowledgeSync.KnowledgeMessage, CoopKnowledgeSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopSceneSync.SceneMessage, CoopSceneSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopWorldResSync.WorldResMessage, CoopWorldResSync.Receive);
@@ -222,7 +250,7 @@ namespace GK2Coop
             messaging.RegisterNamedMessageHandler(CoopChat.ChatMessage, CoopChat.Receive);
             messaging.RegisterNamedMessageHandler(CoopSceneShare.ShareMessage, CoopSceneShare.Receive);
             messaging.RegisterNamedMessageHandler(CoopSpeechShare.SpeechMessage, CoopSpeechShare.Receive);
-            messaging.RegisterNamedMessageHandler(CoopWorkLock.LockMessage, CoopWorkLock.Receive);
+            messaging.RegisterNamedMessageHandler(CoopBodySync.Message, CoopBodySync.Receive);
             messaging.RegisterNamedMessageHandler(CoopFightWatch.FightWatchMessage, CoopFightWatch.Receive);
             messaging.RegisterNamedMessageHandler(CoopFightLock.LockMessage, CoopFightLock.Receive);
             handlersRegistered = true;
@@ -238,12 +266,20 @@ namespace GK2Coop
             var messaging = NetworkManager.Singleton.CustomMessagingManager;
             if (messaging != null)
             {
+                messaging.UnregisterNamedMessageHandler(CoopPartyCombat.CombatMessage);
+                messaging.UnregisterNamedMessageHandler(CoopMercenarySync.Message);
+                messaging.UnregisterNamedMessageHandler(CoopSharedTalents.TalentMessage);
+                messaging.UnregisterNamedMessageHandler(CoopTakeAll.Message);
+                messaging.UnregisterNamedMessageHandler(CoopPartyRules.RulesMessage);
+                messaging.UnregisterNamedMessageHandler(CoopPartyRules.NoticeMessage);
                 messaging.UnregisterNamedMessageHandler(HelloMessage);
                 messaging.UnregisterNamedMessageHandler(WelcomeMessage);
                 messaging.UnregisterNamedMessageHandler(ClockMessage);
                 messaging.UnregisterNamedMessageHandler(PeerMessage);
                 messaging.UnregisterNamedMessageHandler(PeerLeftMessage);
                 messaging.UnregisterNamedMessageHandler(CoopLogRelay.LogMessage);
+                messaging.UnregisterNamedMessageHandler(CoopSessionDiagnostics.SnapshotMessage);
+                messaging.UnregisterNamedMessageHandler(CoopIncidentTimeline.Message);
                 messaging.UnregisterNamedMessageHandler(CoopToolSync.ToolUseMessage);
                 messaging.UnregisterNamedMessageHandler(CoopWorldSync.DeathMessage);
                 messaging.UnregisterNamedMessageHandler(CoopQuestSync.QuestMessage);
@@ -251,10 +287,15 @@ namespace GK2Coop
                 messaging.UnregisterNamedMessageHandler(CoopDropSync.PickupRequestMessage);
                 messaging.UnregisterNamedMessageHandler(CoopDropSync.PickupResultMessage);
                 messaging.UnregisterNamedMessageHandler(CoopDropSync.MergeMessage);
+                messaging.UnregisterNamedMessageHandler(CoopDropSync.CleanupMessage);
                 messaging.UnregisterNamedMessageHandler(CoopContainerSync.RequestMessage);
+                messaging.UnregisterNamedMessageHandler(CoopTransfers.Message);
+                messaging.UnregisterNamedMessageHandler(CoopPartyTools.Message);
                 messaging.UnregisterNamedMessageHandler(CoopContainerSync.StateMessage);
                 messaging.UnregisterNamedMessageHandler(CoopContainerSync.RichMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSaveBootstrap.RequestMessage);
+                messaging.UnregisterNamedMessageHandler(CoopSaveBootstrap.QueuedMessage);
+                messaging.UnregisterNamedMessageHandler(CoopSaveBootstrap.LastSaveMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSaveBootstrap.MetaMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSaveBootstrap.ChunkMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSaveBootstrap.AckMessage);
@@ -263,16 +304,26 @@ namespace GK2Coop
                 messaging.UnregisterNamedMessageHandler(CoopPlayerProfiles.DataMessage);
                 messaging.UnregisterNamedMessageHandler(CoopCraftSync.RequestMessage);
                 messaging.UnregisterNamedMessageHandler(CoopCraftSync.StateMessage);
+                messaging.UnregisterNamedMessageHandler(CoopHarvestWork.Message);
+                messaging.UnregisterNamedMessageHandler(CoopStoryNpcSync.Message);
                 messaging.UnregisterNamedMessageHandler(CoopCraftSync.InventoryMessage);
                 messaging.UnregisterNamedMessageHandler(CoopCraftSync.TakeMessage);
                 messaging.UnregisterNamedMessageHandler(CoopCraftSync.TakeResultMessage);
                 messaging.UnregisterNamedMessageHandler(CoopCraftSync.ConsumeMessage);
                 messaging.UnregisterNamedMessageHandler(CoopGardenSync.PlantMessage);
+                messaging.UnregisterNamedMessageHandler(CoopWorldSettings.Message);
+                messaging.UnregisterNamedMessageHandler(CoopInventoryRules.Message);
+                messaging.UnregisterNamedMessageHandler(CoopRenewableResources.Message);
+                messaging.UnregisterNamedMessageHandler(CoopFishingStock.Message);
                 messaging.UnregisterNamedMessageHandler(CoopCraftEndSync.EndMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSleepSync.SleepMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSleepSync.NightMessage);
+                messaging.UnregisterNamedMessageHandler(CoopSleepSync.StatusMessage);
                 messaging.UnregisterNamedMessageHandler(CoopAppearanceSync.AppearanceMessage);
+                messaging.UnregisterNamedMessageHandler(CoopTutorialHints.Message);
+                messaging.UnregisterNamedMessageHandler(CoopDonkeyDeparture.Message);
                 messaging.UnregisterNamedMessageHandler(CoopVendorSync.VendorMessage);
+                messaging.UnregisterNamedMessageHandler(CoopVendorOrders.Message);
                 messaging.UnregisterNamedMessageHandler(CoopKnowledgeSync.KnowledgeMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSceneSync.SceneMessage);
                 messaging.UnregisterNamedMessageHandler(CoopWorldResSync.WorldResMessage);
@@ -285,7 +336,7 @@ namespace GK2Coop
                 messaging.UnregisterNamedMessageHandler(CoopChat.ChatMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSceneShare.ShareMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSpeechShare.SpeechMessage);
-                messaging.UnregisterNamedMessageHandler(CoopWorkLock.LockMessage);
+                messaging.UnregisterNamedMessageHandler(CoopBodySync.Message);
                 messaging.UnregisterNamedMessageHandler(CoopFightWatch.FightWatchMessage);
                 messaging.UnregisterNamedMessageHandler(CoopFightLock.LockMessage);
             }
@@ -339,6 +390,7 @@ namespace GK2Coop
             {
                 writer.WriteValueSafe(ProtocolVersion);
                 writer.WriteValueSafe(new FixedString64Bytes(Plugin.Version));
+                writer.WriteValueSafe(new FixedString64Bytes(Application.version));
                 writer.WriteValueSafe(new FixedString64Bytes(LocalName));
                 NetworkManager.Singleton.CustomMessagingManager.SendNamedMessage(
                     HelloMessage, NetworkManager.ServerClientId, writer, NetworkDelivery.Reliable);
@@ -359,15 +411,19 @@ namespace GK2Coop
                 FixedString64Bytes peerName;
                 reader.ReadValueSafe(out peerProtocol);
                 reader.ReadValueSafe(out peerPlugin);
+                reader.ReadValueSafe(out FixedString64Bytes peerGame);
                 reader.ReadValueSafe(out peerName);
 
-                bool accepted = peerProtocol == ProtocolVersion;
+                bool sameBuild = peerProtocol == ProtocolVersion && peerPlugin.ToString() == Plugin.Version && peerGame.ToString() == Application.version;
+                bool accepted = sameBuild && (peerNames.ContainsKey(senderClientId) || peerNames.Count + 1 < CoopPartyRules.MaxPlayers);
                 string reason = accepted
                     ? string.Empty
-                    : "protocol mismatch: host v" + ProtocolVersion + ", client v" + peerProtocol;
+                    : sameBuild ? "The party is full." : "Host requires game " + Application.version + " and Shared Co-op " + Plugin.Version + ".";
 
                 if (accepted)
                 {
+                    if (!peerNames.ContainsKey(senderClientId))
+                        CoopIncidentTimeline.Record("Guest " + senderClientId + " (" + peerName + ") joined");
                     peerNames[senderClientId] = peerName.ToString();
                     HandshakeState = "accepted " + peerName;
                     CoopStatus.Set(CoopPhase.Connected, L.F("{0} joined.", peerName));
@@ -390,15 +446,32 @@ namespace GK2Coop
                 {
                     // Before the world snapshot: the peers exist regardless of what the world
                     // looks like, and a client that does not know a peer cannot place its body.
+                    CoopWorldSettings.SendTo(senderClientId);
+                    CoopInventoryRules.SendTo(senderClientId);
+                    CoopSaveBootstrap.SendLastSaveTo(senderClientId);
+                    CoopFishingStock.SendTo(senderClientId);
+                    CoopPartyRules.SendTo(senderClientId);
                     ExchangePeerRoster(senderClientId);
+                    CoopSceneSync.SendToNewPeer(senderClientId);
+                    CoopAppearanceSync.SendToNewPeer(senderClientId);
+                    CoopTutorialHints.SendToNewPeer(senderClientId);
 
                     // After the welcome, so the client has registered its handlers and knows it
                     // was accepted before world state starts arriving.
+                    CoopMercenarySync.SendTo(senderClientId); // Barracks slots precede zombie assignments in the snapshot.
                     CoopJoinSnapshot.SendTo(senderClientId);
+                    CoopVendorOrders.SendTo(senderClientId);
+                    CoopRenewableResources.SendTo(senderClientId);
                     CoopCraftSync.SendAllTo(senderClientId);
+                    CoopHarvestWork.SendCurrentTo(senderClientId);
+                    CoopStoryNpcSync.SendCurrentTo(senderClientId);
                     CoopKnowledgeSync.SendAllTo(senderClientId);
+                    CoopTutorialGear.Tick(); // Record current earned items before a new peer's world-value snapshot.
                     CoopWorldResSync.SendAllTo(senderClientId);
                     CoopSharedGems.SendAllTo(senderClientId);
+                    CoopSharedTalents.SendTo(senderClientId);
+                    CoopPartyCombat.SendTo(senderClientId);
+                    CoopSceneShare.SendCurrentTo(senderClientId);
                 }
 
                 if (!accepted)
@@ -554,7 +627,7 @@ namespace GK2Coop
 
         private static void ReceiveWelcome(ulong senderClientId, FastBufferReader reader)
         {
-            if (NetworkManager.Singleton == null || NetworkManager.Singleton.IsHost)
+            if (NetworkManager.Singleton == null || NetworkManager.Singleton.IsHost || senderClientId != NetworkManager.ServerClientId)
             {
                 return;
             }

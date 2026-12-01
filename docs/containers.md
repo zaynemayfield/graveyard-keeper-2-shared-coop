@@ -15,13 +15,17 @@ A chest, barrel or any other world container has one content for everyone.
 - **Rich containers** hold items with their own state: a body with organs, a worn tool, nested
   items. "id x count" cannot carry those, so the whole contents travel in the game's own
   serialized form (`ContainerRich`, at most 512 KB), and the last change wins. Containers with
-  more than 40 stacks or a list longer than 480 characters are also sent whole. Graves and
-  autopsy tables are therefore [one player at a time](work-lock.md).
+  more than 40 stacks or a list longer than 480 characters are also sent whole.
+  The host sends the current body in each [grave or autopsy table](work-lock.md)
+  after it processes a corpse move or autopsy job.
 - **Naming a container.** By the unique id of the world object that owns it, the same on every
   machine. An inventory does not know its owner, so the mod keeps a map from inventory id to
   owner id, rebuilt when an unknown inventory changes. An inventory found to belong to nobody in
   the world (a backpack, a tool belt) is remembered as such; a change to the joiner's own
   backpack goes to [player profiles](player-profiles.md) instead.
+- **Linked access points.** Upper and lower conveyor access points can expose the same stock.
+  The original container retains the stock ID. The host accepts a transfer when the guest is
+  close to the original container or to a native access point for the same inventory in their scene.
 - **Join.** The host's [join snapshot](joining.md) sends every container changed this session.
 
 ## Files
@@ -42,10 +46,28 @@ A chest, barrel or any other world container has one content for everyone.
 
 ## Limits
 
-- Two players who take the last stack of a chest at the same moment both keep it: the host
-  rejects the second delta and corrects the chest, but the items are already in the second
-  player's bag.
-- Rich containers: the last change wins.
+- Native inventory-window moves use `CoopTransfers`: the host approves withdrawals before
+  an item reaches the guest's bag. Deposits reserve offered items and refund anything the
+  destination cannot accept. Concurrent clicks on the final item grant it only once.
+  Receipts are idempotent; committed bags are stored in profiles before acknowledgement.
+  Older profile uploads cannot undo a committed transfer.
+- Mods that mutate inventories directly can bypass the native move handler. The inherited
+  delta/rich-snapshot paths still handle those changes; they are not a transactional API.
+- Nested organ inventories retain the native handler. Players can have the same
+  autopsy table or grave open. The host validates each move against the current
+  body and destination, and windows refresh when the host accepts the change.
+  Other rich containers still use the latest snapshot.
+
+Direct item giving is in the native inventory context menu. Select a nearby player and a
+quantity. The host checks the eight-unit distance, current scene, quantity and destination
+capacity. Quest/protected items cannot be given. Each bag keeps a transfer revision across
+reconnects. Acknowledgements carry the actual resulting bag. If capacity changed during
+delivery, only the host creates the overflow drop, after committing that bag. Incoming gifts
+also preserve any separately reserved outgoing items. Native item actions briefly wait while
+a transfer is pending. After twelve seconds the guest asks for the outcome. The host
+replays a receipt when it has one, or records a cancellation before letting the guest
+restore its reserved items. If the host has started an operation, it must settle the
+recorded result before the inventory can unlock. F9 includes pending transfers and receipts.
 
 ## Tests
 

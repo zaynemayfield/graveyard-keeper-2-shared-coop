@@ -64,6 +64,11 @@ namespace GK2Coop
 
         private static void TalkPrefix(PhraseData data)
         {
+            if (!showingMirrored)
+            {
+                CoopSceneShare.ShareConversation();
+                CoopStoryNpcSync.TrackSpeaker(data.npcWgoData);
+            }
             if (!Enabled || showingMirrored || CoopSceneShare.Replaying || string.IsNullOrEmpty(data.text))
             {
                 return;
@@ -153,7 +158,7 @@ namespace GK2Coop
             // Watching a scene: its lines play here already.
             PlayerController controller = MainGame.PlayerController;
             PlayerData player = MainGame.PlayerData;
-            if (CoopSceneShare.Replaying || controller == null || player == null || player.currentGameSceneId != scene ||
+            if (CoopSceneShare.ViewingStory || controller == null || player == null || player.currentGameSceneId != scene ||
                 Vector3.Distance(((Component)controller).transform.position, where) > HearingDistance)
             {
                 ignored++;

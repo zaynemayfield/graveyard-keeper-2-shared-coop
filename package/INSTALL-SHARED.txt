@@ -1,0 +1,38 @@
+GK2 Shared Co-op
+
+Requires Windows x64, Graveyard Keeper 2, and BepInEx 5. All players use
+the same game and mod versions. This build was verified on game 1.012.7.
+
+INSTALL
+
+1. Close the game. In Steam, choose Manage > Browse local files for
+   Graveyard Keeper 2. Use the folder containing GraveyardKeeper2.exe.
+2. If BepInEx 5 is missing, download BepInEx_win_x64_5.4.23.5.zip from
+   https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5
+   Extract the loader into the game folder so winhttp.dll is next to the
+   executable. Launch the game once, then close it.
+3. Extract this mod ZIP into the game folder. Confirm this path exists:
+   BepInEx/plugins/GK2SharedCoop/GK2Coop.dll
+   Disable any other co-op plugin before launching.
+
+HOST AND JOIN
+
+In the main menu, choose Co-op, then Host on Steam or Host without Steam.
+Confirm hosting and use Continue, Load, or New Game. Once the world is ready,
+use F10 to invite a Steam friend. For direct LAN, have the guest choose Join
+by address and enter the host PC's LAN IPv4 address and port 8889 or the port
+the host configured. Choose Join to copy the host's world.
+
+SAVE, UPDATE, AND UNINSTALL
+
+Pause > Co-op on the host includes Save world and Save and quit. Save files
+are in AppData/LocalLow/Lazy Bear Games/Graveyard Keeper 2 under your Windows
+user profile. Back up important saves before an update. Close the game and
+extract the updated ZIP into the same folder. Update all players together.
+To uninstall, close the game and remove BepInEx/plugins/GK2SharedCoop.
+
+SUPPORT
+
+Press F9 in-game to export diagnostics. Review excerpts for private details
+before posting them to GitHub. Find the full installation guide and support at
+https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop

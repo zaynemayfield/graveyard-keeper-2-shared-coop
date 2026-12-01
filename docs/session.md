@@ -4,10 +4,12 @@ Players connect, the host checks that both run the same wire format, everyone le
 others' names, and the joiners' clocks follow the host's. When a session ends, every part of the
 mod is reset in one place.
 
+The current release is **0.66.64**, protocol **68**, verified on game **1.012.7**.
+
 ## How it works
 
-- **Handshake.** A joiner sends `Hello` (protocol number, mod version, name) every 3 s until the
-  host answers with `Welcome`. The host accepts only the same `CoopSession.ProtocolVersion`. A
+- **Handshake.** A joiner sends `Hello` (protocol number, mod version, game version, name) every 3 s
+  until the host answers with `Welcome`. The host checks all three version fields. A
   refused joiner is told why and disconnected 1.5 s later, so it can show the reason.
 - **What the host sends an accepted joiner, in this order:** `Welcome`, the other players
   (`Peer`, both ways), then the [join snapshot](joining.md), the [crafting stations](crafting.md),
@@ -55,7 +57,7 @@ mod is reset in one place.
 
 | Name | Direction | Content |
 | --- | --- | --- |
-| `GK2Coop.Hello.v1` | joiner → host | protocol, version, name |
+| `GK2Coop.Hello.v2` | joiner → host | protocol, mod version, game version, name |
 | `GK2Coop.Welcome.v1` | host → joiner | protocol, accepted, host name, reason |
 | `GK2Coop.Peer.v1` | host → joiner | another player's client id and name |
 | `GK2Coop.PeerLeft.v1` | host → joiner | client id of a player who left |

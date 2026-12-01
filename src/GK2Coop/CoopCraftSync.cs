@@ -39,8 +39,8 @@ namespace GK2Coop
     /// </summary>
     internal static class CoopCraftSync
     {
-        internal const string RequestMessage = "GK2Coop.CraftRequest.v1";
-        internal const string StateMessage = "GK2Coop.CraftState.v1";
+        internal const string RequestMessage = "GK2Coop.CraftRequest.v3";
+        internal const string StateMessage = "GK2Coop.CraftState.v2";
         internal const string InventoryMessage = "GK2Coop.CraftInventory.v1";
         internal const string TakeMessage = "GK2Coop.CraftInventoryTake.v1";
         internal const string TakeResultMessage = "GK2Coop.CraftInventoryTakeResult.v1";
@@ -51,7 +51,11 @@ namespace GK2Coop
             Add = 0,
             Remove = 1,
             Cancel = 2,
-            Work = 3
+            Work = 3,
+            Start = 4,
+            CollectAuto = 5,
+            MixAlchemy = 6,
+            CollectWell = 7
         }
 
         private sealed class Owner
@@ -101,11 +105,22 @@ namespace GK2Coop
                     return;
                 }
                 Patch(harmony, AccessTools.Method(component, "AddToQueue"), nameof(AddToQueuePrefix));
+                Patch(harmony, AccessTools.Method(component, "TryStartCraft"), nameof(TryStartPrefix));
+                Patch(harmony, AccessTools.Method(typeof(UIAlchemyWindow), "OnStartMix"), nameof(MixAlchemyPrefix));
                 Patch(harmony, AccessTools.Method(component, "RemoveFromQueue"), nameof(RemoveFromQueuePrefix));
                 Patch(harmony, AccessTools.Method(component, "Cancel"), nameof(CancelPrefix));
                 Patch(harmony, AccessTools.Method(component, "Update", new[] { typeof(float) }), nameof(SimulationPrefix));
                 Patch(harmony, AccessTools.Method(component, "UpdateManual", new[] { typeof(int) }), nameof(UpdateManualPrefix));
                 Patch(harmony, AccessTools.Method(component, "TryContinueFromQueue"), nameof(TryContinuePrefix));
+                Patch(harmony, AccessTools.Method(typeof(CraftInteractionHandler), nameof(CraftInteractionHandler.Interact2)),
+                    nameof(CollectAutoPrefix));
+                harmony.Patch(AccessTools.Method(typeof(WellUpgradeInteractionHandler), nameof(WellUpgradeInteractionHandler.Interact)),
+                    prefix: new HarmonyMethod(typeof(CoopCraftSync), nameof(CollectWellPrefix)),
+                    postfix: new HarmonyMethod(typeof(CoopCraftSync), nameof(CollectWellFinished)));
+                harmony.Patch(AccessTools.Method(typeof(WgoData), nameof(WgoData.OnCraftEnd)),
+                    postfix: new HarmonyMethod(typeof(CoopCraftSync), nameof(WellCraftFinished)));
+                Patch(harmony, AccessTools.Method(elementBase, nameof(CraftElementBase.TryMergeWith)), nameof(MergeSameOwnerPrefix));
+                Patch(harmony, AccessTools.Method(component, nameof(CraftComponent.GetStartCraftStatus)), nameof(OwnerStartStatusPrefix));
                 MethodInfo take = Plugin.FindGameType("Inventory").GetMethods(BindingFlags.Instance | BindingFlags.Public)
                     .FirstOrDefault(m => m.Name == "RemoveItemById" && m.GetParameters().Length == 5);
                 if (take == null) throw new MissingMethodException("Inventory", "RemoveItemById");
@@ -124,6 +139,9 @@ namespace GK2Coop
                 }
                 removeRequirements = AccessTools.Method(component, "RemoveRequirements", new[] { elementBase });
                 Patch(harmony, removeRequirements, nameof(RemoveRequirementsPrefix));
+                harmony.Patch(AccessTools.Method(typeof(WgoData), nameof(WgoData.GetCraftableMultiInventory)),
+                    postfix: new HarmonyMethod(typeof(CoopCraftSync), nameof(IncludeRemoteCraftInventory)));
+                Patch(harmony, AccessTools.Method(typeof(ParentWorkStatusCondition), "IsInWork"), nameof(CheckParentWorkView));
                 log.LogInfo("Craft sync: crafting stations are run by the host and mirrored to joiners.");
             }
             catch (Exception ex)
@@ -140,6 +158,18 @@ namespace GK2Coop
                 throw new MissingMethodException("CraftComponent", prefix);
             }
             harmony.Patch(target, prefix: new HarmonyMethod(typeof(CoopCraftSync).GetMethod(prefix, BindingFlags.Static | BindingFlags.NonPublic)));
+        }
+
+        private static bool CheckParentWorkView(WgoData wgoData, ref bool __result)
+        {
+            if (NetworkManager.Singleton?.IsListening != true || !(wgoData?.Worker is PlayerController player) ||
+                player.PlayerWorkComponent == null) return true;
+            // Extension visuals can update before a player has selected a work target.
+            // In that interval the parent craft can run, while the extension is idle.
+            var work = player.PlayerWorkComponent;
+            if (work.Wgo != null && work.ToolComponent != null) return true;
+            __result = false;
+            return false;
         }
 
         // ------------------------------------------------------------------ which stations
@@ -168,11 +198,11 @@ namespace GK2Coop
         /// A station that opens the craft window and is not being dismantled right now. Asked on
         /// every craft update on a joiner, so the answer is kept for a few seconds per station.
         /// </summary>
-        private static bool IsSharedStation(object component, out object wgoData)
+        private static bool IsSharedStation(object component, out object wgoData, bool refresh = false)
         {
             wgoData = CoopDiagnostics.GetMember(component, "CraftableObject");
             Classification cached = classified.GetOrCreateValue(component);
-            if (Time.unscaledTime < cached.Until)
+            if (!refresh && Time.unscaledTime < cached.Until)
             {
                 return cached.Shared;
             }
@@ -188,6 +218,7 @@ namespace GK2Coop
                 return false;
             }
             object definition = CoopDiagnostics.GetMember(wgoData, "Definition");
+            if (IsAlchemy(wgoData as WgoData)) return true;
             if (definition == null || Convert.ToString(CoopDiagnostics.GetMember(definition, "interactionType")) != "Craft")
             {
                 return false;
@@ -196,30 +227,29 @@ namespace GK2Coop
             {
                 return false;
             }
-            // A recipe that replaces or removes the object when it finishes (repairs, blockages,
-            // quest doors) would do so only on the host: object replacement is not replicated yet,
-            // so on a joiner the object would stay as it was, stuck mid-craft. Those keep running
-            // on each machine as before.
+            // Production stations use the shared queue. Repairs and scripted changes have
+            // their own completion paths.
+            bool makesItems = false;
             if (CoopDiagnostics.GetMember(component, "AvailableCrafts") is System.Collections.IEnumerable recipes)
             {
                 foreach (object recipe in recipes)
                 {
-                    // Production only: every recipe makes items. A recipe that makes nothing (a
-                    // repair, a quest door, a blockage) changes the world through scripts run when
-                    // it finishes, and those would run on the host alone.
-                    object outputs = recipe == null ? null : CoopDiagnostics.GetMember(recipe, "outputItems");
-                    if (recipe == null || recipe.GetType().Name != "CraftDef" ||
-                        !string.IsNullOrEmpty(Convert.ToString(CoopDiagnostics.GetMember(recipe, "replaceWgoId"))) ||
-                        Convert.ToBoolean(CoopDiagnostics.GetMember(recipe, "isObjDestroyCraft")) ||
-                        outputs == null || !Convert.ToBoolean(CoopDiagnostics.GetMember(outputs, "HasOutputItems")))
+                    if (!(recipe is CraftDef craft) || craft.GetType() != typeof(CraftDef) ||
+                        !string.IsNullOrEmpty(craft.replaceWgoId) || craft.isObjDestroyCraft)
                     {
                         return false;
                     }
+                    // Fuel and flask recipes put their output directly into a shared reservoir.
+                    // They still have one timed job for the party to see and collect.
+                    bool producesStock = craft.isFuelCraft && craft.addItemsToWgoOnFinish?.HasOutputItems == true;
+                    makesItems |= craft.outputItems?.HasOutputItems == true || producesStock;
                 }
             }
             object current = CoopDiagnostics.GetMember(component, "CurrentCraftElement");
             object currentDef = current == null ? null : CoopDiagnostics.GetMember(current, "Def");
-            return currentDef == null || !Convert.ToBoolean(CoopDiagnostics.GetMember(currentDef, "isObjDestroyCraft"));
+            // A one-time action can produce only a quest event. Its presence in the ordinary
+            // workbench menu does not make the rest of that station a local-only interaction.
+            return makesItems && (currentDef == null || !Convert.ToBoolean(CoopDiagnostics.GetMember(currentDef, "isObjDestroyCraft")));
         }
 
         /// <summary>For diagnostics and tests: whether the host runs this station for everyone.</summary>
@@ -228,26 +258,191 @@ namespace GK2Coop
             return Enabled && component != null && IsSharedStation(component, out _);
         }
 
+        private static bool IsWorldRecipe(CraftDefBase recipe) =>
+            recipe is CraftDef craft && !craft.isAuto && !craft.isStarCraft && !craft.isAutopsyCraft &&
+            !craft.skipQueue && !craft.isObjDestroyCraft &&
+            (craft.needItems.Count == 0 || !string.IsNullOrEmpty(craft.replaceWgoId) ||
+                CoopCraftEndSync.ConveyorReplacement(craft.onCraftEndExpressions, out _) != null ||
+                CoopCraftEndSync.IsWorldEventRepair(craft));
+
+        private static bool IsWorldJob(CraftComponent component, WgoData wgo)
+        {
+            if (CoopGraveSync.IsGrave(wgo) || CoopContainerSync.Enabled &&
+                (CoopBodySync.IsBodyTable(wgo) || CoopBodySync.IsCrematorium(wgo))) return true;
+            if (IsGardenWell(wgo) || CoopZombieSync.IsDedicatedWorkStation(wgo)) return true;
+            // Repairs and blockages use normal recipes. Specialized windows can carry
+            // parameters such as organ choice, individual ingredients or minigame state.
+            var kind = wgo?.Definition.interactionType;
+            if ((kind != WGODef.InteractionType.None && kind != WGODef.InteractionType.Work &&
+                kind != WGODef.InteractionType.Craft && kind != WGODef.InteractionType.CustomInteraction) ||
+                !GameBalance.Me.craftsInCache.TryGetValue(wgo.id, out var recipes))
+                return false;
+            return recipes.Count > 0 && recipes.All(IsWorldRecipe);
+        }
+
+        private const string WellRecharge = "well_garden_water_respawn";
+
+        private static bool IsGardenWell(WgoData wgo) =>
+            wgo?.Definition.interactionType == WGODef.InteractionType.WellUpgrade &&
+            GameBalance.Me.craftsInCache.TryGetValue(wgo.id, out var recipes) && recipes.Any(recipe => recipe.id == WellRecharge);
+
+        private static bool CollectWellPrefix(WellUpgradeInteractionHandler __instance, PlayerController interactor, ref bool __result)
+        {
+            if (!CoopContainerSync.Enabled || interactor != MainGame.PlayerController || !IsClient()) return true;
+            var well = CoopDiagnostics.GetMember(__instance, "assignedWgo") is Wgo view ? view.Data : null;
+            if (!IsGardenWell(well) || well.Inventory.Data.GetTotalCountInInventory("water") == 0) return true;
+            SendRequest(Op.CollectWell, well, WellRecharge, 0, false, -1);
+            __result = true;
+            return false;
+        }
+
+        private static void CollectWellFinished(WellUpgradeInteractionHandler __instance, bool __result)
+        {
+            if (!Enabled || !__result || NetworkManager.Singleton?.IsHost != true) return;
+            var well = CoopDiagnostics.GetMember(__instance, "assignedWgo") is Wgo view ? view.Data : null;
+            if (IsGardenWell(well)) CoopContainerSync.PublishNow(well.UniqueId.Id);
+        }
+
+        private static void WellCraftFinished(WgoData __instance, CraftElementBase ce)
+        {
+            if (Enabled && NetworkManager.Singleton?.IsHost == true && ce?.CraftId == WellRecharge && IsGardenWell(__instance))
+                CoopContainerSync.PublishNow(__instance.UniqueId.Id);
+        }
+
+        private static void IncludeRemoteCraftInventory(WgoData __instance, bool excludeWorkerInventory, ref MultiInventory __result)
+        {
+            if (!Enabled || !CoopPlayerContext.IsActive || NetworkManager.Singleton?.IsHost != true || excludeWorkerInventory ||
+                __instance.WorldZoneData != null || __instance.Worker != null || !IsHostManaged(__instance.CraftComponent, out _))
+                return;
+
+            // Unzoned stations normally get the player's bag from an attached worker.
+            // The host can charge the guest for a shared job without reserving that dock.
+            var available = new MultiInventory();
+            available.Add(MainGame.PlayerData.Inventory);
+            available.Add(__result);
+            __result = available;
+        }
+
+        private static bool IsHostManaged(CraftComponent component, out WgoData wgo, bool refresh = false)
+        {
+            wgo = component?.CraftableObject as WgoData;
+            return wgo != null && (CoopGardenSync.Enabled && CoopGardenSync.IsPlot(wgo) ||
+                Enabled && (IsSharedStation(component, out _, refresh) || IsWorldJob(component, wgo)));
+        }
+
         private static bool JoinerMustForward(object component, out object wgoData)
         {
             wgoData = null;
-            return Enabled && !applying && IsClient() && IsSharedStation(component, out wgoData);
+            if (applying || !IsClient() || !IsHostManaged(component as CraftComponent, out WgoData wgo))
+                return false;
+            wgoData = wgo;
+            return true;
         }
 
         // ------------------------------------------------------------------ joiner side
 
-        private static bool AddToQueuePrefix(object __instance, object craftElement, bool addToQueueTop, int queueIdx, ref object __result)
+        private static bool WorkerRefused(CraftStatus status)
+        {
+            return status == CraftStatus.DoesntHaveRequiredTool || status == CraftStatus.NotEnoughMastery ||
+                   status == CraftStatus.NotEnoughTalent || status == CraftStatus.DoesntHaveItemWithEnoughDurability;
+        }
+
+        private static bool MergeSameOwnerPrefix(CraftElementBase __instance, CraftElementBase other)
+        {
+            if (!Enabled || other == null || NetworkManager.Singleton?.IsHost != true) return true;
+            owners.TryGetValue(__instance, out Owner first);
+            owners.TryGetValue(other, out Owner second);
+            return first?.ClientId == second?.ClientId;
+        }
+
+        private static bool OwnerStartStatusPrefix(CraftComponent __instance, CraftElementBase craftElement, ref MultiInventory multiInventory,
+            ref CraftStatus __result)
+        {
+            if (!Enabled || NetworkManager.Singleton?.IsHost != true || craftElement == null || craftElement.IsStarted ||
+                !owners.TryGetValue(craftElement, out Owner owner) || __instance.CraftableObject.CraftableAttachedWorker is ZombieWgoData)
+                return true;
+
+            var player = CoopDropSync.ResolvePlayerDataFor(owner.ClientId) as PlayerData;
+            if (CoopPlayerContext.IsActive)
+            {
+                if (player != null && ReferenceEquals(MainGame.PlayerData, player))
+                {
+                    multiInventory = null; // The caller may have built its bag list for a different player.
+                    return true;
+                }
+                __result = CraftStatus.Other;
+                return false;
+            }
+            CraftStatus status = CraftStatus.Other;
+            RunAsClient(owner.ClientId, __instance.CraftableObject, "check queued craft", false,
+                () => status = __instance.GetStartCraftStatus(craftElement));
+            __result = status;
+            return false;
+        }
+
+        private static bool TryStartPrefix(CraftComponent __instance, CraftElementBase craftElement, ref bool __result)
+        {
+            if (!JoinerMustForward(__instance, out object wgo)) return true;
+            // Native TryStartCraft queues, then explicitly starts even stations normally
+            // waiting for an operator. Forward that intent, not just its nested AddToQueue.
+            bool canStart = !__instance.IsStarted && __instance.GetStartCraftStatus(craftElement) == CraftStatus.OK;
+            __result = canStart;
+            if (canStart) SendRequest(Op.Start, wgo, craftElement.CraftId, craftElement.Count, false, -1, CraftSubject((WgoData)wgo, craftElement));
+            return false;
+        }
+
+        private static bool AddToQueuePrefix(CraftComponent __instance, CraftElementBase craftElement, bool addToQueueTop, int queueIdx,
+            ref CraftElementBase __result)
         {
             if (!JoinerMustForward(__instance, out object wgo))
             {
                 return true;
             }
-            string craftId = Convert.ToString(CoopDiagnostics.GetMember(craftElement, "CraftId"));
-            int count = Convert.ToInt32(CoopDiagnostics.GetMember(craftElement, "Count"));
-            SendRequest(Op.Add, wgo, craftId, count, addToQueueTop, queueIdx);
             __result = craftElement;
+            // The host starts dedicated zombie jobs when it applies the worker attachment.
+            if (CoopZombieSync.IsDedicatedWorkStation(wgo as WgoData)) return false;
+            CraftStatus status = __instance.GetStartCraftStatus(craftElement);
+            craftElement.CraftStatus = status;
+            if (!WorkerRefused(status))
+            {
+                SendRequest(Op.Add, wgo, craftElement.CraftId, craftElement.Count, addToQueueTop, queueIdx,
+                    CraftSubject((WgoData)wgo, craftElement));
+            }
             return false;
         }
+
+        private static string CraftSubject(WgoData station, CraftElementBase craft)
+        {
+            if (IsEmbalmRecipe(station, craft.Def))
+            {
+                var body = CoopBodySync.BodyIn(station);
+                return body == null ? string.Empty : body.UniqueId.Id + "/" + craft.CustomItems?.FirstOrDefault()?.id;
+            }
+            if (IsAutopsyRecipe(station, craft.Def))
+            {
+                var body = CoopBodySync.BodyIn(station);
+                return body == null ? string.Empty : body.UniqueId.Id + "/" +
+                    (craft.CustomItems?.FirstOrDefault()?.UniqueId.Id ?? "") + "/" + (int)craft.ParamsData.selectedOrganTypeForChange;
+            }
+            var needs = craft.Def?.needItems;
+            if (needs == null || needs.Count != craft.Requirements.Count || !needs.Any(need => need.IsGroup))
+                return string.Empty;
+
+            // Native selection resolves each group slot to a particular item and quality.
+            var selections = new List<string>();
+            for (int i = 0; i < needs.Count; i++)
+            {
+                if (needs[i].IsGroup) selections.Add(craft.Requirements[i].id);
+            }
+            return string.Join("/", selections);
+        }
+
+        private static bool IsAutopsyRecipe(WgoData station, CraftDefBase recipe) =>
+            CoopBodySync.IsAutopsy(station) && recipe is CraftDef craft && craft.autopsyTypeCraft != AutopsyTypeCraft.None &&
+            craft.autopsyTypeCraft != AutopsyTypeCraft.Embalm;
+
+        private static bool IsEmbalmRecipe(WgoData station, CraftDefBase recipe) =>
+            CoopBodySync.IsEmbalm(station) && recipe is CraftDef craft && craft.autopsyTypeCraft == AutopsyTypeCraft.Embalm;
 
         private static bool RemoveFromQueuePrefix(object __instance, object craftElement, bool removeEvenIfStarted)
         {
@@ -273,7 +468,7 @@ namespace GK2Coop
         /// <summary>The host runs the station; the joiner shows what the host sends.</summary>
         private static bool SimulationPrefix(object __instance)
         {
-            return applying || !(Enabled && IsClient() && IsSharedStation(__instance, out _));
+            return applying || !(IsClient() && IsHostManaged(__instance as CraftComponent, out _));
         }
 
         /// <summary>
@@ -283,6 +478,9 @@ namespace GK2Coop
         /// </summary>
         private static bool UpdateManualPrefix(object __instance, int deltaTicks)
         {
+            if (deltaTicks > 0 && localPlayerWorking && !CoopPlayerContext.IsActive && NetworkManager.Singleton?.IsHost == true &&
+                __instance is CraftComponent local && CoopBodySync.IsAutopsy(local.CraftableObject as WgoData))
+                CoopBodySync.NoteWork(local.CurrentCraftElement, null);
             if (!JoinerMustForward(__instance, out object wgo))
             {
                 return true;
@@ -292,7 +490,7 @@ namespace GK2Coop
             // there; forwarding their ticks would run the station twice as fast.
             if (deltaTicks > 0 && localPlayerWorking)
             {
-                SendRequest(Op.Work, wgo, string.Empty, deltaTicks, false, -1);
+                SendRequest(Op.Work, wgo, (__instance as CraftComponent)?.CurrentCraftElement?.CraftId, deltaTicks, false, -1);
             }
             return false;
         }
@@ -310,7 +508,7 @@ namespace GK2Coop
 
         private static bool TryContinuePrefix(object __instance, ref bool __result)
         {
-            if (applying || !(Enabled && IsClient() && IsSharedStation(__instance, out _)))
+            if (applying || !(IsClient() && IsHostManaged(__instance as CraftComponent, out _)))
             {
                 return true;
             }
@@ -318,17 +516,96 @@ namespace GK2Coop
             return false;
         }
 
+        private static bool IsReadyToCollect(WgoData wgo) =>
+            wgo != null && wgo.Definition.isAutoCrafter &&
+            wgo.CraftComponent.Status == CraftComponentStatus.ReadyToFinishAutoCraft &&
+            wgo.CraftComponent.CurrentCraftElement != null;
+
+        private static bool CollectAutoPrefix(CraftInteractionHandler __instance, PlayerController interactor, ref bool __result)
+        {
+            var wgo = (CoopDiagnostics.GetMember(__instance, "assignedWgo") as Wgo)?.Data;
+            if (interactor != MainGame.PlayerController || !IsReadyToCollect(wgo) ||
+                !JoinerMustForward(wgo.CraftComponent, out _))
+                return true;
+
+            SendRequest(Op.CollectAuto, wgo, wgo.CraftComponent.CurrentCraftElement.CraftId, 0, false, -1);
+            interactor.PlayerInteractionComponent.ResetInteractionState();
+            __result = true;
+            return false;
+        }
+
+        private static bool IsAlchemy(WgoData station) =>
+            station?.Definition?.interactionType == WGODef.InteractionType.Alchemy;
+
+        private static bool MixAlchemyPrefix(UIAlchemyWindow __instance, UIAlchemyWindowData ___data,
+            string ___mixCraftId, int ___craftCount)
+        {
+            WgoData station = ___data?.Wgo?.Data;
+            if (!Enabled || NetworkManager.Singleton?.IsListening != true || !IsAlchemy(station)) return true;
+
+            if (IsClient())
+                SendRequest(Op.MixAlchemy, station, ___mixCraftId, ___craftCount, false, -1);
+            else if (!StartAlchemyMix(station, ___mixCraftId, ___craftCount))
+                return false;
+
+            if (ReferenceEquals(station.Worker, MainGame.PlayerController)) station.ClearWorker();
+            __instance.Close();
+            return false;
+        }
+
+        private static bool StartAlchemyMix(WgoData station, string recipe, int count)
+        {
+            var component = station.CraftComponent;
+            var player = MainGame.PlayerController;
+            var worker = station.Worker;
+            if (player == null || component.HasCraftsInQueue || string.IsNullOrEmpty(recipe) || count < 1 || count > 999 ||
+                worker != null && !ReferenceEquals(worker, player)) return false;
+
+            var mix = GameBalance.GetAlchemyMixDef(recipe);
+            if (mix?.AlchemyWorkBenchCraft == null || mix.Formula == null) return false;
+            var boost = mix.BoostCraft;
+            if (boost != null && !station.WorkbenchExtensionsCrafts.Values.Any(crafts => crafts.Any(craft => craft.id == boost.id)))
+                return false;
+
+            var requirements = mix.ingredients.GroupBy(id => id)
+                .Select(group => new NeedItemData(group.Key, count * group.Count())).ToList();
+            var flasks = station.GetCraftableMultiInventory(excludeWorkerInventory: true);
+            var element = new CraftElementMix(mix, new CraftParamsData(recipe, station)) { Count = count };
+            bool temporaryWorker = worker == null;
+            if (temporaryWorker && !station.TrySetWorker(player)) return false;
+            try
+            {
+                var supplies = player.WorkerMultiInventory;
+                if (!supplies.HasItemsById(requirements) || flasks.GetTotalCount("alchemy_flask") < count ||
+                    component.GetStartCraftStatus(element) != CraftStatus.OK) return false;
+                if (boost != null)
+                {
+                    var fuel = new CraftElement(boost.id, 1, new CraftParamsData(boost.id, station));
+                    if (!component.TryStartCraft(fuel)) return false;
+                    component.TryFinishCurCraft();
+                }
+                if (!component.TryStartCraft(element)) return false;
+                supplies.RemoveItems(requirements);
+                flasks.RemoveItem(new Item("alchemy_flask", count));
+                return true;
+            }
+            finally
+            {
+                if (temporaryWorker) station.ClearWorker();
+            }
+        }
+
         private static void SendRequest(Op op, object wgo, string craftId, int count, bool flag, int queueIdx, string itemId = "")
         {
             NetworkManager netcode = NetworkManager.Singleton;
             // The host takes ingredients from its copy of this player; make that copy current first.
             // Same delivery channel, so the upload arrives before the request.
-            if (op == Op.Add || (op == Op.Work && Time.unscaledTime >= nextWorkUpload))
+            if (op == Op.Add || op == Op.Start || op == Op.MixAlchemy || (op == Op.Work && Time.unscaledTime >= nextWorkUpload))
             {
                 CoopPlayerProfiles.UploadNow("craft request");
                 nextWorkUpload = Time.unscaledTime + 5f;
             }
-            using (var writer = new FastBufferWriter(256, Allocator.Temp))
+            using (var writer = new FastBufferWriter(768, Allocator.Temp))
             {
                 writer.WriteValueSafe((int)op);
                 writer.WriteValueSafe(new FixedString64Bytes(WgoId(wgo)));
@@ -336,7 +613,7 @@ namespace GK2Coop
                 writer.WriteValueSafe(count);
                 writer.WriteValueSafe(flag);
                 writer.WriteValueSafe(queueIdx);
-                writer.WriteValueSafe(new FixedString128Bytes(itemId ?? string.Empty));
+                writer.WriteValueSafe(new FixedString512Bytes(itemId ?? string.Empty));
                 netcode.CustomMessagingManager.SendNamedMessage(RequestMessage, NetworkManager.ServerClientId, writer, NetworkDelivery.ReliableSequenced);
             }
             requestsSent++;
@@ -348,13 +625,14 @@ namespace GK2Coop
 
         internal static void ReceiveState(ulong sender, FastBufferReader reader)
         {
-            if (!Enabled || NetworkManager.Singleton == null || NetworkManager.Singleton.IsHost || sender != NetworkManager.ServerClientId)
+            if ((!Enabled && !CoopGardenSync.Enabled) || NetworkManager.Singleton == null || NetworkManager.Singleton.IsHost || sender != NetworkManager.ServerClientId)
             {
                 return;
             }
             try
             {
                 reader.ReadValueSafe(out FixedString64Bytes wgoText);
+                reader.ReadValueSafe(out FixedString128Bytes typeText);
                 reader.ReadValueSafe(out int length);
                 if (length <= 0 || length > 64 * 1024)
                 {
@@ -363,6 +641,7 @@ namespace GK2Coop
                 byte[] compressed = new byte[length];
                 reader.ReadBytesSafe(ref compressed, length);
                 object wgo = FindWgo(wgoText.ToString());
+                if (!(wgo is WgoData data) || data.id != typeText.ToString()) return;
                 object component = wgo == null ? null : CoopDiagnostics.GetMember(wgo, "CraftComponent");
                 if (component == null)
                 {
@@ -372,9 +651,14 @@ namespace GK2Coop
                 applying = true;
                 try
                 {
+                    var craft = (CraftComponent)component;
+                    var priorStatus = craft.Status;
+                    var priorRecipe = craft.CurrentCraftElement?.CraftId;
                     CoopGameSerializer.LazySerializerMethod("DeserializeInto").MakeGenericMethod(component.GetType()).Invoke(null, new[] { component, raw });
                     // Rebinds every queued element to this station and refreshes the recipe cache.
                     component.GetType().GetMethod("Init").Invoke(component, new[] { wgo });
+                    if (priorStatus != craft.Status || priorRecipe != craft.CurrentCraftElement?.CraftId)
+                        GameScene.GetWgoViewGlobal(data.UniqueId)?.DrawWidgets();
                     RaiseProgressChanged(component);
                 }
                 finally
@@ -439,6 +723,7 @@ namespace GK2Coop
                 string stationId = null;
                 foreach (KeyValuePair<string, object> station in SharedStations())
                 {
+                    if (!IsSharedStation(station.Value, out _)) continue;
                     object owner = CoopDiagnostics.GetMember(station.Value, "CraftableObject");
                     if (ReferenceEquals(__instance, CoopDiagnostics.GetMember(owner, "CraftableObjectCraftInventory")))
                     {
@@ -545,7 +830,7 @@ namespace GK2Coop
 
         internal static void ReceiveConsume(ulong sender, FastBufferReader reader)
         {
-            if (!Enabled || NetworkManager.Singleton == null || NetworkManager.Singleton.IsHost || sender != NetworkManager.ServerClientId)
+            if ((!Enabled && !CoopGardenSync.Enabled) || NetworkManager.Singleton == null || NetworkManager.Singleton.IsHost || sender != NetworkManager.ServerClientId)
             {
                 return;
             }
@@ -575,7 +860,7 @@ namespace GK2Coop
         internal static void ReceiveRequest(ulong sender, FastBufferReader reader)
         {
             NetworkManager netcode = NetworkManager.Singleton;
-            if (!Enabled || netcode == null || !netcode.IsHost || sender == netcode.LocalClientId)
+            if ((!Enabled && !CoopGardenSync.Enabled) || netcode == null || !netcode.IsHost || sender == netcode.LocalClientId || !CoopSession.MemberIds.Contains(sender))
             {
                 return;
             }
@@ -587,27 +872,97 @@ namespace GK2Coop
                 reader.ReadValueSafe(out int count);
                 reader.ReadValueSafe(out bool flag);
                 reader.ReadValueSafe(out int queueIdx);
-                reader.ReadValueSafe(out FixedString128Bytes itemText);
+                reader.ReadValueSafe(out FixedString512Bytes itemText);
                 var op = (Op)opValue;
-                object wgo = FindWgo(wgoText.ToString());
-                object component = wgo == null ? null : CoopDiagnostics.GetMember(wgo, "CraftComponent");
-                if (component == null || !IsSharedStation(component, out _))
+                var wgo = FindWgo(wgoText.ToString()) as WgoData;
+                var component = wgo?.CraftComponent;
+                // Learning a recipe can change the station's classification before the next tick.
+                bool changesQueue = op == Op.Start || op == Op.Add;
+                if (!IsHostManaged(component, out _, changesQueue))
                 {
                     log.LogWarning($"Craft sync: client {sender} asked to {op} at an unknown or unshared station {Short(wgoText.ToString())}.");
                     return;
                 }
                 string craftId = craftText.ToString();
+                bool garden = CoopGardenSync.Enabled && CoopGardenSync.IsPlot(wgo);
+                if (garden && op != Op.Work) return; // Plot edits use the dedicated native garden request.
+                bool worldJob = garden || IsAlchemy(wgo) || !IsSharedStation(component, out _);
+                if (worldJob && !CanReach(sender, wgo))
+                {
+                    if (CoopDiagnostics.Detailed && op != Op.Work)
+                        log.LogInfo($"Craft sync: refused {op} {craftId} for client {sender} outside reach of {Short(wgoText.ToString())}.");
+                    return;
+                }
                 switch (op)
                 {
+                    case Op.CollectWell:
+                        if (!IsGardenWell(wgo) || !CanReach(sender, wgo)) return;
+                        var water = wgo.Inventory.Data.RemoveItemFromInventoryById("water");
+                        if (water == null || water.Count == 0) return;
+                        wgo.MakeDrop(water);
+                        CoopContainerSync.PublishNow(wgo.UniqueId.Id);
+                        break;
+                    case Op.MixAlchemy:
+                        if (!IsAlchemy(wgo)) return;
+                        bool mixed = false;
+                        RunAsClient(sender, wgo, "alchemy mix", true,
+                            () => mixed = StartAlchemyMix(wgo, craftId, count));
+                        if (!mixed) return;
+                        break;
                     case Op.Add:
-                        object element = NewCraftElement(craftId, Math.Max(1, count), wgo);
-                        object queued = component.GetType().GetMethod("AddToQueue").Invoke(component, new[] { element, (object)flag, queueIdx });
-                        owners.Remove(queued ?? element);
-                        owners.Add(queued ?? element, new Owner { ClientId = sender });
-                        if (flag)
+                    case Op.Start:
+                        if (CoopZombieSync.IsDedicatedWorkStation(wgo)) return;
+                        if (CoopBodySync.IsResurrection(wgo) && craftId == CoopBodySync.ResurrectionCraft)
                         {
-                            component.GetType().GetMethod("TryContinueFromQueue").Invoke(component, null);
+                            if (op != Op.Start || count != 1 || !CoopBodySync.StartPreparedResurrection(wgo)) return;
+                            break;
                         }
+                        var definition = GameBalance.GetCraftDefBase(craftId);
+                        bool autopsy = IsAutopsyRecipe(wgo, definition);
+                        bool embalm = IsEmbalmRecipe(wgo, definition);
+                        bool workshopArmour = CoopConveyorSync.IsWorkshopArmour(wgo, craftId);
+                        if (count < 1 || count > (worldJob ? 1 : 10000) || queueIdx < -1 || queueIdx > component.CraftElementsQueue.Count ||
+                            (!autopsy && !embalm && !component.AvailableCrafts.Any(recipe => recipe.id == craftId)) ||
+                            (embalm && op != Op.Start) ||
+                            (workshopArmour && (count != 1 || !CanReach(sender, wgo))))
+                        {
+                            if (CoopDiagnostics.Detailed)
+                                log.LogInfo($"Craft sync: refused {op} {craftId} for client {sender} because the recipe or queue entry is unavailable.");
+                            return;
+                        }
+                        if (workshopArmour && (component.CurrentCraftElement?.CraftId == craftId ||
+                            component.CraftElementsQueue.Any(queued => queued.CraftId == craftId)))
+                        {
+                            CoopConveyorSync.StartWorkshopArmourWorker(wgo);
+                            return;
+                        }
+                        bool accepted = false;
+                        RunAsClient(sender, wgo, "craft queue", false, () =>
+                        {
+                            string subject = itemText.ToString();
+                            CraftElementBase element;
+                            if (embalm)
+                            {
+                                var fields = subject.Split('/');
+                                if (fields.Length != 2 || CoopBodySync.BodyIn(wgo)?.UniqueId.Id != fields[0]) return;
+                                element = CoopBodySync.EmbalmElement(wgo, (CraftDef)definition, fields[1]);
+                            }
+                            else element = autopsy ? AutopsyElement(wgo, craftId, subject) : NewCraftElement(craftId, count, wgo, subject);
+                            if (element == null) return;
+                            owners.Add(element, new Owner { ClientId = sender });
+                            var status = component.GetStartCraftStatus(element);
+                            if (WorkerRefused(status) || op == Op.Start && (component.IsStarted || status != CraftStatus.OK))
+                            {
+                                if (CoopDiagnostics.Detailed)
+                                    log.LogInfo($"Craft sync: refused {op} {craftId} for client {sender} ({status}, already started: {component.IsStarted}).");
+                                return;
+                            }
+                            component.AddToQueue(element, flag, queueIdx);
+                            if (flag || op == Op.Start) component.TryContinueFromQueue(op == Op.Start);
+                            accepted = true;
+                        });
+                        if (!accepted) return;
+                        if (workshopArmour) CoopConveyorSync.StartWorkshopArmourWorker(wgo);
                         break;
                     case Op.Remove:
                         var queue = (System.Collections.IList)CoopDiagnostics.GetMember(component, "CraftElementsQueue");
@@ -619,10 +974,40 @@ namespace GK2Coop
                         }
                         break;
                     case Op.Work:
-                        MethodInfo updateManual = component.GetType().GetMethod("UpdateManual", new[] { typeof(int) });
-                        int ticks = Math.Max(1, count);
+                        if (count <= 0 || (worldJob && (craftId != component.CurrentCraftElement?.CraftId || !component.IsManualActualCraftable))) return;
+                        int ticks = worldJob ? Math.Min(count, ConstDef.Get("max_cells_per_one_hit").IntValue) : count;
                         // Ingredients for a craft that starts on this tick are reported by the owner path.
-                        RunAsClient(sender, wgo, "craft work", false, () => updateManual.Invoke(component, new object[] { ticks }));
+                        RunAsClient(sender, wgo, "craft work", false, () =>
+                        {
+                            if (!worldJob || CanUseTool(wgo, component.CurrentCraftElement?.Def))
+                            {
+                                if (CoopBodySync.IsAutopsy(wgo)) CoopBodySync.NoteWork(component.CurrentCraftElement, sender);
+                                component.UpdateManual(ticks);
+                            }
+                        });
+                        break;
+                    case Op.CollectAuto:
+                        if (!CanReach(sender, wgo) || !IsReadyToCollect(wgo) ||
+                            craftId != component.CurrentCraftElement.CraftId)
+                            return;
+                        RunAsClient(sender, wgo, "collect timed craft", false, () =>
+                        {
+                            // Finish from world data so the guest can collect while the host is
+                            // away. Use the same output and worker operations as native Interact2.
+                            bool temporaryWorker = wgo.Worker == null;
+                            if (temporaryWorker) wgo.TrySetWorker(MainGame.PlayerController);
+                            try
+                            {
+                                component.ContinueAutoCraft();
+                                foreach (Item item in wgo.CraftableObjectCraftInventory.Data.RemoveAllItems())
+                                    wgo.MakeDrop(item);
+                                wgo.DropStoredTechPoints();
+                            }
+                            finally
+                            {
+                                if (temporaryWorker) wgo.ClearWorker();
+                            }
+                        });
                         break;
                     case Op.Cancel:
                         if (CoopDiagnostics.GetMember(component, "CurrentCraftElement") != null)
@@ -644,6 +1029,52 @@ namespace GK2Coop
             }
         }
 
+        private static CraftElementBase AutopsyElement(WgoData table, string recipeId, string subject)
+        {
+            var body = CoopBodySync.BodyIn(table);
+            var fields = subject.Split('/');
+            if (body == null || fields.Length != 3 || body.UniqueId.Id != fields[0] || table.CraftComponent.IsStarted ||
+                table.CraftComponent.HasCraftsInQueue || !int.TryParse(fields[2], out int type) || !Enum.IsDefined(typeof(ItemType), type) ||
+                !(GameBalance.GetCraftDefBase(recipeId) is CraftDef recipe) || recipe.autopsyTypeCraft == AutopsyTypeCraft.None) return null;
+            if (recipe.autopsyTypeCraft == AutopsyTypeCraft.ExtractOrgan && !body.Inventory.Any(item => item.id == recipe.autopsyItemId)) return null;
+            var craft = NewCraftElement(recipeId, 1, table);
+            if (recipe.autopsyTypeCraft == AutopsyTypeCraft.PocketExtract)
+            {
+                var organ = body.Inventory.FirstOrDefault(item => item.UniqueId.Id == fields[1]);
+                if (organ == null) return null;
+                craft.SetCustomItems(new List<Item> { organ });
+            }
+            else if (recipe.autopsyTypeCraft == AutopsyTypeCraft.InsertOrgan || recipe.autopsyTypeCraft == AutopsyTypeCraft.ChangeOrgan)
+            {
+                var reagent = new Item(recipe.autopsyItemId);
+                if (!CoopBodySync.CanReplaceOrgan(body, reagent, recipe.autopsyTypeCraft, out var previous)) return null;
+                if (previous != null)
+                {
+                    if (previous.UniqueId.Id != fields[1] || (ItemType)type != reagent.Definition.type) return null;
+                    craft.ParamsData.selectedOrganTypeForChange = (ItemType)type;
+                    craft.SetCustomItems(new List<Item> { previous });
+                }
+                craft.Requirements.Add(new NeedItemData(reagent.id, 1));
+                craft.ParamsData.RecalculateParams(recipe.needItems, MainGame.PlayerController);
+            }
+            return craft;
+        }
+
+        internal static bool CanReach(ulong sender, WgoData wgo)
+        {
+            var player = CoopDropSync.ResolvePlayerDataFor(sender) as PlayerData;
+            return player != null && CoopSceneSync.SceneOf(sender) == wgo.WorldId &&
+                Vector3.Distance(player.position.Value, wgo.Position) <= 8f;
+        }
+
+        private static bool CanUseTool(WgoData wgo, CraftDefBase recipe)
+        {
+            var worker = MainGame.PlayerController;
+            return worker != null && recipe != null && (CoopGardenSync.Enabled && CoopGardenSync.IsPlot(wgo) && recipe.isStarCraft ||
+                worker.GetMasteryLevelForTalentBranch(wgo.Definition.talent, recipe) >= recipe.talentLock) &&
+                worker.HasToolForWork(wgo, recipe);
+        }
+
         /// <summary>
         /// Runs a joiner's action on the host as that joiner, standing at the station, so the game
         /// checks and takes that joiner's items. With <paramref name="reportConsumption"/>, whatever
@@ -651,7 +1082,7 @@ namespace GK2Coop
         /// the queue report through <see cref="RemoveRequirementsPrefix"/> instead, so the two never
         /// both report one removal.
         /// </summary>
-        private static void RunAsClient(ulong clientId, object wgo, string label, bool reportConsumption, Action action)
+        internal static void RunAsClient(ulong clientId, object wgo, string label, bool reportConsumption, Action action)
         {
             object shadow = CoopDropSync.ResolvePlayerDataFor(clientId);
             NetworkManager netcode = NetworkManager.Singleton;
@@ -664,7 +1095,9 @@ namespace GK2Coop
             Dictionary<string, int> before = reportConsumption ? Counts(inventory) : null;
             FieldInfo zoneField = AccessTools.Field(shadow.GetType(), "currentWorldZoneData");
             object previousZone = zoneField?.GetValue(shadow);
-            CoopPlayerContext.Run(shadow, null, label + " by client " + clientId, delegate
+            var worker = CoopToolSync.ResolveController(shadow as PlayerData);
+            if (worker == null) return;
+            CoopPlayerContext.Run(shadow, worker, label + " by client " + clientId, delegate
             {
                 zoneField?.SetValue(shadow, CoopDiagnostics.GetMember(wgo, "WorldZoneData"));
                 try
@@ -824,7 +1257,7 @@ namespace GK2Coop
         /// <summary>Driven from the plugin's one-second poll.</summary>
         internal static void Tick()
         {
-            if (!Enabled || !IsHostWithClients() || Time.unscaledTime < nextBroadcast)
+            if ((!Enabled && !CoopGardenSync.Enabled) || !IsHostWithClients() || Time.unscaledTime < nextBroadcast)
             {
                 return;
             }
@@ -860,7 +1293,7 @@ namespace GK2Coop
             {
                 return;
             }
-            if (!Enabled || !IsHostWithClients())
+            if ((!Enabled && !CoopGardenSync.Enabled) || !IsHostWithClients())
             {
                 broadcastQueue.Clear();
                 return;
@@ -874,9 +1307,13 @@ namespace GK2Coop
                     byte[] raw = Serialize(station.Value);
                     if (!lastSent.TryGetValue(station.Key, out byte[] previous) || !SameBytes(previous, raw))
                     {
-                        lastSent[station.Key] = raw;
-                        SendState(NetworkManager.Singleton, null, station.Key, raw);
+                        var component = (CraftComponent)station.Value;
+                        var wgo = (WgoData)component.CraftableObject;
+                        SendState(NetworkManager.Singleton, null, station.Key, wgo.id, raw);
+                        if (component.HasCraftsInQueue || IsSharedStation(component, out _)) lastSent[station.Key] = raw;
+                        else lastSent.Remove(station.Key);
                     }
+                    if (!IsSharedStation(station.Value, out _)) continue;
                     byte[] inventoryRaw = SerializeInventory(station.Value);
                     if (inventoryRaw != null && (!lastInventorySent.TryGetValue(station.Key, out byte[] priorInventory) || !SameBytes(priorInventory, inventoryRaw)))
                     {
@@ -896,7 +1333,7 @@ namespace GK2Coop
         /// <summary>A joiner's world is the host's save; stations changed since are sent on join.</summary>
         internal static void SendAllTo(ulong clientId)
         {
-            if (!Enabled)
+            if ((!Enabled && !CoopGardenSync.Enabled))
             {
                 return;
             }
@@ -906,12 +1343,12 @@ namespace GK2Coop
                 foreach (KeyValuePair<string, object> station in SharedStations())
                 {
                     byte[] raw = Serialize(station.Value);
-                    lastSent[station.Key] = raw;
-                    SendState(NetworkManager.Singleton, clientId, station.Key, raw);
+                    var wgo = (WgoData)((CraftComponent)station.Value).CraftableObject;
+                    SendState(NetworkManager.Singleton, clientId, station.Key, wgo.id, raw);
+                    if (!IsSharedStation(station.Value, out _)) continue;
                     byte[] inventoryRaw = SerializeInventory(station.Value);
                     if (inventoryRaw != null)
                     {
-                        lastInventorySent[station.Key] = inventoryRaw;
                         SendInventory(NetworkManager.Singleton, clientId, station.Key, inventoryRaw);
                     }
                     sent++;
@@ -924,7 +1361,7 @@ namespace GK2Coop
             }
         }
 
-        private static void SendState(NetworkManager netcode, ulong? target, string wgoId, byte[] raw)
+        private static void SendState(NetworkManager netcode, ulong? target, string wgoId, string objectType, byte[] raw)
         {
             byte[] compressed = Gzip.Compress(raw);
             if (compressed.Length > 60 * 1024)
@@ -932,18 +1369,17 @@ namespace GK2Coop
                 log.LogWarning($"Craft sync: station {Short(wgoId)} state is {compressed.Length} bytes; not sent.");
                 return;
             }
-            using (var writer = new FastBufferWriter(96 + compressed.Length, Allocator.Temp))
+            using (var writer = new FastBufferWriter(224 + compressed.Length, Allocator.Temp))
             {
                 writer.WriteValueSafe(new FixedString64Bytes(wgoId));
+                writer.WriteValueSafe(new FixedString128Bytes(objectType));
                 writer.WriteValueSafe(compressed.Length);
                 writer.WriteBytesSafe(compressed, compressed.Length);
-                // Station states are small, but a long queue can pass one datagram.
-                NetworkDelivery delivery = compressed.Length > 1000 ? NetworkDelivery.ReliableFragmentedSequenced : NetworkDelivery.ReliableSequenced;
                 foreach (ulong clientId in netcode.ConnectedClientsIds)
                 {
                     if (clientId != netcode.LocalClientId && (!target.HasValue || target.Value == clientId))
                     {
-                        netcode.CustomMessagingManager.SendNamedMessage(StateMessage, clientId, writer, delivery);
+                        netcode.CustomMessagingManager.SendNamedMessage(StateMessage, clientId, writer, NetworkDelivery.ReliableFragmentedSequenced);
                     }
                 }
             }
@@ -1001,7 +1437,10 @@ namespace GK2Coop
                 foreach (WgoData wgo in scene.wgoDataList)
                 {
                     CraftComponent component = wgo == null ? null : wgo.CraftComponent;
-                    if (component != null && IsSharedStation(component, out _))
+                    if (component == null) continue;
+                    if (Enabled && IsSharedStation(component, out _) ||
+                        ((component.HasCraftsInQueue || lastSent.ContainsKey(wgo.UniqueId.Id)) &&
+                        (CoopGardenSync.Enabled && CoopGardenSync.IsPlot(wgo) || Enabled && IsWorldJob(component, wgo))))
                     {
                         yield return new KeyValuePair<string, object>(WgoId(wgo), component);
                     }
@@ -1016,18 +1455,32 @@ namespace GK2Coop
         /// constructor (id, count, params) leaves the requirement list empty, and a craft built
         /// that way consumes nothing — the first version handed joiners free crafts.
         /// </summary>
-        private static object NewCraftElement(string craftId, int count, object wgo)
+        private static CraftElement NewCraftElement(string craftId, int count, WgoData wgo, string subject = "")
         {
-            Type paramsType = Plugin.FindGameType("CraftParamsData");
-            object parameters = Activator.CreateInstance(paramsType, craftId, wgo, Enum.ToObject(paramsType.GetNestedType("CraftParamsType"), 0), -1);
-            object definition = AccessTools.Method(Plugin.FindGameType("GameBalance"), "GetCraftDefBase", new[] { typeof(string) }).Invoke(null, new object[] { craftId });
-            if (definition == null)
+            var definition = GameBalance.GetCraftDefBase(craftId);
+            if (definition == null) return null;
+            var parameters = new CraftParamsData(craftId, wgo);
+            var needs = new List<NeedItemData>(definition.needItems);
+            if (subject.Length > 0)
             {
-                throw new InvalidOperationException("unknown craft " + craftId);
+                var selections = subject.Split('/');
+                int next = 0;
+                for (int i = 0; i < needs.Count; i++)
+                {
+                    var need = needs[i];
+                    if (!need.IsGroup) continue;
+                    if (next == selections.Length) return null;
+                    string item = selections[next++];
+                    if (item == need.id) continue;
+                    if (!need.TryGetGroupItemDefs(out var options) || !options.Any(option => option.id == item)) return null;
+                    needs[i] = new NeedItemData(item, need.count);
+                }
+                if (next != selections.Length) return null;
+                parameters.RecalculateParams(needs, MainGame.PlayerController);
             }
-            Type needList = typeof(List<>).MakeGenericType(Plugin.FindGameType("NeedItemData"));
-            object needs = Activator.CreateInstance(needList, CoopDiagnostics.GetMember(definition, "needItems"));
-            return Activator.CreateInstance(Plugin.FindGameType("CraftElement"), craftId, count, needs, parameters);
+            return definition is CraftDef { isConveyorCraft: true }
+                ? new ConveyorCraftElement(craftId, count, needs, parameters)
+                : new CraftElement(craftId, count, needs, parameters);
         }
 
         private static int QueueIndex(object component, object element)

@@ -79,6 +79,7 @@ namespace GK2Coop
             if (changed && log != null && !string.IsNullOrEmpty(Detail))
             {
                 log.LogInfo("Session status: " + phase + " — " + Detail);
+                CoopIncidentTimeline.Record("Connection: " + phase + " — " + Detail);
             }
         }
 

@@ -1,0 +1,74 @@
+function Wait-ForRule([int]$seconds, [scriptblock]$condition) {
+    $deadline = (Get-Date).AddSeconds($seconds)
+    do {
+        if (& $condition) { return $true }
+        Start-Sleep -Milliseconds 300
+    } while ((Get-Date) -lt $deadline)
+    return $false
+}
+
+foreach ($peer in 0,1) {
+    Probe $peer close-windows | Out-Null
+    Check ((Probe $peer 'inventory-rules|backpack') -match 'slots=20\b') "Peer $peer starts with the native 20 slots"
+    Probe $peer 'world-ui|click' | Out-Null
+}
+Start-Sleep -Seconds 1
+Check ((Probe 0 'world-ui|choose|World settings') -match 'chose') 'The host opens World settings'
+Check ((Probe 1 'world-ui|choose|World rules') -match 'chose') 'The guest opens read-only World rules'
+Start-Sleep -Seconds 1
+foreach ($peer in 0,1) { Probe $peer 'world-ui|choose|Player' | Out-Null }
+Check (Wait-ForRule 5 { (Probe 0 'world-ui|inspect') -match 'Inventory slots \(20\).*Shift-to-run speed.*Item stack limits' }) 'The Player tab shows capacity, sprint speed and the stack editor'
+Check ((Probe 1 'world-ui|choose|Apply') -match 'no Apply') 'A guest cannot edit inventory settings'
+foreach ($peer in 0,1) { Probe $peer 'world-ui|choose|Item stack limits' | Out-Null }
+Check (Wait-ForRule 4 { (Probe 0 'world-ui|inspect') -match 'Find an item.*1 / (?:[2-9]|\d{2,})\b' }) 'The item list can be searched and browsed across pages'
+Probe 0 'inventory-rules|filter|1h_stone' | Out-Null
+$native = [regex]::Match((Probe 0 'inventory-rules|stack|1h_stone'), '(?m)^STACK (.*?) native=(\d+)').Groups
+$button = $native[1].Value + ' ×' + $native[2].Value
+Check ((Probe 0 "world-ui|choose|$button") -match 'chose') 'The host opens the native stone stack entry'
+Check (Wait-ForRule 5 { (Probe 0 'world-ui|inspect') -match 'Default stack limit.*<Apply>' }) 'The stone editor shows the native value and an Apply control'
+Probe 0 "shot|$evidence\stack-editor.png" | Out-Null
+foreach ($peer in 0,1) { Probe $peer 'world-ui|close' | Out-Null }
+
+Check ((Probe 1 'inventory-rules|stack|1h_stone|99') -match 'set=False') 'The guest cannot set a stack limit'
+Check ((Probe 0 'inventory-rules|stack|1h_stone|1') -match 'set=True') 'Host can reduce a material to one per stack'
+Check ((Probe 0 'inventory-rules|stack|stick|125') -match 'set=True') 'Host can separately raise the stick limit'
+foreach ($peer in 0,1) {
+    Check (Wait-ForRule 5 { (Probe $peer 'inventory-rules|stack|1h_stone') -match 'live=1\b' -and
+                            (Probe $peer 'inventory-rules|stack|stick') -match 'live=125\b' }) "Peer $peer uses both distinct per-item limits"
+    Check ((Probe $peer 'inventory-rules|legacy|1h_stone') -match 'added=True stacks=15,1,1,1 unique=4') "Peer $peer keeps the old stack and splits new items without duplicating identities"
+}
+
+Check ((Probe 0 'world-option|InventorySlots|30') -match 'set=True') 'The host raises backpack capacity'
+foreach ($peer in 0,1) {
+    Check (Wait-ForRule 7 { (Probe $peer 'inventory-rules|backpack') -match 'slots=30\b' }) "Peer $peer expands to 30 slots"
+    Check ((Probe $peer 'inventory-rules|bag-add|1h_stone|5') -match 'added=True') "Peer $peer fills five single-stone slots"
+}
+Check ((Probe 0 'world-option|InventorySlots|2') -match 'set=True') 'The host lowers backpack capacity below what is occupied'
+foreach ($peer in 0,1) {
+    Check (Wait-ForRule 8 {
+        $bag = Probe $peer 'inventory-rules|backpack'
+        $bag -match 'slots=(\d+) occupied=\1\b' -and [int]$Matches[1] -ge 5
+    }) "Peer $peer keeps every occupied slot after reducing capacity"
+    Probe $peer 'inventory-rules|bag-remove|1h_stone|5' | Out-Null
+    Check (Wait-ForRule 8 {
+        $bag = Probe $peer 'inventory-rules|backpack'
+        $bag -match 'slots=2\b|slots=(\d+) occupied=\1\b' -and $bag -notmatch 'slots=(?:[5-9]|[1-9][0-9])\b'
+    }) "Peer $peer shrinks as slots empty"
+}
+
+Check ((Probe 0 'world-option|SprintSpeed|175') -match 'set=True') 'The host configures sprint to 175 percent'
+foreach ($peer in 0,1) {
+    Check (Wait-ForRule 5 { (Probe $peer 'world-option|SprintSpeed') -match 'SprintSpeed=175' }) "Peer $peer receives the sprint setting"
+    Check ((Probe $peer 'inventory-rules|sprint|True') -match 'before=1.00 during=1.75 after=1.00') "Peer $peer gets the configured sprint factor and restores its modifier after moving"
+    Check ((Probe $peer 'inventory-rules|sprint|False') -match 'before=1.00 during=1.00 after=1.00') "Peer $peer walks at its normal speed without Shift"
+}
+
+Probe 0 'world-option-reload' | Out-Null
+Check (Wait-ForRule 5 { (Probe 0 'inventory-rules|stack|1h_stone') -match 'live=1\b' -and
+                        (Probe 0 'world-option|InventorySlots') -match 'InventorySlots=2\b' }) 'The host reloads both saved inventory settings'
+Probe 0 "inventory-rules|stack|1h_stone|$($native[2].Value)" | Out-Null
+Probe 0 'world-option|InventorySlots|0' | Out-Null
+foreach ($peer in 0,1) {
+    Check (Wait-ForRule 8 { (Probe $peer 'inventory-rules|backpack') -match 'slots=20\b' -and
+                            (Probe $peer 'inventory-rules|stack|1h_stone') -match 'native=(\d+) live=\1\b' }) "Peer $peer restores the native backpack and stone stack limit"
+}

@@ -136,7 +136,12 @@ function Start-TestGame([string]$Path) {
     Assert-TestInstall $Path
     $env:GK2COOP_TEST_QUIET = '1'
     $exe = Join-Path $Path 'GraveyardKeeper2.exe'
-    $id = [GK2CoopTestWindowGuard]::StartOnPrivateDesktop($exe, $Path, '-screen-fullscreen 0 -screen-width 640 -screen-height 360 -window-mode windowed')
+    $logDirectory = Join-Path $Path 'GK2Coop-Artifacts'
+    New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
+    $unityLog = Join-Path $logDirectory 'Player-test.log'
+    $arguments = '-screen-fullscreen 0 -screen-width 640 -screen-height 360 -window-mode windowed -logFile "' + $unityLog + '"'
+    if ($env:GK2COOP_TEST_HEADLESS -eq '1') { $arguments += ' -batchmode -nographics' }
+    $id = [GK2CoopTestWindowGuard]::StartOnPrivateDesktop($exe, $Path, $arguments)
     $process = Get-Process -Id $id
     $null = $script:TestWindowGuards.Add([GK2CoopTestWindowGuard]::new($process.Id))
     try { $process.PriorityClass = [Diagnostics.ProcessPriorityClass]::BelowNormal } catch { }

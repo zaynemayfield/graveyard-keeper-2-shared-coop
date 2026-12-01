@@ -1,12 +1,17 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using BepInEx.Logging;
+using Cysharp.Threading.Tasks;
+using HarmonyLib;
+using LazyBearTechnology;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
@@ -35,6 +40,27 @@ namespace GK2Coop
         internal const string AckMessage = "GK2Coop.BootstrapAck.v1";
         internal const string ErrorMessage = "GK2Coop.BootstrapError.v1";
 
+        internal const string QueuedMessage = "GK2Coop.BootstrapQueued.v1";
+        internal const string SavedOutsideRest = "gk2coop_saved_outside_rest";
+        internal const string LastSaveMessage = "GK2Coop.LastSave.v1";
+        private const float OutboundIdleSeconds = 25f;
+        private static readonly List<ulong> waiting = new List<ulong>();
+        private static DateTime? lastHostSaveUtc;
+        private static float nextSaveCheck, receivedSaveAt;
+        private static int receivedSaveAge = -1;
+        private static bool quittingAfterSave;
+        internal static void ResetHostQueue()
+        {
+            outbound = null;
+            waiting.Clear();
+            lastHostSaveUtc = null;
+            nextSaveCheck = receivedSaveAt = 0f;
+            receivedSaveAge = -1;
+            quittingAfterSave = false;
+        }
+
+        internal static ulong[] QueuedPlayers() => waiting.ToArray();
+        internal static ulong? CopyingPlayer => outbound?.ClientId;
         private const int ChunkSize = 1024;
         private const int MaxCompressedBytes = 32 * 1024 * 1024;
         private const int MaxRawBytes = 128 * 1024 * 1024;
@@ -47,6 +73,10 @@ namespace GK2Coop
         private static float lastActivity;
         private static float lastRequest;
         private static int connectRetries;
+        private static bool loadingNorthernDependency;
+        private static GameSave northernJoinPending;
+        internal static bool AwaitingNorthernLanding =>
+            northernJoinPending != null && ReferenceEquals(northernJoinPending, MainGame.Instance?.GameSave);
         // One more try when the host does not answer: a connection can come up silent (seen once over
         // Steam after a crash: both sides connected, no message either way); a fresh one gets through.
         private const int ConnectRetries = 1;
@@ -58,6 +88,14 @@ namespace GK2Coop
         private static int nextReceivedChunk;
         private static string importedSlot;
         private static Outbound outbound;
+        internal static string OutboundStatus()
+        {
+            var transfer = outbound;
+            var net = NetworkManager.Singleton;
+            if (transfer == null || net?.IsHost != true || !net.ConnectedClientsIds.Contains(transfer.ClientId)) return string.Empty;
+            int chunks = (transfer.Compressed.Length + ChunkSize - 1) / ChunkSize;
+            return L.F("Sending world to {0}: {1}%", CoopRecovery.Name(transfer.ClientId), Math.Min(100, transfer.Acked * 100 / Math.Max(1, chunks)));
+        }
         private static float receivedStartedAt;
 
         private sealed class Outbound
@@ -73,6 +111,7 @@ namespace GK2Coop
             /// <summary>Chunks the joiner has confirmed, in order.</summary>
             internal int Acked;
             internal float LastProgress;
+            internal float LastAck;
         }
 
         /// <summary>
@@ -131,11 +170,157 @@ namespace GK2Coop
                 MethodInfo save = typeof(SaveSystem).GetMethods(BindingFlags.Static | BindingFlags.Public)
                     .First(m => m.Name == "Save" && m.GetParameters().Length >= 3 && m.GetParameters()[0].ParameterType == typeof(SaveSlotData));
                 harmony.Patch(save, prefix: new HarmonyLib.HarmonyMethod(typeof(CoopSaveBootstrap), nameof(JoinerSavePrefix)));
+                // Vanilla saves usually happen at home: Continue hard-codes RuinedTemple. The
+                // initial host save can be in Prison, and a world copy can be in any loaded area.
+                harmony.Patch(HarmonyLib.AccessTools.Method(typeof(MainGame), nameof(MainGame.ContinueGame)),
+                    transpiler: new HarmonyLib.HarmonyMethod(typeof(CoopSaveBootstrap), nameof(ContinueSceneTranspiler)));
+                harmony.Patch(AccessTools.Method(typeof(MainGame), nameof(MainGame.LoadGameScene)),
+                    prefix: new HarmonyMethod(typeof(CoopSaveBootstrap), nameof(LoadOpeningScenesPrefix)));
+                var replayRest = AccessTools.Field(typeof(MainGame), "replayAfterSleepOnLoad");
+                if (replayRest != null) MainGame.OnGameStarted += () => CheckRestReplay(replayRest);
             }
             catch (Exception ex)
             {
                 log.LogWarning("Save bootstrap: could not keep world copies out of Continue: " + ex.Message);
             }
+        }
+
+        private static System.Collections.Generic.IEnumerable<CodeInstruction> ContinueSceneTranspiler(System.Collections.Generic.IEnumerable<CodeInstruction> instructions)
+        {
+            var getter = AccessTools.PropertyGetter(typeof(MainGame), nameof(MainGame.EntrySceneToLoad));
+            int replaced = 0;
+            foreach (var instruction in instructions)
+            {
+                if (!instruction.Calls(getter)) { yield return instruction; continue; }
+                var argument = new CodeInstruction(OpCodes.Ldarg_2); // ContinueGame(slot, gameSave)
+                argument.labels.AddRange(instruction.labels);
+                argument.blocks.AddRange(instruction.blocks);
+                yield return argument;
+                yield return new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(CoopSaveBootstrap), nameof(SavedEntryScene)));
+                replaced++;
+            }
+            if (replaced != 1) throw new InvalidOperationException("The saved-scene load patch no longer matches MainGame.ContinueGame.");
+        }
+
+        private static string SavedEntryScene(GameSave gameSave)
+        {
+            string scene = gameSave?.playerData?.currentGameSceneId;
+            bool known = !string.IsNullOrEmpty(scene) && MainGame.Instance.gameSceneConfigs.Any(s => s != null && s.name == scene);
+            // The prison script spawns its workable coffin and Larry into RuinedTemple. Native
+            // new games keep that base world loaded alongside the prison and north temple.
+            string selected = known && scene != "Prison" ? scene : MainGame.EntrySceneToLoad;
+            log.LogInfo("Loading saved world in '" + selected + "' (recorded scene '" + scene + "').");
+            return selected;
+        }
+
+        private static void CheckRestReplay(FieldInfo replayRest)
+        {
+            var game = MainGame.Instance;
+            var player = game?.GameSave?.playerData;
+            if (player == null) return;
+            bool manualSave = player.GetResInt(SavedOutsideRest) > 0;
+            bool worldCopy = WorldCopyName.IsMatch(game.SaveSlotData?.slotName ?? string.Empty);
+            if (manualSave) player.SetRes(SavedOutsideRest, 0);
+            if ((!manualSave && !worldCopy) || replayRest.GetValue(game) is not true) return;
+
+            // Native Continue assumes the save was taken before the wake-up trigger. Live world
+            // copies already contain the host's progress, and manual saves do not spend a night.
+            replayRest.SetValue(game, false);
+            if (CoopDiagnostics.Detailed)
+                log.LogInfo(worldCopy ? "World copy: skipped the startup rest trigger already applied by the host." :
+                    "Manual save: skipped the startup rest trigger because the host saved while awake.");
+        }
+
+        private static bool LoadOpeningScenesPrefix(MainGame __instance, ref bool isNewGame, ref UniTask __result)
+        {
+            if (loadingNorthernDependency) return true;
+            bool joiningCopy = WorldCopyName.IsMatch(__instance.SaveSlotData?.slotName ?? string.Empty);
+            CoopDropSync.PrepareTechDropsForLoad(__instance.GameSave?.worldData, joiningCopy, Plugin.Instance?.HostingConfigured == true);
+            // This flag only controls additional scene loading in LoadGameScene; it does not
+            // restart quests or turn a continued save into a new game.
+            if (MainGame.PlayerData?.currentGameSceneId == "Prison") isNewGame = true;
+            if (!joiningCopy || MainGame.PlayerData?.currentGameSceneId != "NorthRuinedTemple") return true;
+            __result = LoadNorthernWorldCopy(__instance);
+            return false;
+        }
+
+        private static async UniTask LoadNorthernWorldCopy(MainGame game)
+        {
+            GameSave save = game.GameSave;
+            northernJoinPending = save;
+            Vector3 requested = save.playerData.position.Value;
+            var controller = MainGame.PlayerController;
+            var body = controller.PhysicalBody;
+            bool allowInput = controller.IsControlEnabledByType(TakenControlType.BySelf);
+            bool allowPhysics = body.IsDynamicFlagSet(PlayerDynamicType.ByMovementComponent);
+            bool loaded = false;
+            try
+            {
+                controller.SetControlTakenType(TakenControlType.BySelf, false);
+                body.SetNonKinematicFlag(PlayerDynamicType.ByMovementComponent, false);
+                controller.SetDisabledStateType(DisabledStateType.BySceneLoading, false);
+                log.LogInfo("Join: loading the base terrain before NorthRuinedTemple.");
+                await LazySingleton<GameSceneManager>.Instance.LoadSceneAsync(MainGame.EntrySceneToLoad);
+                UniTask north;
+                loadingNorthernDependency = true;
+                try { north = game.LoadGameScene(false); }
+                finally { loadingNorthernDependency = false; }
+                await north;
+
+                if (!ReferenceEquals(save, game.GameSave) || GameShutdown.IsRequested) return;
+                float deadline = Time.realtimeSinceStartup + 4f;
+                Vector3 ground;
+                while (!TryNorthernLanding(requested, out ground))
+                {
+                    if (Time.realtimeSinceStartup >= deadline)
+                        throw new InvalidOperationException("No safe ground at the Northern Ruined Temple join position.");
+                    await UniTask.NextFrame();
+                    if (!ReferenceEquals(save, game.GameSave) || GameShutdown.IsRequested) return;
+                }
+                controller.SetPosition(ground, updateWispWgoData: false);
+                loaded = true;
+                log.LogInfo("Join: verified a grounded NorthRuinedTemple landing at " + ground.ToString("F2") + ".");
+            }
+            catch (OperationCanceledException) when (GameShutdown.IsRequested) { throw; }
+            catch (Exception ex)
+            {
+                if (!ReferenceEquals(save, game.GameSave) || GameShutdown.IsRequested) return;
+                Fail(L.F("Could not load the host's world: {0}", Plugin.Unwrap(ex).Message));
+                ReturnFromFailedNorthernJoin(game, save).Forget();
+            }
+            finally
+            {
+                if (loaded)
+                {
+                    northernJoinPending = null;
+                    body.SetNonKinematicFlag(PlayerDynamicType.ByMovementComponent, allowPhysics);
+                    controller.SetControlTakenType(TakenControlType.BySelf, allowInput);
+                }
+            }
+        }
+
+        private static bool TryNorthernLanding(Vector3 requested, out Vector3 position)
+        {
+            position = requested;
+            const int groundLayers = 6144; // Native PlayerPhysicalBody ground and terrain layers.
+            if (Physics.Raycast(requested + Vector3.up * 0.75f, Vector3.down, out RaycastHit hit, 2.25f,
+                groundLayers, QueryTriggerInteraction.Ignore) && hit.normal.y >= 0.5f)
+            {
+                position.y = Mathf.Max(requested.y, hit.point.y + 0.05f);
+                return true;
+            }
+            // A saved point at a terrain seam may be outside the collider by a small amount.
+            // Only use the native capsule search after validating its result near the original height.
+            return SpecialPhysicsCastUtils.GetLandPositionByCapsule(requested, Vector2.down, 2f, 0.25f, 1.5f, out position) &&
+                   Mathf.Abs(position.y - requested.y) <= 1.5f;
+        }
+
+        private static async UniTask ReturnFromFailedNorthernJoin(MainGame game, GameSave save)
+        {
+            // Let the native load pipeline finish unwinding before going back to the menu.
+            await UniTask.NextFrame();
+            if (ReferenceEquals(save, game.GameSave) && !GameShutdown.IsRequested)
+                game.GoToMenu();
         }
 
         /// <summary>Continue opens the world copy while it is being opened, or a slot a test asked for; otherwise the game's choice.</summary>
@@ -261,6 +446,7 @@ namespace GK2Coop
 
             hostAddress = address;
             hostPort = port;
+            northernJoinPending = null;
             importedSlot = null;
             menuWaitSince = -1f;
             closedOverMenu = false;
@@ -284,7 +470,23 @@ namespace GK2Coop
         internal static void Tick()
         {
             NetworkManager netcode = NetworkManager.Singleton;
-            if (outbound != null) PumpOutbound(netcode);
+            if (netcode?.IsHost == true && netcode.IsListening)
+            {
+                if (Time.unscaledTime >= nextSaveCheck)
+                {
+                    nextSaveCheck = Time.unscaledTime + 1f;
+                    RefreshLastSave(netcode);
+                }
+                if (outbound != null) PumpOutbound(netcode);
+                waiting.RemoveAll(id => !netcode.ConnectedClientsIds.Contains(id));
+                if (outbound == null && waiting.Count > 0)
+                {
+                    ulong next = waiting[0];
+                    waiting.RemoveAt(0);
+                    StartOutbound(netcode, next);
+                    for (int i = 0; i < waiting.Count; i++) SendQueuePosition(netcode, waiting[i], i + 1);
+                }
+            }
             if (stage == Stage.Failed && CoopSession.SuppressHello &&
                 (netcode == null || (!netcode.IsListening && !netcode.ShutdownInProgress)))
             {
@@ -376,6 +578,13 @@ namespace GK2Coop
                 outbound = null;
                 return;
             }
+            if (Time.unscaledTime - transfer.LastAck >= OutboundIdleSeconds)
+            {
+                outbound = null;
+                SendBootstrapError(netcode, transfer.ClientId, "The host stopped sending the world. Check the connection and try again.");
+                log.LogWarning("Expired a world copy with no acknowledged progress for client " + transfer.ClientId + ".");
+                return;
+            }
             int chunks = (transfer.Compressed.Length + ChunkSize - 1) / ChunkSize;
             if (transfer.Acked >= chunks)
             {
@@ -408,6 +617,160 @@ namespace GK2Coop
             }
         }
 
+        /// <summary>A new host needs a normal slot before a joiner can import its world.</summary>
+        internal static void EnsureHostSave()
+        {
+            var game = MainGame.Instance;
+            var slot = game?.SaveSlotData;
+            string name = slot?.slotName;
+            if (game?.GameSave == null || string.IsNullOrEmpty(name) || !Regex.IsMatch(name, @"^[A-Za-z0-9_-]{1,80}$"))
+                throw new InvalidOperationException(L.T("The host has no loaded save slot. Save the game first, then retry."));
+            string folder = SaveSystem.SaveFolder;
+            if (File.Exists(Path.Combine(folder, name + ".dat")) && File.Exists(Path.Combine(folder, name + ".info"))) return;
+
+            CoopStatus.Set(CoopPhase.Hosting, L.T("Creating the first save so friends can join…"));
+            // Use the same synchronous save path as sleep, before starting the listener. This
+            // preserves game metadata and avoids advancing the day just to create a joinable slot.
+            bool saved = SaveWhileAwake(slot, game.GameSave);
+            name = slot.slotName; // The game may assign a new name while converting a demo slot.
+            if (!saved || !File.Exists(Path.Combine(folder, name + ".dat")) || !File.Exists(Path.Combine(folder, name + ".info")))
+                throw new IOException(L.T("The first host save failed. Check free disk space and save-folder permissions, then try hosting again."));
+            log.LogInfo("Created the first host save in slot '" + name + "' before opening the session.");
+        }
+
+        private static bool SaveWhileAwake(SaveSlotData slot, GameSave world)
+        {
+            var player = world.playerData;
+            float before = player.GetRes(SavedOutsideRest);
+            bool saved = false;
+            player.SetRes(SavedOutsideRest, 1);
+            try { SaveSystem.Save(slot, world, () => saved = true); }
+            finally { player.SetRes(SavedOutsideRest, before); }
+            return saved;
+        }
+
+        private static DateTime? ReadLastSave()
+        {
+            string name = MainGame.Instance?.SaveSlotData?.slotName;
+            if (!IsHostSaveName(name)) return null;
+            string folder = SaveSystem.SaveFolder;
+            string info = Path.Combine(folder, name + ".info");
+            // The game writes metadata only after writing the world data.
+            if (!File.Exists(Path.Combine(folder, name + ".dat")) || !File.Exists(info)) return null;
+            return File.GetLastWriteTimeUtc(info);
+        }
+
+        private static bool IsHostSaveName(string name) =>
+            !string.IsNullOrEmpty(name) && Regex.IsMatch(name, @"^[A-Za-z0-9_-]{1,80}$") && !WorldCopyName.IsMatch(name);
+
+        private static int AgeOf(DateTime? saved) =>
+            saved.HasValue ? (int)Math.Min(int.MaxValue, Math.Max(0, (DateTime.UtcNow - saved.Value).TotalSeconds)) : -1;
+
+        internal static string LastSaveText()
+        {
+            bool host = NetworkManager.Singleton?.IsHost == true;
+            int age = host ? AgeOf(lastHostSaveUtc) : receivedSaveAge;
+            if (age < 0) return L.T("Last save time unavailable");
+            double seconds = host ? age : age + (double)(Time.unscaledTime - receivedSaveAt);
+            if (seconds < 60) return L.T("World saved just now");
+            if (seconds < 3600) return L.F("World saved {0} min ago", (int)(seconds / 60));
+            if (seconds < 86400) return L.F("World saved {0} h ago", (int)(seconds / 3600));
+            return L.F("World saved {0} d ago", (int)(seconds / 86400));
+        }
+
+        private static void RefreshLastSave(NetworkManager net)
+        {
+            try
+            {
+                DateTime? saved = ReadLastSave();
+                if (saved == lastHostSaveUtc) return;
+                lastHostSaveUtc = saved;
+                foreach (ulong id in CoopSession.MemberIds)
+                    if (id != net.LocalClientId) SendLastSave(net, id, AgeOf(saved));
+            }
+            catch (Exception ex) { log.LogWarning("Could not read the host save time: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        internal static void SendLastSaveTo(ulong id)
+        {
+            var net = NetworkManager.Singleton;
+            if (net?.IsHost == true) SendLastSave(net, id, AgeOf(lastHostSaveUtc));
+        }
+
+        private static void SendLastSave(NetworkManager net, ulong id, int age)
+        {
+            using (var writer = new FastBufferWriter(sizeof(int), Allocator.Temp))
+            {
+                writer.WriteValueSafe(age);
+                net.CustomMessagingManager.SendNamedMessage(LastSaveMessage, id, writer, NetworkDelivery.ReliableSequenced);
+            }
+        }
+
+        internal static void ReceiveLastSave(ulong sender, FastBufferReader reader)
+        {
+            var net = NetworkManager.Singleton;
+            if (net?.IsListening != true || net.IsHost || sender != NetworkManager.ServerClientId) return;
+            try
+            {
+                reader.ReadValueSafe(out int age);
+                if (age < -1) return;
+                receivedSaveAge = age;
+                receivedSaveAt = Time.unscaledTime;
+            }
+            catch (Exception ex) { log.LogWarning("Host save time: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        internal static bool SaveHostWorld(bool quit = false)
+        {
+            var net = NetworkManager.Singleton;
+            if (net?.IsListening != true || !net.IsHost || quittingAfterSave) return false;
+            try
+            {
+                var game = MainGame.Instance;
+                var slot = game?.SaveSlotData;
+                string name = slot?.slotName;
+                if (game?.GameSave == null || !IsHostSaveName(name))
+                {
+                    CoopStatus.Announce(L.T("No host save slot is available."), true);
+                    return false;
+                }
+
+                var controller = MainGame.PlayerController;
+                var energy = game.GameSave.playerData?.energySystem;
+                if (game.gameState != MainGame.GameState.InGame || controller == null || CoopSceneShare.StoryOwnsScreen ||
+                    GameUi.InCinematic || !controller.IsControlEnabledByType(TakenControlType.ByFlow) ||
+                    !controller.IsControlEnabledByType(TakenControlType.ByTeleport) ||
+                    !controller.IsControlEnabledByType(TakenControlType.BySceneLoading) ||
+                    !controller.IsControlEnabledByType(TakenControlType.ByDeath) ||
+                    energy?.IsSleeping == true || energy?.IsInTransitionBetweenSleep == true)
+                {
+                    CoopStatus.Announce(L.T("Wait for the current scene or transition to finish before saving."), true);
+                    return false;
+                }
+
+                bool saved = SaveWhileAwake(slot, game.GameSave);
+                string folder = SaveSystem.SaveFolder;
+                if (!saved || !File.Exists(Path.Combine(folder, slot.slotName + ".dat")) ||
+                    !File.Exists(Path.Combine(folder, slot.slotName + ".info")))
+                    throw new IOException("The game did not write both parts of the host save.");
+                log.LogInfo("Saved the co-op world to host slot '" + slot.slotName + "'.");
+                RefreshLastSave(net);
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning("Could not save the co-op world: " + Plugin.Unwrap(ex).Message);
+                CoopStatus.Announce(L.T("Could not save the world. Check disk space and save-folder permissions."), true);
+                return false;
+            }
+            CoopStatus.Announce(L.T("World saved. Use Continue to resume from this save."));
+            if (quit)
+            {
+                quittingAfterSave = true;
+                MainGame.Instance.GoToMenu();
+            }
+            return true;
+        }
+
         internal static void ReceiveRequest(ulong sender, FastBufferReader reader)
         {
             NetworkManager netcode = NetworkManager.Singleton;
@@ -416,17 +779,51 @@ namespace GK2Coop
             {
                 reader.ReadValueSafe(out int protocol);
                 // The joiner shows this in its own language with both versions (Explain); older joiners show it as it is.
+                if (netcode.ConnectedClientsIds.Count > CoopPartyRules.MaxPlayers) throw new InvalidOperationException("The party is full.");
                 if (protocol != CoopSession.ProtocolVersion) throw new InvalidOperationException("Both players need the same co-op mod version. The host has " + Plugin.Version + ".");
                 if (outbound != null && outbound.ClientId == sender)
                 {
-                    // The joiner starts receiving from the first chunk again.
-                    outbound.NextChunk = 0;
-                    outbound.Acked = 0;
-                    outbound.LastProgress = Time.unscaledTime;
+                    // A repeated menu request must not reset an in-flight copy.
                     SendMeta(outbound);
                     return;
                 }
-                if (outbound != null) throw new InvalidOperationException("The host is already sending a save to another player.");
+                if (outbound != null || waiting.Count > 0)
+                {
+                    if (!waiting.Contains(sender)) waiting.Add(sender);
+                    SendQueuePosition(netcode, sender, waiting.IndexOf(sender) + 1);
+                    return;
+                }
+                StartOutbound(netcode, sender);
+            }
+            catch (Exception ex) { SendBootstrapError(netcode, sender, Plugin.Unwrap(ex).Message); }
+        }
+
+        private static void SendQueuePosition(NetworkManager netcode, ulong sender, int position)
+        {
+            using (var writer = new FastBufferWriter(8, Allocator.Temp))
+            {
+                writer.WriteValueSafe(position);
+                netcode.CustomMessagingManager.SendNamedMessage(QueuedMessage, sender, writer, NetworkDelivery.ReliableSequenced);
+            }
+        }
+
+        internal static void ReceiveQueued(ulong sender, FastBufferReader reader)
+        {
+            if (sender != NetworkManager.ServerClientId || stage != Stage.Requesting) return;
+            try
+            {
+                reader.ReadValueSafe(out int position);
+                if (position < 1 || position > 8) return;
+                lastActivity = Time.unscaledTime;
+                CoopStatus.Set(CoopPhase.Connecting, L.F("Waiting for a world copy. Queue position {0}.", position));
+            }
+            catch (Exception ex) { log.LogWarning("Invalid world-copy queue position: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        private static void StartOutbound(NetworkManager netcode, ulong sender)
+        {
+            try
+            {
                 object mainGame = CoopDiagnostics.GetStatic(Plugin.FindGameType("MainGame"), "Instance");
                 object slot = CoopDiagnostics.GetMember(mainGame, "SaveSlotData");
                 string slotName = Convert.ToString(CoopDiagnostics.GetMember(slot, "slotName"));
@@ -450,7 +847,8 @@ namespace GK2Coop
                 outbound = new Outbound
                 {
                     ClientId = sender, TransferId = Environment.TickCount, Compressed = compressed,
-                    RawLength = raw.Length, Hash = Hash(raw), Info = info
+                    RawLength = raw.Length, Hash = Hash(raw), Info = info,
+                    LastAck = Time.unscaledTime, LastProgress = Time.unscaledTime
                 };
                 SendMeta(outbound);
                 log.LogInfo("Serving " + (live ? "the live world of" : "the saved file of") + " '" + slotName + "' to client " + sender + ": " + raw.Length +
@@ -458,14 +856,23 @@ namespace GK2Coop
             }
             catch (Exception ex)
             {
-                string reason = ex.GetBaseException().Message;
-                log.LogWarning("Could not start save bootstrap for client " + sender + ": " + reason);
+                outbound = null;
+                SendBootstrapError(netcode, sender, Plugin.Unwrap(ex).Message);
+            }
+        }
+
+        private static void SendBootstrapError(NetworkManager netcode, ulong sender, string reason)
+        {
+            log.LogWarning("Save bootstrap for client " + sender + ": " + reason);
+            try
+            {
                 using (var writer = new FastBufferWriter(512, Allocator.Temp))
                 {
-                    writer.WriteValueSafe(new FixedString512Bytes(reason.Length > 450 ? reason.Substring(0, 450) : reason));
-                    netcode.CustomMessagingManager.SendNamedMessage(ErrorMessage, sender, writer, NetworkDelivery.Reliable);
+                    writer.WriteValueSafe(new FixedString512Bytes(CoopSessionDiagnostics.LimitUtf8(reason, 480, keepTail: false)));
+                    netcode.CustomMessagingManager.SendNamedMessage(ErrorMessage, sender, writer, NetworkDelivery.ReliableSequenced);
                 }
             }
+            catch (Exception ex) { log.LogWarning("Could not send a world-copy error: " + Plugin.Unwrap(ex).Message); }
         }
 
         /// <summary>
@@ -628,7 +1035,7 @@ namespace GK2Coop
             if (transferId == transfer.TransferId && index == transfer.Acked)
             {
                 transfer.Acked++;
-                transfer.LastProgress = Time.unscaledTime;
+                transfer.LastProgress = transfer.LastAck = Time.unscaledTime;
                 if (transfer.NextChunk < transfer.Acked) transfer.NextChunk = transfer.Acked;
             }
         }
@@ -654,11 +1061,12 @@ namespace GK2Coop
                     ? L.F("The host has co-op mod {0}, you have {1}. Both players need the same version.", mismatch.Groups[1].Value, Plugin.Version)
                     : L.F("The host has a different co-op mod version; you have {0}. Both players need the same version.", Plugin.Version);
             }
-            if (reason == "The host has no loaded save slot. Save the game first, then retry." ||
-                reason == "The host is already sending a save to another player.")
-            {
-                return L.T(reason);
-            }
+            if (reason == "The host has no loaded save slot. Save the game first, then retry.")
+                return L.T("The host has no loaded save slot. Save the game first, then retry.");
+            if (reason == "The host stopped sending the world. Check the connection and try again.")
+                return L.T("The host stopped sending the world. Check the connection and try again.");
+            if (reason == "The host is already sending a save to another player.")
+                return L.T("The host is already sending a save to another player.");
             return reason;
         }
 

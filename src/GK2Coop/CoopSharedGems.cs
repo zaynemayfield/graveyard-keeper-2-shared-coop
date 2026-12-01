@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Globalization;
 using System.Reflection;
 using BepInEx.Logging;
@@ -21,9 +22,9 @@ namespace GK2Coop
     /// </summary>
     internal static class CoopSharedGems
     {
-        internal const string GemsMessage = "GK2Coop.Gems.v1";
+        internal const string GemsMessage = "GK2Coop.Gems.v2";
 
-        private static readonly string[] Gems = { "tech_red", "tech_green", "tech_blue" };
+        private static readonly string[] Gems = { "tech_red", "tech_green", "tech_blue", "money" };
         private const byte TotalsKind = 0;
         private const byte ChangeKind = 1;
 
@@ -46,7 +47,7 @@ namespace GK2Coop
                 {
                     return hostShares.Value;
                 }
-                return Configured;
+                return CoopWorldSettings.Economy(Configured);
             }
         }
 
@@ -125,12 +126,25 @@ namespace GK2Coop
             SendTotals(netcode, clientId, now);
         }
 
+        internal static void PublishHostBalance()
+        {
+            var netcode = NetworkManager.Singleton;
+            if (netcode?.IsHost == true && Shared)
+            {
+                seen = Read();
+                if (seen != null)
+                {
+                    SendTotals(netcode, null, seen);
+                }
+            }
+        }
+
         private static void SendTotals(NetworkManager netcode, ulong? target, float[] totals)
         {
             using (var writer = new FastBufferWriter(64, Allocator.Temp))
             {
                 writer.WriteValueSafe(TotalsKind);
-                writer.WriteValueSafe(Configured);
+                writer.WriteValueSafe(CoopWorldSettings.Economy(Configured));
                 foreach (float value in totals)
                 {
                     writer.WriteValueSafe(value);
@@ -206,7 +220,7 @@ namespace GK2Coop
                     return;
                 }
 
-                if (kind == ChangeKind && netcode.IsHost && sender != netcode.LocalClientId && Shared)
+                if (kind == ChangeKind && netcode.IsHost && CoopSession.MemberIds.Contains(sender) && sender != netcode.LocalClientId && Shared && values.All(v => !float.IsNaN(v) && !float.IsInfinity(v)))
                 {
                     float[] now = Read();
                     if (now == null)

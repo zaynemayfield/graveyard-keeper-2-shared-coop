@@ -7,12 +7,8 @@ using Unity.Netcode;
 namespace GK2Coop
 {
     /// <summary>
-    /// A fight is fought on the machine of the player who starts it: its enemies exist only there
-    /// (<c>FightingGameController</c>). The others at least learn that it is
-    /// happening and how it ended: when a fight becomes active (<c>SetFightState</c>) and when it
-    /// is over (won, lost or left), a notice. The fight itself is not shown to the others: a fighting
-    /// level is an island only the fighter is teleported onto (watching it was tried in 0.61-0.62 and
-    /// dropped; retired/island-spectating-0.62).
+    /// Reports the start and accepted outcome of a fight to the other players.
+    /// Shared fights report from the host that simulates them.
     /// </summary>
     internal static class CoopFightWatch
     {
@@ -72,20 +68,22 @@ namespace GK2Coop
             before = __instance.CurrentFightState;
         }
 
-        private static void WonPrefix()
+        private static void WonPrefix(bool ___wasFinishedOnce)
         {
-            outcome = OutcomeWon;
+            if (!___wasFinishedOnce && !CoopPartyCombat.Guest) outcome = OutcomeWon;
         }
 
-        private static void LostPrefix()
+        private static void LostPrefix(bool ___wasFinishedOnce)
         {
-            outcome = OutcomeLost;
+            if (!___wasFinishedOnce && !CoopPartyCombat.Guest) outcome = OutcomeLost;
         }
 
         private static void StatePostfix(FightingGameController __instance)
         {
             FightState now = __instance.CurrentFightState;
-            if (now == before)
+            // The host owns the battle result. The guest also changes its local fight state
+            // while following the host, but has no local victory callback to classify that end.
+            if (now == before || CoopPartyCombat.Guest)
             {
                 return;
             }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using BepInEx.Logging;
 using HarmonyLib;
@@ -25,12 +26,15 @@ namespace GK2Coop
     /// </summary>
     internal static class CoopQuestSync
     {
-        internal const string QuestMessage = "GK2Coop.Quest.v1";
+        internal const string QuestMessage = "GK2Coop.Quest.v2";
+        private const string FinalSewerArenaQuest = "59_town_sewrena_AR10";
+        private const string FinalSewerArenaFight = "fight_AR10_1";
 
         private const byte OpStart = 1;
         private const byte OpAwait = 2;
         private const byte OpComplete = 3;
         private const byte OpCancel = 4;
+        private const byte OpLegacyComplete = 5;
 
         private static ManualLogSource log;
         private static int sent;
@@ -39,12 +43,15 @@ namespace GK2Coop
         private static int rejected;
         private static int outgoingSequence;
         private static readonly Dictionary<int, int> lastSequencePerSender = new Dictionary<int, int>();
+        private static readonly MethodInfo notifyInteraction = AccessTools.Method(typeof(WgoData), "NotifyInteractionEventChanged");
+        private static QuestCollectionData checkedCompletedQuests;
         private static int detailedLogsLeft = 8;
 
         internal static bool Enabled { get; set; }
 
         /// <summary>True while mirroring a peer's transition, so it cannot echo back.</summary>
         private static bool applyingRemote;
+        private static string completingLegacy;
 
         /// <summary>True while another player's quest transition is being applied here.</summary>
         internal static bool ApplyingRemote => applyingRemote;
@@ -76,13 +83,54 @@ namespace GK2Coop
                 Enabled = false;
                 return;
             }
-            Hook(harmony, questSystem, "StartQuest", nameof(StartPostfix));
-            Hook(harmony, questSystem, "AwaitQuest", nameof(AwaitPostfix));
-            Hook(harmony, questSystem, "CompleteQuest", nameof(CompletePostfix));
-            Hook(harmony, questSystem, "CancelQuest", nameof(CancelPostfix));
+            Hook(harmony, questSystem, "StartQuest");
+            Hook(harmony, questSystem, "AwaitQuest");
+            Hook(harmony, questSystem, "CompleteQuest");
+            Hook(harmony, questSystem, "CancelQuest");
+            Hook(harmony, questSystem, "OnStartFailed");
+            try
+            {
+                harmony.Patch(AccessTools.Method(typeof(GlobalEventsSystem), nameof(GlobalEventsSystem.FireTrigger)),
+                    postfix: new HarmonyMethod(typeof(CoopQuestSync), nameof(OnBattleResult)));
+            }
+            catch (Exception ex) { log.LogWarning("Final Sewer Arena victory hook unavailable: " + Plugin.Unwrap(ex).Message); }
         }
 
-        private static void Hook(Harmony harmony, Type owner, string method, string handler)
+        private static bool NeedsSewerArenaCompletion(QuestSystemData system) =>
+            Enabled && NetworkManager.Singleton is { IsHost: true, IsListening: true } &&
+            FindQuest(system, FinalSewerArenaQuest) is QuestData quest && quest.status == QuestStatus.InProgress &&
+            quest.Definition?.finishCheck?.hasTrigger == false;
+
+        private static void OnBattleResult(GlobalEventsSystem.Event.Type type, string id)
+        {
+            if (type == GlobalEventsSystem.Event.Type.FightLost && id == "fight_C1_1")
+                CompleteLegacy(CoopLegacyQuests.PalaceDefeat);
+            if (type != GlobalEventsSystem.Event.Type.FightWon || id != FinalSewerArenaFight) return;
+            try
+            {
+                var system = MainGame.Instance?.GameSave?.questSystemData;
+                // The base game's map and save cleanup associate this quest with AR10, but
+                // its definition omits the FightWon condition used by the earlier rounds.
+                if (NeedsSewerArenaCompletion(system)) system.CompleteQuest(FinalSewerArenaQuest);
+            }
+            catch (Exception ex) { log.LogWarning("Could not finish the final Sewer Arena quest: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        internal static void CompleteLegacy(string id)
+        {
+            if (!Enabled || applyingRemote || completingLegacy != null ||
+                NetworkManager.Singleton is not { IsHost: true, IsListening: true }) return;
+            var system = MainGame.Instance?.GameSave?.questSystemData;
+            var quest = FindQuest(system, id);
+            if (quest == null || quest.status == QuestStatus.Completed) return;
+            completingLegacy = id;
+            try { CoopLegacyQuests.Apply(system, quest, grantReward: true); }
+            catch (Exception ex) { log.LogWarning("Could not fix legacy quest " + id + ": " + Plugin.Unwrap(ex).Message); }
+            finally { completingLegacy = null; }
+            if (quest.status == QuestStatus.Completed) Report(OpLegacyComplete, id);
+        }
+
+        private static void Hook(Harmony harmony, Type owner, string method)
         {
             try
             {
@@ -92,8 +140,12 @@ namespace GK2Coop
                     log.LogWarning("Quest sync: " + method + " not found.");
                     return;
                 }
-                harmony.Patch(original, postfix: new HarmonyMethod(
-                    AccessTools.Method(typeof(CoopQuestSync), handler)));
+                if (method == "OnStartFailed")
+                    harmony.Patch(original, prefix: new HarmonyMethod(typeof(CoopQuestSync), nameof(ProgressionPrefix)));
+                else
+                    harmony.Patch(original,
+                        prefix: new HarmonyMethod(typeof(CoopQuestSync), nameof(CaptureStatus)),
+                        finalizer: new HarmonyMethod(typeof(CoopQuestSync), nameof(ReportCommittedTransition)));
                 log.LogInfo("Quest sync: patched " + method + ".");
             }
             catch (Exception ex)
@@ -104,10 +156,51 @@ namespace GK2Coop
 
         // ------------------------------------------------------------------ capture
 
-        private static void StartPostfix(object[] __args) { Report(OpStart, __args); }
-        private static void AwaitPostfix(object[] __args) { Report(OpAwait, __args); }
-        private static void CompletePostfix(object[] __args) { Report(OpComplete, __args); }
-        private static void CancelPostfix(object[] __args) { Report(OpCancel, __args); }
+        private static bool ProgressionPrefix() => applyingRemote || !CoopPartyRules.IsJoiner || !CoopPartyRules.LeaderOnly;
+
+        private static bool CaptureStatus(QuestSystemData __instance, MethodBase __originalMethod, string __0,
+            out QuestStatus? __state)
+        {
+            __state = null;
+            if (!ProgressionPrefix()) return false;
+            if (!Enabled || __0 == completingLegacy || !(FindQuest(__instance, __0) is QuestData quest)) return true;
+            if (applyingRemote)
+            {
+                // The source can report a follow-up before its parent's postfix runs.
+                // Its mirrored parent must leave that already started follow-up alone.
+                return __originalMethod.Name != "StartQuest" ||
+                    (quest.status != QuestStatus.InProgress && !IsFinished(quest.status));
+            }
+            __state = quest.status;
+            return true;
+        }
+
+        private static bool IsFinished(QuestStatus status) => status == QuestStatus.Completed || status == QuestStatus.Canceled;
+
+        private static QuestData FindQuest(QuestSystemData system, string id) =>
+            !string.IsNullOrEmpty(id) && system?.questCollection?.questsCache != null &&
+            system.questCollection.questsCache.TryGetValue(id, out var quest) ? quest : null;
+
+        private static void ReportCommittedTransition(QuestSystemData __instance, MethodBase __originalMethod,
+            string __0, QuestStatus? __state)
+        {
+            if (!__state.HasValue || !(FindQuest(__instance, __0) is QuestData quest) || quest.status == __state.Value)
+                return;
+
+            // The game writes the journal before it runs effects and completion callbacks.
+            // Report that committed change even if a callback throws. The finalizer leaves
+            // the original exception intact. Delayed and rejected calls change no status.
+            switch (__originalMethod.Name)
+            {
+                case "StartQuest" when quest.status == QuestStatus.InProgress: Report(OpStart, __0); break;
+                case "AwaitQuest" when quest.status == QuestStatus.Awaiting: Report(OpAwait, __0); break;
+                case "CompleteQuest" when quest.status == QuestStatus.Completed:
+                    Report(OpComplete, __0);
+                    CompleteInteractionAlternatives(__instance, quest);
+                    break;
+                case "CancelQuest" when quest.status == QuestStatus.Canceled: Report(OpCancel, __0); break;
+            }
+        }
 
         /// <summary>
         /// Quest transitions are ordered, so the journal keeps them in the order they happened
@@ -124,6 +217,121 @@ namespace GK2Coop
             lastSequencePerSender.Clear();
             journal.Clear();
             journalTruncated = false;
+            checkedCompletedQuests = null;
+        }
+
+        internal static void Tick()
+        {
+            if (!Enabled || NetworkManager.Singleton?.IsListening != true || MainGame.Instance?.gameState != MainGame.GameState.InGame) return;
+            var save = MainGame.Instance.GameSave;
+            var collection = save?.questSystemData?.questCollection;
+            if (collection?.questsCache == null) return;
+            if (NetworkManager.Singleton.IsHost && MainGame.PlayerData != null)
+            {
+                try { CoopLegacyQuests.Reconcile(save); }
+                catch (Exception ex) { if (CoopDiagnostics.Detailed) log.LogWarning("Legacy quests: " + Plugin.Unwrap(ex).Message); }
+            }
+            if (collection == checkedCompletedQuests) return;
+            checkedCompletedQuests = collection;
+            try
+            {
+                // A save from before the fix can already contain the native victory stage.
+                if (NeedsSewerArenaCompletion(save.questSystemData) &&
+                    save.worldData?.gameSceneDataList?.Any(scene => scene?.fightingLevels?.Any(level =>
+                        level?.id == FinalSewerArenaFight && level.CurStageId == 5) == true) == true)
+                    save.questSystemData.CompleteQuest(FinalSewerArenaQuest);
+                foreach (var quest in collection.quests)
+                {
+                    if (quest?.status != QuestStatus.Completed) continue;
+                    ReconcileCompletedQuest(collection, quest);
+                    CompleteInteractionAlternatives(save.questSystemData, quest);
+                }
+            }
+            catch (Exception ex) { log.LogWarning("Could not reconcile completed quests in the saved world: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        private static void ReconcileCompletedQuest(QuestCollectionData collection, QuestData quest)
+        {
+            ClearFinishedInteraction(collection, quest);
+            if (quest.id != "150_base_90not_god_give_eye") return;
+
+            // The native gift sets this actor's state inside the dialogue graph. The
+            // shared quest also needs to persist that result for peers who skip the scene.
+            var world = MainGame.WorldData;
+            var oldGod = world?.GetWgoDataByCustomTag("npc_red_eye") ?? world?.GetWgoDataList("npc_red_eye")?.FirstOrDefault();
+            if (oldGod == null || oldGod.GetGameResInt("has_red_eye") == 1) return;
+            oldGod.SetGameRes("has_red_eye", 1);
+            GameScene.GetWgoViewGlobal(oldGod.UniqueId)?.UpdateViewAsset();
+        }
+
+        private static void ClearFinishedInteraction(QuestCollectionData collection, QuestData quest)
+        {
+            var finish = quest?.Definition?.finishCheck;
+            if (notifyInteraction == null || quest?.status != QuestStatus.Completed ||
+                finish?.triggerType != GlobalEventsSystem.Event.Type.CustomInteraction || string.IsNullOrEmpty(finish.triggerId)) return;
+            int separator = finish.triggerId.IndexOf(':');
+            if (separator <= 0 || separator == finish.triggerId.Length - 1) return;
+            var world = MainGame.WorldData;
+            if (world == null) return;
+            string target = finish.triggerId.Substring(0, separator);
+            if (collection.quests.Any(other => other?.status == QuestStatus.InProgress &&
+                other.Definition?.finishCheck?.triggerType == finish.triggerType &&
+                other.Definition.finishCheck.triggerId == finish.triggerId)) return;
+
+            // The initiating player consumed this event before completing the quest. Applying
+            // the quest on another PC must retire the prompt without firing the scene again.
+            string cue = finish.triggerId.Substring(separator + 1);
+            var tagged = world.GetWgoDataByCustomTag(target);
+            var candidates = world.GetWgoDataList(target);
+            if (candidates != null)
+                foreach (var candidate in candidates)
+                    ClearInteraction(candidate, cue);
+            if (tagged != null && candidates?.Contains(tagged) != true) ClearInteraction(tagged, cue);
+        }
+
+        private static void ClearInteraction(WgoData candidate, string cue)
+        {
+            if (candidate?.Events?.RemoveAll(entry => entry != null && !entry.isFake && entry.str == cue) > 0)
+                notifyInteraction.Invoke(candidate, null);
+        }
+
+        private static void CompleteInteractionAlternatives(QuestSystemData system, QuestData completed)
+        {
+            if (NetworkManager.Singleton is not { IsHost: true, IsListening: true } ||
+                completed?.Definition?.execExpressionsFinish == null) return;
+            try
+            {
+                var effects = completed.Definition.execExpressionsFinish;
+                if (!effects.Any(effect => effect?.GetRawExpressionString().TrimStart()
+                        .StartsWith("RemoveInteractionEvent(", StringComparison.Ordinal) == true)) return;
+                // The game offers some scenes through a hidden interaction quest as well as
+                // the primary objective. Only follow the removed cue when its sole effect
+                // completes that same objective. Either order reaches the same final state.
+                string complete = $"CompleteQuest(\"{completed.id}\")";
+                foreach (QuestData alternative in system.questCollection.quests)
+                {
+                    var definition = alternative?.Definition;
+                    var finish = definition?.finishCheck;
+                    if (alternative?.status != QuestStatus.InProgress || !alternative.isHidden ||
+                        finish?.triggerType != GlobalEventsSystem.Event.Type.CustomInteraction ||
+                        !string.IsNullOrEmpty(finish.phrase) || definition.childDefinitionList.Count != 0 ||
+                        definition.execExpressionsFinish.Count != 1 ||
+                        definition.execExpressionsFinish[0]?.GetRawExpressionString().Trim() != complete) continue;
+                    int separator = finish.triggerId?.IndexOf(':') ?? -1;
+                    if (separator <= 0 || separator == finish.triggerId.Length - 1) continue;
+                    string target = finish.triggerId.Substring(0, separator);
+                    string cue = finish.triggerId.Substring(separator + 1);
+                    string remove = $"RemoveInteractionEvent(\"{target}\", \"{cue}\")";
+                    string compact = $"RemoveInteractionEvent(\"{target}\",\"{cue}\")";
+                    if (effects.Any(effect =>
+                    {
+                        string expression = effect?.GetRawExpressionString().Trim();
+                        return expression == remove || expression == compact;
+                    }))
+                        system.CompleteQuest(alternative.id);
+                }
+            }
+            catch (Exception ex) { log.LogWarning("Could not close alternate interaction quests for " + completed.id + ": " + Plugin.Unwrap(ex).Message); }
         }
 
         private static void RecordTransition(byte op, string questId)
@@ -178,9 +386,9 @@ namespace GK2Coop
             }
         }
 
-        private static void Report(byte op, object[] args)
+        private static void Report(byte op, string questId)
         {
-            if (!Enabled || applyingRemote)
+            if (!Enabled || applyingRemote || (CoopPartyRules.IsJoiner && CoopPartyRules.LeaderOnly))
             {
                 return;
             }
@@ -188,7 +396,6 @@ namespace GK2Coop
             {
                 // Journalled before the session check, so quest progress made before anyone
                 // connected still reaches a client that joins later.
-                string questId = args != null && args.Length > 0 ? Convert.ToString(args[0]) : null;
                 if (string.IsNullOrEmpty(questId))
                 {
                     return;
@@ -239,6 +446,8 @@ namespace GK2Coop
             received++;
             try
             {
+                var authority = NetworkManager.Singleton;
+                if (authority == null || (authority.IsHost ? CoopPartyRules.LeaderOnly : senderClientId != NetworkManager.ServerClientId)) return;
                 int actorClientId;
                 int sequence;
                 byte op;
@@ -247,6 +456,7 @@ namespace GK2Coop
                 reader.ReadValueSafe(out sequence);
                 reader.ReadValueSafe(out op);
                 reader.ReadValueSafe(out questId);
+                if (op == OpLegacyComplete && authority.IsHost) return;
 
                 int lastSequence;
                 if (lastSequencePerSender.TryGetValue(actorClientId, out lastSequence) && sequence <= lastSequence)
@@ -255,7 +465,7 @@ namespace GK2Coop
                 }
                 lastSequencePerSender[actorClientId] = sequence;
 
-                Apply(op, questId.ToString());
+                if (!Apply(op, questId.ToString())) return;
 
                 // Forwarded to the other clients: a client sends only to the server, so the third
                 // player would otherwise keep a quest log that quietly diverges.
@@ -278,6 +488,11 @@ namespace GK2Coop
                         }
                     }
                     sent++;
+                    if (op == OpComplete)
+                    {
+                        var system = MainGame.Instance?.GameSave?.questSystemData;
+                        CompleteInteractionAlternatives(system, FindQuest(system, questId.ToString()));
+                    }
                 }
             }
             catch (Exception ex)
@@ -286,60 +501,71 @@ namespace GK2Coop
             }
         }
 
-        private static void Apply(byte op, string questId)
+        private static bool Apply(byte op, string questId)
         {
-            if (string.IsNullOrEmpty(questId))
-            {
-                return;
-            }
-            // Journalled here as well: a client-originated transition applied on the host is
-            // part of the world's history, and Report cannot see it (applyingRemote is set).
-            if (NetworkManager.Singleton != null && NetworkManager.Singleton.IsHost)
-            {
-                RecordTransition(op, questId);
-            }
-            object questSystem = GetQuestSystem();
-            if (questSystem == null)
+            var questSystem = MainGame.Instance?.GameSave?.questSystemData;
+            var quest = FindQuest(questSystem, questId);
+            if (quest == null)
             {
                 rejected++;
-                return;
+                return false;
             }
 
-            string method;
+            QuestStatus expected;
             switch (op)
             {
-                case OpStart: method = "StartQuest"; break;
-                case OpAwait: method = "AwaitQuest"; break;
-                case OpComplete: method = "CompleteQuest"; break;
-                case OpCancel: method = "CancelQuest"; break;
-                default: return;
+                case OpStart: expected = QuestStatus.InProgress; break;
+                case OpAwait: expected = QuestStatus.Awaiting; break;
+                case OpComplete: expected = QuestStatus.Completed; break;
+                case OpLegacyComplete: expected = QuestStatus.Completed; break;
+                case OpCancel: expected = QuestStatus.Canceled; break;
+                default: return false;
             }
+
+            // A parent quest can start or complete another quest on this copy too.
+            // Ignore the duplicate event and stale events targeting a closed quest.
+            if (quest.status == expected || (op != OpLegacyComplete && IsFinished(quest.status)))
+                return false;
 
             applyingRemote = true;
             try
             {
-                MethodInfo target = AccessTools.Method(questSystem.GetType(), method);
-                if (target == null)
+                try
+                {
+                    switch (op)
+                    {
+                        case OpStart: questSystem.StartQuest(questId); break;
+                        case OpAwait: questSystem.AwaitQuest(questId); break;
+                        case OpComplete: questSystem.CompleteQuest(questId); break;
+                        case OpLegacyComplete: CoopLegacyQuests.Apply(questSystem, quest); break;
+                        case OpCancel: questSystem.CancelQuest(questId); break;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    log.LogWarning("Could not run mirrored quest effects for " + questId + ": " + Plugin.Unwrap(ex).Message);
+                }
+                if (quest.status != expected)
                 {
                     rejected++;
-                    return;
+                    return false;
                 }
-                // CancelQuest takes only the id; the others take an optional delay.
-                object[] args = target.GetParameters().Length >= 2
-                    ? new object[] { questId, 0f }
-                    : new object[] { questId };
-                target.Invoke(questSystem, args);
+
+                // The game may commit the state before a local scripted effect throws.
+                // Peers still need that committed state and their own chance to apply it.
+                if (NetworkManager.Singleton?.IsHost == true) RecordTransition(op, questId);
+                if (op == OpComplete)
+                {
+                    try { ReconcileCompletedQuest(questSystem.questCollection, quest); }
+                    catch (Exception ex) { log.LogWarning("Could not reconcile completed quest " + questId + ": " + Plugin.Unwrap(ex).Message); }
+                }
                 applied++;
                 if (detailedLogsLeft > 0)
                 {
                     detailedLogsLeft--;
-                    log.LogInfo("Mirrored quest transition: " + method + "('" + questId + "').");
+                    log.LogInfo("Mirrored quest transition: " + questId + " -> " + expected + ".");
                 }
-            }
-            catch (Exception ex)
-            {
-                rejected++;
-                log.LogWarning("Could not mirror " + method + "('" + questId + "'): " + ex.Message);
+                return true;
             }
             finally
             {
@@ -347,11 +573,5 @@ namespace GK2Coop
             }
         }
 
-        private static object GetQuestSystem()
-        {
-            object mainGame = CoopDiagnostics.GetStatic(Plugin.FindGameType("MainGame"), "Instance");
-            object save = mainGame == null ? null : CoopDiagnostics.GetMember(mainGame, "GameSave");
-            return save == null ? null : CoopDiagnostics.GetMember(save, "questSystemData");
-        }
     }
 }

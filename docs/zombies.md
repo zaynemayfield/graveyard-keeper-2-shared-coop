@@ -10,7 +10,12 @@ move and work.
 - **Placing and picking up are shared.** A placement
   (`ZombieSystemData.PutZombieFromStoreToGameScene`) sends the zombie whole (game serializer,
   `Zombie.Presence`); the others place it through the same game call. A pickup takes it off
-  everyone's scene.
+  everyone's scene. A zombie dropped on a road can be picked up even when it has
+  no construction zone to refresh.
+- **Choir workers.** The host matches the worker's item identity on the organ or
+  choir stand before accepting a transfer. The worker moves once and every copy
+  receives the resulting station stock.
+- A power source publishes its completed dock assignment. Receivers reserve that dock and update the factory's power total. Removing the worker frees the dock and recalculates power for everyone. This uses the same placement message as the barracks.
 - **Only the host runs them.** `ZombieSystem` and `ZombiePorterSystem` update only on the host.
 - **Motion.** A few times a second the host sends each zombie's position, facing and animation
   (`Zombie.Motion`); joiners apply them to their copies.
@@ -33,3 +38,5 @@ move and work.
 
 Regression runs `zombies`, `zombie-work`, `zombie-out`, `zombie-grab` (Full; one zombie
 experiment per run), `testtools`.
+
+Both physical PCs installed and removed workers at the original repaired power sources. Each saw the same power change when the other player took over. The two installed workers provided 24 power on both copies. [Verification summary](verification/README.md).

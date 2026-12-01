@@ -280,7 +280,7 @@ try {
         foreach ($p in $cast) { P $p 'close-windows' | Out-Null }
     }
     if (Want 'worklock') {
-        # One player at a time at a grave: the other is told who is working there.
+        # Both players can open the same grave.
         Gather 'Graveyard'
         $found = Line (P $hostPlayer 'work-lock|find|grave') 'WORK-LOCK'
         $id = ([regex]::Match($found, 'WORK-LOCK ([0-9a-fA-F-]{8,})=')).Groups[1].Value

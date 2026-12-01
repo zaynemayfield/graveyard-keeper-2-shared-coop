@@ -1,5 +1,8 @@
 # Tech tree, recipes and action gems
 
+This fork also shares money, talents and inspirations; see [shared party co-op](party-coop.md).
+
+
 One tech tree and one recipe book for everyone. Action gems (red, green and blue tech points)
 are one pool by default.
 
@@ -15,6 +18,9 @@ known map zones live in `GameSave.knowledgeSystem`, which is world state.
 - A learned tech is applied with the game's own `TechDef.Unlock(free: true)`, so its recipes,
   buildings and perks follow without charging the receiver.
 - A joiner receives the host's whole knowledge on joining.
+- A guest's station purchase sends the unlocked blueprint to the host on the
+  same ordered delivery channel as the purchase. This makes the unlock available
+  when the host checks the first purchase.
 
 ## Action gems
 
@@ -24,6 +30,9 @@ known map zones live in `GameSave.knowledgeSystem`, which is world state.
   players earning at the same moment both count.
 - The host adds each change to its own values (the pool) and sends the totals to everyone
   (`Gems`). A joiner's unsent gains go out before the host's totals are written.
+- In shared drop mode, the host credits each red, green or blue ground pickup to
+  the pool directly and sends the new total. The collector does not report that
+  pickup again as a local gain. See [Drops](drops.md).
 - With sharing off, each player keeps their own gems, and [player profiles](player-profiles.md)
   store them per player.
 
@@ -38,3 +47,15 @@ known map zones live in `GameSave.knowledgeSystem`, which is world state.
 ## Tests
 
 Regression runs `knowledge`, `tabs`, `world` (gems).
+
+## Inspirations and perks
+
+`CoopSharedTalents` uses `SharedTalents.v2` (protocol 39). Guests can press Get and
+purchase shared perks even when story progression is restricted to the leader.
+The host validates the completed inspiration and expected level. Faith is charged
+on the requesting guest; a stale request refunds that reservation. A successful
+claim updates the shared experience bar and points. Applying the snapshot runs
+native talent preparation to reconcile linked perks and refreshes an open page.
+
+The integration checks cover free Get, guest-paid Get with an empty host wallet,
+duplicate/stale claims and refunds, the third player's state, and actual perk ownership.

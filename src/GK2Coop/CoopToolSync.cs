@@ -107,6 +107,8 @@ namespace GK2Coop
                     return;
                 }
                 object wgoData = CoopDiagnostics.GetMember(activity, "wgoData");
+                if (wgoData is WgoData wgo && (wgo.Definition.interactionType == WGODef.InteractionType.Survey ||
+                    CoopCraftSync.IsShared(wgo.CraftComponent))) return;
                 string wgoId = ReadGuid(wgoData, "UniqueId");
                 if (string.IsNullOrEmpty(wgoId))
                 {
@@ -234,7 +236,8 @@ namespace GK2Coop
             }
 
             object tool = ResolveTool(actorData, toolId);
-            object controller = ResolveController(actorData);
+            PlayerController controller = ResolveController(actorData as PlayerData);
+            if (controller == null) return;
 
             bool ok = CoopPlayerContext.Run(actorData, controller, "tool use by client " + actorClientId, delegate
             {
@@ -357,21 +360,17 @@ namespace GK2Coop
             return byId == null ? null : byId.Invoke(belt, new object[] { toolId });
         }
 
-        private static object ResolveController(object actorData)
+        internal static PlayerController ResolveController(PlayerData actorData)
         {
-            Type bodyType = Plugin.FindGameType("PlayerPhysicalBody");
-            if (bodyType == null)
-            {
-                return null;
-            }
-            foreach (Component body in Resources.FindObjectsOfTypeAll(bodyType))
+            if (actorData == null) return null;
+            foreach (Component body in CoopBodies.All())
             {
                 if (!body.gameObject.scene.IsValid() ||
                     !ReferenceEquals(CoopDiagnostics.GetMember(body, "playerData"), actorData))
                 {
                     continue;
                 }
-                return body.gameObject.GetComponent("PlayerController");
+                return body.GetComponent<PlayerController>();
             }
             return null;
         }

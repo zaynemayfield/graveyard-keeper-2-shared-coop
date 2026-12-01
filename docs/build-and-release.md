@@ -31,6 +31,18 @@ otherwise. Bump the protocol whenever any `GK2Coop.*` message changes what it ca
 
 ## Release
 
+The Shared Co-op fork publishes its experimental ZIP with
+`scripts\Build-SharedPackage.ps1`. It builds Release and writes
+`dist\GK2SharedCoop-<version>-experimental.zip`. The archive contains the mod
+DLL, notices, version metadata, credits, changelog, installation guide, and optional Epic overlay helper. The
+destination game needs BepInEx 5. Keep the host and guests on the same build.
+
+### Inherited packaging and Workshop tooling
+
+These scripts are retained for development and Workshop experiments. Use the
+Shared Co-op ZIP above for public GitHub releases. Its installation guide is
+`package/INSTALL-SHARED.txt`.
+
 1. `scripts\Build-Package.ps1` needs BepInEx 5.4.23.5 x64 extracted into
    `artifacts\bepinex-5.4.23.5` (not in git; it goes into the zip). It builds Release and writes `artifacts\GK2Coop-0.1.0-dev.zip` (a
    fixed file name; the version is in the DLL). Contents: BepInEx and the loader, the plugin,

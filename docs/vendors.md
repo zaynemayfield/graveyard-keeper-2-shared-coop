@@ -1,37 +1,47 @@
 # Vendors
 
-Each vendor is one shop for everyone: its stock, its own money and its weekly budget follow
-every trade. Each player's own money stays their own.
+Each vendor's stock, cash and weekly budget follow its trades. The party's
+money follows the host's [shared resource pool setting](knowledge.md#action-gems).
 
 ## How it works
 
-- A vendor's state lives in `GameSave.vendorSystem` (world state), but a trade changed it only on
-  the trader's machine.
-- After a deal (`Trading.DoAcceptDeal`), the trading machine sends that vendor's whole state
-  (`Vendor`, the game's `LazySerializer`); the host passes it on.
-- Every few seconds the host also sends any vendor that changed on its own (daily restock, its
-  own trades).
-- A receiver loads the state into its copy, except while its own player has that vendor's trade
-  window open: a pending basket has already been taken out of the stock, so replacing the stock
-  then could duplicate or lose items. That update waits until the window closes.
+- Opening a shop requests a reservation from the host. A guest receives the latest stock and
+  cash before the native trade window opens. The same shop serves one player at a time.
+  Players can trade at different shops simultaneously.
+- A successful native deal sends the committed shop state to the host, which keeps the
+  warehouse orders and sends the resulting state to the party.
+- Closing the window cancels any unpaid basket before releasing the reservation. A disconnect
+  also releases the reservation. The host applies any deferred daily restocks on release.
+- Either player can select an order on the warehouse board. The host checks the order and
+  slot, and runs the game's normal order fulfillment when an order is selected or a guest
+  stocks a pallet. Everyone sees the same slot and remaining items.
+- Claiming a finished order clears the slot and credits the town once. Rejoining restores
+  the host's open orders, delivered counts, and reward state.
 
 ## Files
 
-[CoopVendorSync.cs](../src/GK2Coop/CoopVendorSync.cs).
+[CoopVendorSync.cs](../src/GK2Coop/CoopVendorSync.cs) and
+[CoopVendorOrders.cs](../src/GK2Coop/CoopVendorOrders.cs).
 
 ## Messages
 
-`GK2Coop.Vendor.v1` (any → host → others).
+`GK2Coop.Vendor.v2` carries shop reservations, deal commits, and stock updates.
+`GK2Coop.VendorOrders.v1` carries order selection and reward requests and the host's board state.
 
 ## Settings
 
 `[Coop] ShareVendors` (true).
 
-## Limits
-
-Only one player at a time should trade with a vendor. If two trade with the same vendor at the
-same time, both can get the vendor's last item (README, "Limits of this version").
-
 ## Tests
 
-Regression run `vendor` (Full profile).
+The `vendor` regression tests the last item with either player buying. It also covers
+different shops staying available and canceled baskets returning their stock.
+[Verification summary](verification/README.md).
+
+In the physical two-PC campaign, the host crafted the iron crate and the guest carried it to the
+warehouse pallet. the guest then picked the iron order on the original board, and both PCs saw the
+same order finish and the pallet empty. the guest claimed the reward, both PCs gained 20 happiness,
+and the host could no longer claim that order.
+[Verification summary](verification/README.md),
+[Verification summary](verification/README.md),
+and [Verification summary](verification/README.md).

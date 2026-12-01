@@ -2233,16 +2233,16 @@ try {
         $kit = Line Client 'test-tools|kit' 'TEST-TOOLS'
         $tt.Add("joiner kit: $kit")
         Check ($kit -match 'money \+1000' -and $kit -match ',') "The kit works for the joiner ($kit)"
-        # The new autopsy table is the nearest one: one player at a time there too.
+        # Both players can open the nearest autopsy table.
         $found = Line Host 'work-lock|find|autopsy' 'WORK-LOCK'
         $id = ([regex]::Match($found, 'WORK-LOCK ([0-9a-fA-F-]{8,})=')).Groups[1].Value
         $tt.Add("nearest table: $found")
         $t1 = Line Host "work-lock|interact|$id" 'WORK-LOCK'
         Start-Sleep -Seconds 1
         $t2 = Line Client "work-lock|interact|$id" 'WORK-LOCK'
-        $tt.Add("lock: $t1 / $t2")
-        Check ($found -match '@[0-9]\.' -and $t2 -match 'held by Host') "The yard's autopsy table is locked while the host works it ($t2)"
-        Probe Host 'work-lock|close' | Out-Null
+        $tt.Add("table: $t1 / $t2")
+        Check ($found -match '@[0-9]\.' -and $t1 -match ' -> True' -and $t2 -match ' -> True') "Both players can open the yard's table ($t2)"
+        foreach ($side in 'Host','Client') { Probe $side 'work-lock|close' | Out-Null }
         # The menu page, as a tester reaches it.
         Probe Host 'pause-coop|open' | Out-Null
         Start-Sleep -Milliseconds 800
@@ -2280,8 +2280,7 @@ try {
         Check (Test-Path (Join-Path $OutputPath 'tag-trace.txt')) 'Tag trace recorded'
     }
     if ($WorkLockExperiment) {
-        # One player at a time at a grave or an autopsy table: the other is told who is working
-        # there, and can go ahead once that player is done.
+        # Both players can open a grave or an autopsy table at once.
         function Line([string]$Peer, [string]$Command, [string]$Prefix) { (((Probe $Peer $Command) -split "`n") | Where-Object { $_ -like "$Prefix *" }) -join '' }
         $wl = New-Object System.Collections.Generic.List[string]
         foreach ($side in 'Host','Client') { Probe $side 'close-windows' | Out-Null }
@@ -2298,25 +2297,8 @@ try {
             Start-Sleep -Milliseconds 500
             $wl.Add("joiner tries: $t2")
             Probe Client "shot|$(Join-Path $OutputPath "worklock-$kind-joiner.png")" | Out-Null
-            Check ($t2 -match 'refused=[1-9]' -and $t2 -match 'held by') "While the host works a $kind, the joiner is told and kept out ($t2)"
-            Probe Host 'work-lock|close' | Out-Null
-            Probe Client 'close-windows' | Out-Null
-            Start-Sleep -Seconds 2
-            $t3 = Line Client "work-lock|interact|$id" 'WORK-LOCK'
-            Start-Sleep -Seconds 1
-            $wl.Add("joiner after: $t3")
-            $h = Line Host 'work-lock' 'WORK-LOCK'
-            $wl.Add("host sees: $h")
-            Check ($h -match "held=\[[^\]]*=") "Once the host is done, the joiner can work the $kind and the host sees it held ($h)"
-            $t4 = Line Host "work-lock|interact|$id" 'WORK-LOCK'
-            $wl.Add("host tries: $t4")
-            Check ($t4 -match 'refused=[1-9]') "The other way round, the host is kept out while the joiner works ($t4)"
-            Probe Client 'work-lock|close' | Out-Null
-            Probe Host 'close-windows' | Out-Null
-            Start-Sleep -Seconds 2
-            $h = Line Host 'work-lock' 'WORK-LOCK'
-            $wl.Add("after: $h")
-            Check ($h -match 'held=\[\]') "Closing the window lets go ($h)"
+            Check ($t1 -match ' -> True' -and $t2 -match ' -> True') "Both players can open the $kind ($t2)"
+            foreach ($side in 'Host','Client') { Probe $side 'work-lock|close' | Out-Null }
         }
         [IO.File]::WriteAllText((Join-Path $OutputPath 'work-lock.txt'), ($wl -join "`n"))
     }
@@ -3083,19 +3065,7 @@ try {
         [IO.File]::WriteAllText((Join-Path $OutputPath 'rich.txt'), ($log -join "`n`n"))
     }
     if ($VendorExperiment) {
-        function Shops([string]$Peer) { ((Probe $Peer 'vendors') -split "`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -like 'VENDOR *' }) -join "`n" }
-        $start = Shops Host
-        Check ($start -ne '' -and $start -eq (Shops Client)) 'Both players start with the same shops'
-        $vendor = (($start -split "`n") | Where-Object { $_ -notmatch 'stock=$' } | Select-Object -First 1) -replace '^VENDOR (\S+) .*$', '$1'
-        $deal = (((Probe Client "vendor-deal|$vendor") -split "`n") | Where-Object { $_ -like 'DEAL *' }) -join ''
-        Start-Sleep -Seconds 5
-        $afterClientDeal = Shops Host
-        Check ($afterClientDeal -eq (Shops Client) -and $afterClientDeal -ne $start) "A deal on the joiner changes the host's shop the same way ($deal)"
-        $deal2 = (((Probe Host "vendor-deal|$vendor") -split "`n") | Where-Object { $_ -like 'DEAL *' }) -join ''
-        Start-Sleep -Seconds 5
-        $afterHostDeal = Shops Client
-        [IO.File]::WriteAllText((Join-Path $OutputPath 'vendors.txt'), "START`n$start`nAFTER JOINER DEAL`n$afterClientDeal`nAFTER HOST DEAL`n$afterHostDeal")
-        Check ($afterHostDeal -eq (Shops Host) -and $afterHostDeal -ne $afterClientDeal) "A deal on the host changes the joiner's shop the same way ($deal2)"
+        & "$PSScriptRoot\Check-VendorRace.ps1"
     }
     if ($SleepExperiment) {
         function Speed([string]$Peer) { (((Probe $Peer 'speed') -split "`n") | Where-Object { $_ -like 'SPEED *' }) -join '' }

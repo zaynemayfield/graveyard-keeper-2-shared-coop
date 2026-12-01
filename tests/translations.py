@@ -23,12 +23,39 @@ LANGS = {
 
 T = {}
 
+# Host setup must distinguish choosing a transport from opening the loaded world.
+
 
 def row(english, fr, es, pt, pl, ru, tr, ja, zh, ko):
     T[english] = {'fr': fr, 'es': es, 'pt-br': pt, 'pl': pl, 'ru': ru, 'tr': tr, 'ja': ja, 'zh_cn': zh, 'ko': ko}
 
+row("Choose one connection method, then press Host.",
+    "Choisissez un mode de connexion, puis appuyez sur Héberger.", "Elige un método de conexión y pulsa Crear partida.", "Escolha um método de conexão e pressione Hospedar.", "Wybierz sposób połączenia, a potem naciśnij Hostuj.", "Выберите способ подключения и нажмите «Создать».", "Bir bağlantı yöntemi seçin, ardından Ev sahipliği yap'a basın.", "接続方法を選び、「ホスト」を押してください。", "选择一种连接方式，然后点击主持。", "연결 방식을 선택한 다음 호스트를 누르세요.")
+row("Listens on both your home network and Tailscale.",
+    "Écoute sur votre réseau local et sur Tailscale.", "Escucha en tu red local y en Tailscale.", "Aceita conexões pela rede local e pelo Tailscale.", "Nasłuchuje w sieci domowej i Tailscale.", "Принимает подключения из домашней сети и Tailscale.", "Hem ev ağınızı hem de Tailscale'i dinler.", "ホームネットワークとTailscaleの両方で接続を受け付けます。", "同时监听家庭网络和 Tailscale。", "홈 네트워크와 Tailscale 모두에서 연결을 수신합니다.")
+row("Enter a port from 1 to 65535.",
+    "Entrez un port entre 1 et 65535.", "Introduce un puerto entre 1 y 65535.", "Insira uma porta de 1 a 65535.", "Wpisz port od 1 do 65535.", "Введите порт от 1 до 65535.", "1 ile 65535 arasında bir port girin.", "1から65535のポートを入力してください。", "请输入 1 到 65535 之间的端口。", "1에서 65535 사이의 포트를 입력하세요.")
+row("Could not start hosting: {0}",
+    "Impossible d'héberger : {0}", "No se pudo crear la partida: {0}", "Não foi possível hospedar: {0}", "Nie udało się uruchomić hosta: {0}", "Не удалось создать игру: {0}", "Ev sahipliği başlatılamadı: {0}", "ホストを開始できませんでした：{0}", "无法开始主持：{0}", "호스팅을 시작하지 못했습니다: {0}")
+row("Hosting is configured. Load a world to start.",
+    "L'hébergement est configuré. Chargez un monde pour commencer.", "La partida está configurada. Carga un mundo para empezar.", "Hospedagem configurada. Carregue um mundo para começar.", "Host skonfigurowany. Wczytaj świat, aby rozpocząć.", "Хост настроен. Загрузите мир, чтобы начать.", "Ev sahipliği ayarlandı. Başlamak için bir dünya yükleyin.", "ホストの設定が完了しました。ワールドをロードすると開始します。", "主持已配置。加载世界以开始。", "호스팅이 설정되었습니다. 월드를 불러오면 시작됩니다.")
+row("Close this window, then choose Continue, Load or New Game.",
+    "Fermez cette fenêtre, puis choisissez Continuer, Charger ou Nouvelle partie.", "Cierra esta ventana y elige Continuar, Cargar o Nueva partida.", "Feche esta janela e escolha Continuar, Carregar ou Novo jogo.", "Zamknij to okno i wybierz Kontynuuj, Wczytaj lub Nowa gra.", "Закройте окно и выберите «Продолжить», «Загрузить» или «Новая игра».", "Bu pencereyi kapatıp Devam, Yükle veya Yeni oyun'u seçin.", "この画面を閉じ、「続ける」「ロード」「ニューゲーム」を選んでください。", "关闭此窗口，然后选择继续、加载或新游戏。", "이 창을 닫고 계속, 불러오기 또는 새 게임을 선택하세요.")
+row("Friends can join after your world has loaded.",
+    "Vos amis pourront rejoindre une fois votre monde chargé.", "Tus amigos podrán unirse cuando se cargue tu mundo.", "Amigos podem entrar depois que seu mundo carregar.", "Znajomi mogą dołączyć po wczytaniu świata.", "Друзья смогут присоединиться после загрузки мира.", "Dünyanız yüklendikten sonra arkadaşlarınız katılabilir.", "ワールドのロードが完了すると、フレンドが参加できます。", "世界加载完毕后，好友即可加入。", "월드가 로드되면 친구가 참가할 수 있습니다.")
+row("Starting the host…",
+    "Démarrage de l'hébergement…", "Iniciando la partida…", "Iniciando hospedagem…", "Uruchamianie hosta…", "Запуск хоста…", "Ev sahipliği başlatılıyor…", "ホストを開始中…", "正在启动主持…", "호스팅 시작 중…")
+row("Hosting on Steam. Friends can now join.",
+    "Partie hébergée sur Steam. Vos amis peuvent rejoindre.", "Partida creada en Steam. Tus amigos ya pueden unirse.", "Hospedando no Steam. Amigos já podem entrar.", "Host działa przez Steam. Znajomi mogą dołączyć.", "Игра создана через Steam. Друзья могут присоединиться.", "Steam üzerinden ev sahipliği yapılıyor. Arkadaşlarınız katılabilir.", "Steamでホスト中です。フレンドが参加できます。", "正在通过 Steam 主持。好友现在可以加入。", "Steam에서 호스팅 중입니다. 친구가 참가할 수 있습니다.")
+row("Hosting on port {0}. Friends can now join.",
+    "Partie hébergée sur le port {0}. Vos amis peuvent rejoindre.", "Partida creada en el puerto {0}. Tus amigos ya pueden unirse.", "Hospedando na porta {0}. Amigos já podem entrar.", "Host działa na porcie {0}. Znajomi mogą dołączyć.", "Игра создана на порту {0}. Друзья могут присоединиться.", "{0} portunda ev sahipliği yapılıyor. Arkadaşlarınız katılabilir.", "ポート{0}でホスト中です。フレンドが参加できます。", "正在端口 {0} 上主持。好友现在可以加入。", "포트 {0}에서 호스팅 중입니다. 친구가 참가할 수 있습니다.")
+
 
 # ---------------------------------------------------------------- main menu and the co-op window
+row("Creating the first save so friends can join…",
+    "Création de la première sauvegarde pour permettre à vos amis de rejoindre…", "Creando el primer guardado para que tus amigos puedan unirse…", "Criando o primeiro save para os amigos entrarem…", "Tworzenie pierwszego zapisu, aby znajomi mogli dołączyć…", "Создание первого сохранения для подключения друзей…", "Arkadaşlarınızın katılması için ilk kayıt oluşturuluyor…", "フレンドが参加できるよう、最初のセーブを作成中…", "正在创建首次存档，以便好友加入…", "친구가 참가할 수 있도록 첫 저장 생성 중…")
+row("The first host save failed. Check free disk space and save-folder permissions, then try hosting again.",
+    "La première sauvegarde a échoué. Vérifiez l'espace disque et les autorisations du dossier, puis réessayez d'héberger.", "Falló el primer guardado del anfitrión. Comprueba el espacio libre y los permisos de la carpeta y vuelve a crear la partida.", "O primeiro save do anfitrião falhou. Verifique o espaço em disco e as permissões da pasta e tente hospedar novamente.", "Pierwszy zapis hosta nie powiódł się. Sprawdź miejsce na dysku i uprawnienia folderu, a potem spróbuj ponownie.", "Не удалось создать первое сохранение. Проверьте место на диске и права на папку сохранений, затем повторите запуск хоста.", "İlk ev sahibi kaydı başarısız oldu. Disk alanını ve kayıt klasörü izinlerini kontrol edip tekrar deneyin.", "ホストの最初のセーブに失敗しました。ディスクの空き容量と保存先の権限を確認し、再度ホストしてください。", "首次主持存档失败。请检查磁盘空间和存档文件夹权限，然后重试主持。", "호스트의 첫 저장에 실패했습니다. 디스크 여유 공간과 저장 폴더 권한을 확인한 후 다시 호스팅하세요.")
 row("Co-op",
     "Coop", "Cooperativo", "Co-op", "Co-op", "Кооператив", "Ortak oyun", "協力プレイ", "联机合作", "협동")
 row("Version {0}",
@@ -108,16 +135,6 @@ row("Players",
 row("Host on Steam",
     "Héberger sur Steam", "Crear en Steam", "Hospedar na Steam", "Załóż przez Steam", "Создать через Steam", "Steam'de kur",
     "Steamでホスト", "通过 Steam 创建", "Steam으로 호스트")
-row("Done. Load a game and your friends can join. Press {0} in game to invite them.",
-    "C'est prêt. Charge une partie et tes amis pourront la rejoindre. Appuie sur {0} en jeu pour les inviter.",
-    "Listo. Carga una partida y tus amigos podrán unirse. Pulsa {0} en el juego para invitarlos.",
-    "Pronto. Carregue uma partida e seus amigos poderão entrar. Aperte {0} no jogo para convidá-los.",
-    "Gotowe. Wczytaj grę, a znajomi będą mogli dołączyć. Naciśnij {0} w grze, aby ich zaprosić.",
-    "Готово. Загрузи игру, и друзья смогут присоединиться. Нажми {0} в игре, чтобы пригласить их.",
-    "Hazır. Bir oyun yükle, arkadaşların katılabilir. Onları davet etmek için oyunda {0} tuşuna bas.",
-    "準備完了。ゲームをロードするとフレンドが参加できます。ゲーム中に{0}で招待できます。",
-    "准备好了。载入游戏后好友就能加入。在游戏中按 {0} 邀请他们。",
-    "준비됐습니다. 게임을 불러오면 친구들이 참가할 수 있습니다. 게임 중 {0} 키로 초대하세요.")
 row("Friends join from their Steam friends list or through an invite.",
     "Tes amis rejoignent depuis leur liste d'amis Steam ou via une invitation.",
     "Tus amigos se unen desde su lista de amigos de Steam o con una invitación.",
@@ -154,16 +171,6 @@ row("Address copied.",
     "アドレスをコピーしました。", "地址已复制。", "주소를 복사했습니다.")
 row("Host",
     "Héberger", "Crear", "Hospedar", "Załóż", "Создать", "Kur", "ホスト", "创建", "호스트")
-row("Done. Load a game, then give the others your address.",
-    "C'est prêt. Charge une partie, puis donne ton adresse aux autres.",
-    "Listo. Carga una partida y pasa tu dirección a los demás.",
-    "Pronto. Carregue uma partida e passe seu endereço para os outros.",
-    "Gotowe. Wczytaj grę i podaj pozostałym swój adres.",
-    "Готово. Загрузи игру и дай остальным свой адрес.",
-    "Hazır. Bir oyun yükle, sonra adresini diğerlerine ver.",
-    "準備完了。ゲームをロードして、ほかの人にアドレスを伝えてください。",
-    "准备好了。载入游戏，然后把你的地址告诉其他人。",
-    "준비됐습니다. 게임을 불러온 뒤 다른 사람들에게 주소를 알려 주세요.")
 row("Home network",
     "Réseau local", "Red local", "Rede local", "Sieć domowa", "Домашняя сеть", "Ev ağı", "ホームネットワーク", "局域网", "홈 네트워크")
 row("No usable address found.",
@@ -261,9 +268,6 @@ row("{0} lost the fight.",
 row("{0}'s fight is over.",
     "Le combat de {0} est terminé.", "El combate de {0} ha terminado.", "A luta de {0} acabou.", "Walka gracza {0} dobiegła końca.",
     "Бой игрока {0} окончен.", "{0} adlı oyuncunun savaşı bitti.", "{0}の戦闘が終わりました。", "{0}的战斗结束了。", "{0} 님의 전투가 끝났습니다.")
-row("{0} is working here.",
-    "{0} travaille ici.", "{0} está trabajando aquí.", "{0} está trabalhando aqui.", "{0} tu teraz pracuje.",
-    "Здесь работает {0}.", "{0} burada çalışıyor.", "{0}がここで作業中です。", "{0}正在这里工作。", "{0} 님이 여기서 작업 중입니다."),
 row("Delete",
     "Effacer", "Borrar", "Apagar", "Usuń", "Стереть", "Sil", "削除", "删除", "지우기")
 row("Recent",
@@ -333,9 +337,6 @@ row("Could not load the host's world: {0}",
 # ---------------------------------------------------------------- session status
 row("Connecting…",
     "Connexion…", "Conectando…", "Conectando…", "Łączenie…", "Подключение…", "Bağlanılıyor…", "接続中…", "正在连接…", "연결하는 중…")
-row("Could not connect",
-    "Connexion impossible", "No se pudo conectar", "Não foi possível conectar", "Nie udało się połączyć", "Не удалось подключиться", "Bağlanılamadı",
-    "接続できませんでした", "无法连接", "연결하지 못했습니다")
 row("Connection refused",
     "Connexion refusée", "Conexión rechazada", "Conexão recusada", "Połączenie odrzucone", "Подключение отклонено", "Bağlantı reddedildi",
     "接続を拒否されました", "连接被拒绝", "연결이 거부되었습니다")
@@ -508,10 +509,6 @@ row("Hosting co-op in Graveyard Keeper 2",
     "Hospedando co-op em Graveyard Keeper 2", "Prowadzi grę co-op w Graveyard Keeper 2", "Создал кооператив в Graveyard Keeper 2",
     "Graveyard Keeper 2'de ortak oyun kurdu", "Graveyard Keeper 2で協力プレイをホスト中", "正在 Graveyard Keeper 2 中开联机合作",
     "Graveyard Keeper 2 협동 호스트 중")
-row("Waiting for players on port {0}.",
-    "En attente de joueurs sur le port {0}.", "Esperando jugadores en el puerto {0}.", "Aguardando jogadores na porta {0}.",
-    "Czekanie na graczy na porcie {0}.", "Ожидание игроков на порту {0}.", "{0} portunda oyuncular bekleniyor.",
-    "ポート{0}でプレイヤーを待っています。", "正在端口 {0} 上等待玩家。", "포트 {0}에서 플레이어를 기다리는 중입니다.")
 row("Connected to {0}.",
     "Connecté à {0}.", "Conectado a {0}.", "Conectado a {0}.", "Połączono z {0}.", "Подключено к {0}.", "{0} adresine bağlanıldı.",
     "{0}に接続しました。", "已连接到 {0}。", "{0}에 연결되었습니다.")
@@ -520,23 +517,23 @@ row("Connected to {0}.",
 row("A scene is starting",
     "Une scène commence", "Empieza una escena", "Uma cena está começando", "Zaczyna się scena", "Начинается сцена", "Bir sahne başlıyor",
     "シーンが始まります", "剧情即将开始", "장면이 시작됩니다")
-row("{0} is watching a scene.",
-    "{0} regarde une scène.", "{0} está viendo una escena.", "{0} está vendo uma cena.",
-    "{0} ogląda scenę.", "{0} смотрит сцену.", "{0} bir sahne izliyor.",
-    "{0}がシーンを見ています。", "{0} 正在观看剧情。", "{0} 님이 장면을 보고 있습니다.")
+row("{0} started a scene.",
+    "{0} a lancé une scène.", "{0} ha iniciado una escena.", "{0} iniciou uma cena.",
+    "{0} rozpoczyna scenę.", "{0} запускает сцену.", "{0} bir sahne başlattı.",
+    "{0}がシーンを開始しました。", "{0} 触发了剧情。", "{0} 님이 장면을 시작했습니다.")
 row("Watching together.",
     "Vous regardez ensemble.", "Lo veis juntos.", "Vocês assistem juntos.", "Oglądacie razem.", "Вы смотрите вместе.", "Birlikte izliyorsunuz.",
     "一緒に見ています。", "一起观看中。", "함께 보는 중입니다.")
 row("You keep playing.",
     "Vous continuez à jouer.", "Sigues jugando.", "Você continua jogando.", "Grasz dalej.", "Вы продолжаете играть.", "Oynamaya devam ediyorsun.",
     "プレイを続けます。", "你继续游戏。", "계속 플레이합니다.")
-row("Closes in {0} s.",
-    "Se ferme dans {0} s.", "Se cierra en {0} s.", "Fecha em {0} s.", "Zamknie się za {0} s.", "Закроется через {0} с.", "{0} sn içinde kapanır.",
-    "あと{0}秒で閉じます。", "{0} 秒后关闭。", "{0}초 후 닫힙니다.")
-row("Watch",
-    "Regarder", "Ver", "Assistir", "Oglądaj", "Смотреть", "İzle", "見る", "观看", "보기")
-row("Keep playing",
-    "Continuer à jouer", "Seguir jugando", "Continuar jogando", "Graj dalej", "Играть дальше", "Oynamaya devam et", "プレイを続ける", "继续游戏", "계속 플레이")
+row("Teleporting in {0} s.",
+    "Téléportation dans {0} s.", "Teletransporte en {0} s.", "Teleporte em {0} s.", "Teleportacja za {0} s.", "Телепортация через {0} с.", "{0} sn sonra ışınlanılıyor.",
+    "あと{0}秒で移動します。", "{0} 秒后传送。", "{0}초 후 순간이동합니다.")
+row("Teleport",
+    "Se téléporter", "Teletransportarse", "Teleportar", "Teleportuj się", "Телепортироваться", "Işınlan", "移動する", "传送", "순간이동")
+row("Do not teleport",
+    "Rester ici", "Quedarse aquí", "Ficar aqui", "Zostań tutaj", "Остаться здесь", "Burada kal", "ここに残る", "留在原地", "여기 남기")
 row("Watching a scene",
     "Vous regardez une scène", "Viendo una escena", "Assistindo a uma cena", "Oglądasz scenę", "Вы смотрите сцену", "Sahne izliyorsun",
     "シーンを観覧中", "正在观看剧情", "장면 관람 중")
@@ -613,3 +610,201 @@ row("Your friend's game is not open to join right now. If they are hosting, try 
     'フレンドのゲームには今は参加できません。ホスト中なら、少し待ってからもう一度試してください。',
     '你好友的游戏目前无法加入。如果对方正在开房，请稍后再试。',
     '친구의 게임에 지금은 참가할 수 없습니다. 호스트 중이라면 잠시 후 다시 시도하세요.')
+
+# Shared party rules.
+T["Only the leader can advance the story."] = {
+ 'fr': "Seul le chef peut faire avancer l’histoire.", 'es': "Solo el líder puede avanzar la historia.",
+ 'pt-br': "Só o líder pode avançar a história.", 'pl': "Tylko lider może rozwijać fabułę.",
+ 'ru': "Только лидер может продвигать сюжет.", 'tr': "Hikâyeyi yalnızca lider ilerletebilir.",
+ 'ja': "リーダーだけがストーリーを進められます。", 'zh_cn': "只有队长可以推进剧情。", 'ko': "리더만 이야기를 진행할 수 있습니다."
+}
+T["{0} wants to sleep."] = {
+ 'fr': "{0} veut dormir.", 'es': "{0} quiere dormir.", 'pt-br': "{0} quer dormir.",
+ 'pl': "{0} chce iść spać.", 'ru': "{0} хочет спать.", 'tr': "{0} uyumak istiyor.",
+ 'ja': "{0}が眠りたがっています。", 'zh_cn': "{0}想要睡觉。", 'ko': "{0} 님이 잠을 자고 싶어 합니다."
+}
+for key in ["Waiting for everyone to sleep.", "You sleep. The night passes for everyone.", "{0} is asleep. The night passes.", "You sleep and recover. The night only passes when everyone sleeps."]:
+ T.pop(key, None)
+
+T.pop("Stop watching", None)
+
+T["You are knocked out until the fight ends."] = {
+ 'fr': "Vous êtes hors combat jusqu’à la fin du combat.", 'es': "Estás fuera de combate hasta que termine la batalla.",
+ 'pt-br': "Você está fora de combate até a luta terminar.", 'pl': "Nie możesz walczyć do końca bitwy.",
+ 'ru': "Вы выведены из строя до конца боя.", 'tr': "Savaş bitene kadar dövüş dışısın.",
+ 'ja': "戦闘が終わるまで戦闘不能です。", 'zh_cn': "你已倒下，需等待战斗结束。", 'ko': "전투가 끝날 때까지 전투 불능입니다."
+}
+
+T.pop("Your sleep passes the night for everyone. The others' clock jumps ahead with yours.", None)
+T["Skip opening tutorial for new games"] = {
+ 'fr': "Passer le tutoriel d’introduction dans les nouvelles parties", 'es': "Omitir el tutorial inicial en partidas nuevas",
+ 'pt-br': "Pular o tutorial inicial em novos jogos", 'pl': "Pomiń samouczek wprowadzający w nowych grach",
+ 'ru': "Пропускать вступительное обучение в новых играх", 'tr': "Yeni oyunlarda başlangıç öğreticisini atla",
+ 'ja': "新しいゲームで序盤のチュートリアルをスキップ", 'zh_cn': "新游戏跳过开场教程", 'ko': "새 게임에서 도입부 튜토리얼 건너뛰기"
+}
+T["Start at the crossroads with starter gear. Later tutorials still play."] = {
+ 'fr': "Commencez au carrefour avec l’équipement de départ. Les tutoriels suivants restent actifs.",
+ 'es': "Empieza en el cruce con el equipo inicial. Los tutoriales posteriores siguen activos.",
+ 'pt-br': "Comece no cruzamento com o equipamento inicial. Os tutoriais posteriores continuam ativos.",
+ 'pl': "Zacznij na rozdrożu z początkowym wyposażeniem. Późniejsze samouczki nadal się uruchamiają.",
+ 'ru': "Начните на перекрёстке с начальным снаряжением. Последующее обучение не пропускается.",
+ 'tr': "Başlangıç ekipmanıyla kavşakta başla. Sonraki öğreticiler devam eder.",
+ 'ja': "初期装備を持って分かれ道から開始します。以降のチュートリアルは通常どおりです。",
+ 'zh_cn': "携带初始装备从十字路口开始。后续教程仍会触发。",
+ 'ko': "시작 장비를 갖추고 갈림길에서 시작합니다. 이후 튜토리얼은 그대로 진행됩니다."
+}
+T["Your sleep puts everyone to bed and passes the night."] = {
+ 'fr': "Votre sommeil couche tout le monde et fait passer la nuit.", 'es': "Al dormir, todos se acuestan y pasa la noche.",
+ 'pt-br': "Quando você dorme, todos se deitam e a noite passa.", 'pl': "Twój sen kładzie wszystkich do łóżka i kończy noc.",
+ 'ru': "Когда вы ложитесь спать, все засыпают и наступает утро.", 'tr': "Uyuduğunda herkes yatar ve gece geçer.",
+ 'ja': "あなたが眠ると全員が就寝し、夜が明けます。", 'zh_cn': "你睡觉时，全员就寝并度过夜晚。", 'ko': "당신이 잠들면 모두 잠자리에 들고 밤이 지나갑니다."
+}
+
+for key in ["The night passes when", "Your sleep puts everyone to bed and passes the night.", "Everyone is asleep. The night passes."]:
+ T.pop(key, None)
+T["Sleep"] = dict(zip(LANGS, ["Sommeil", "Dormir", "Sono", "Sen", "Сон", "Uyku", "睡眠", "睡眠", "수면"]))
+T["Wake up"] = dict(zip(LANGS, ["Se réveiller", "Despertarse", "Acordar", "Obudź się", "Проснуться", "Uyan", "起きる", "起床", "일어나기"]))
+T["Give to {0}"] = dict(zip(LANGS, ["Donner à {0}", "Dar a {0}", "Dar a {0}", "Daj graczowi {0}", "Передать {0}", "{0} kişisine ver", "{0}に渡す", "给予 {0}", "{0}에게 주기"]))
+T["Give"] = dict(zip(LANGS, ["Donner", "Dar", "Dar", "Daj", "Передать", "Ver", "渡す", "给予", "주기"]))
+T["Some items could not be transferred."] = dict(zip(LANGS,["Certains objets n'ont pas pu être transférés.","No se pudieron transferir algunos objetos.","Não foi possível transferir alguns itens.","Nie udało się przekazać niektórych przedmiotów.","Некоторые предметы не удалось передать.","Bazı eşyalar aktarılamadı.","一部のアイテムを渡せませんでした。","部分物品未能转移。","일부 아이템을 전송하지 못했습니다."]))
+T["Watching {0}'s scene"] = dict(zip(LANGS,["Scène de {0}","Viendo la escena de {0}","Assistindo à cena de {0}","Oglądanie sceny gracza {0}","Просмотр сцены игрока {0}","{0} oyuncusunun sahnesi izleniyor","{0}のシーンを視聴中","正在观看 {0} 的过场","{0}의 장면 시청 중"]))
+T["Travel unavailable. A player is busy or teleporting is disabled."] = dict(zip(LANGS,["Voyage indisponible. Un joueur est occupé ou la téléportation est désactivée.","Viaje no disponible. Un jugador está ocupado o el teletransporte está desactivado.","Viagem indisponível. Um jogador está ocupado ou o teletransporte está desativado.","Podróż niedostępna. Gracz jest zajęty lub teleportacja jest wyłączona.","Перемещение недоступно. Игрок занят или телепортация отключена.","Yolculuk kullanılamıyor. Bir oyuncu meşgul veya ışınlanma kapalı.","移動できません。プレイヤーが操作中か、テレポートが無効です。","无法传送：玩家正忙或传送已禁用。","이동할 수 없습니다. 플레이어가 바쁘거나 순간이동이 비활성화되었습니다."]))
+T["Waiting for the host to finish the item transfer."] = dict(zip(LANGS,["En attente du transfert d'objet par l'hôte.","Esperando a que el anfitrión complete la transferencia.","Aguardando o anfitrião concluir a transferência.","Oczekiwanie na zakończenie transferu przez hosta.","Ожидание завершения передачи предмета хостом.","Eşya aktarımını sunucunun bitirmesi bekleniyor.","ホストがアイテムの受け渡しを完了するのを待っています。","正在等待主机完成物品转移。","호스트가 아이템 전송을 마칠 때까지 기다리는 중입니다."]))
+T["Unstuck: return home"] = dict(zip(LANGS, ["Débloquer : rentrer chez soi", "Desatascar: volver a casa", "Destravar: voltar para casa", "Odblokuj: wróć do domu", "Застряли: вернуться домой", "Kurtul: eve dön", "脱出：家に戻る", "脱困：返回家中", "탈출: 집으로 돌아가기"]))
+T["Go to {0}"] = dict(zip(LANGS, ["Rejoindre {0}", "Ir a {0}", "Ir até {0}", "Przenieś się do {0}", "Переместиться к {0}", "{0} yanına git", "{0}に移動", "前往 {0}", "{0}에게 이동"]))
+T["Bring {0} here"] = dict(zip(LANGS, ["Amener {0} ici", "Traer a {0} aquí", "Trazer {0} aqui", "Przywołaj {0}", "Переместить {0} сюда", "{0} kişisini buraya getir", "{0}を呼ぶ", "将 {0} 传送到此处", "{0} 데려오기"]))
+T["Finish the scene, fight or sleep before travelling."] = dict(zip(LANGS, ["Terminez la scène, le combat ou le sommeil avant de voyager.", "Termina la escena, el combate o el sueño antes de viajar.", "Termine a cena, a luta ou o sono antes de viajar.", "Przed podróżą zakończ scenę, walkę lub sen.", "Завершите сцену, бой или сон перед перемещением.", "Yolculuktan önce sahneyi, savaşı veya uykuyu bitir.", "シーン、戦闘、睡眠が終わってから移動してください。", "请先结束过场、战斗或睡眠再传送。", "장면, 전투 또는 수면을 마친 뒤 이동하세요."]))
+T["The scene owner stopped responding. Viewing released."] = dict(zip(LANGS, ["Le joueur de la scène ne répond plus. Visionnage terminé.", "El jugador de la escena dejó de responder. Se liberó la vista.", "O jogador da cena parou de responder. Visualização encerrada.", "Prowadzący scenę nie odpowiada. Oglądanie zakończone.", "Участник, запустивший сцену, не отвечает. Просмотр завершён.", "Sahneyi başlatan oyuncu yanıt vermiyor. İzleme sona erdi.", "シーンの開始者が応答しません。視聴を解除しました。", "过场发起者停止响应，已解除观看。", "장면 시작 플레이어가 응답하지 않아 시청을 종료했습니다."]))
+T["Host recovery"] = dict(zip(LANGS, ["Récupération de l’hôte", "Recuperación del anfitrión", "Recuperação do anfitrião", "Odzyskiwanie hosta", "Восстановление хоста", "Sunucu kurtarma", "ホストの復旧", "主机恢复", "호스트 복구"]))
+T["Export diagnostics"] = dict(zip(LANGS, ["Exporter le diagnostic", "Exportar diagnóstico", "Exportar diagnóstico", "Eksportuj diagnostykę", "Экспорт диагностики", "Tanılamayı dışa aktar", "診断をエクスポート", "导出诊断", "진단 내보내기"]))
+row("Save world", "Sauvegarder le monde", "Guardar el mundo", "Salvar o mundo", "Zapisz świat", "Сохранить мир", "Dünyayı kaydet", "ワールドを保存", "保存世界", "월드 저장")
+row("No host save slot is available.", "Aucun emplacement de sauvegarde n’est disponible pour l’hôte.", "No hay una ranura de guardado disponible para el anfitrión.", "Não há um espaço de salvamento disponível para o anfitrião.", "Brak dostępnego miejsca na zapis hosta.", "Нет доступной ячейки сохранения хоста.", "Sunucunun kayıt yuvası kullanılamıyor.", "ホストのセーブスロットがありません。", "主机没有可用的存档栏位。", "호스트의 저장 슬롯을 사용할 수 없습니다.")
+row("Wait for the current scene or transition to finish before saving.", "Attendez la fin de la scène ou de la transition avant de sauvegarder.", "Espera a que termine la escena o la transición antes de guardar.", "Aguarde a cena ou a transição terminar antes de salvar.", "Przed zapisaniem poczekaj na zakończenie sceny lub przejścia.", "Дождись завершения сцены или перехода перед сохранением.", "Kaydetmeden önce sahnenin veya geçişin bitmesini bekle.", "シーンや切り替えが終わってから保存してください。", "请等待当前剧情或场景切换结束后再保存。", "현재 장면이나 전환이 끝난 후 저장하세요.")
+row("World saved. Use Continue to resume from this save.", "Monde sauvegardé. Choisissez Continuer pour reprendre cette sauvegarde.", "Mundo guardado. Usa Continuar para reanudar desde este guardado.", "Mundo salvo. Use Continuar para retomar deste ponto.", "Świat zapisany. Wybierz Kontynuuj, aby wrócić do tego zapisu.", "Мир сохранён. Выбери «Продолжить», чтобы загрузить это сохранение.", "Dünya kaydedildi. Bu kayıttan dönmek için Devam Et’i seç.", "ワールドを保存しました。「続ける」でこのセーブから再開できます。", "世界已保存。选择“继续”即可从此存档恢复。", "월드를 저장했습니다. 계속하기를 선택하면 이 저장 지점에서 재개합니다.")
+row("Could not save the world. Check disk space and save-folder permissions.", "Impossible de sauvegarder le monde. Vérifiez l’espace disque et les droits du dossier de sauvegarde.", "No se pudo guardar el mundo. Comprueba el espacio en disco y los permisos de la carpeta de guardado.", "Não foi possível salvar o mundo. Verifique o espaço em disco e as permissões da pasta de salvamento.", "Nie udało się zapisać świata. Sprawdź miejsce na dysku i uprawnienia do folderu zapisu.", "Не удалось сохранить мир. Проверь свободное место и права доступа к папке сохранений.", "Dünya kaydedilemedi. Disk alanını ve kayıt klasörü izinlerini kontrol et.", "ワールドを保存できませんでした。空き容量とセーブフォルダーの権限を確認してください。", "无法保存世界。请检查磁盘空间和存档文件夹权限。", "월드를 저장하지 못했습니다. 디스크 공간과 저장 폴더 권한을 확인하세요.")
+T["No shared scene"] = dict(zip(LANGS, ["Aucune scène partagée", "No hay escena compartida", "Nenhuma cena compartilhada", "Brak wspólnej sceny", "Нет общей сцены", "Paylaşılan sahne yok", "共有シーンなし", "没有共享过场", "공유 장면 없음"]))
+T["Scene controller: {0}"] = dict(zip(LANGS, ["Contrôle de la scène : {0}", "Control de la escena: {0}", "Controle da cena: {0}", "Prowadzący scenę: {0}", "Управляет сценой: {0}", "Sahneyi yöneten: {0}", "シーンの操作：{0}", "过场控制者：{0}", "장면 제어: {0}"]))
+T["{0}: {1}"] = dict(zip(LANGS, ["{0} : {1}", "{0}: {1}", "{0}: {1}", "{0}: {1}", "{0}: {1}", "{0}: {1}", "{0}：{1}", "{0}：{1}", "{0}: {1}"]))
+T["Connected"] = dict(zip(LANGS, ["Connecté", "Conectado", "Conectado", "Połączono", "Подключён", "Bağlı", "接続済み", "已连接", "연결됨"]))
+T["Joining or loading"] = dict(zip(LANGS, ["Connexion ou chargement", "Conectando o cargando", "Entrando ou carregando", "Dołączanie lub wczytywanie", "Подключение или загрузка", "Katılıyor veya yükleniyor", "参加または読み込み中", "正在加入或加载", "참가 또는 로딩 중"]))
+T["Waiting for item receipts: {0}"] = dict(zip(LANGS, ["Confirmation d’objets en attente : {0}", "Esperando confirmación de objetos: {0}", "Aguardando confirmação de itens: {0}", "Oczekiwanie na potwierdzenie przedmiotów: {0}", "Ожидание подтверждения предметов: {0}", "Eşya onayı bekleniyor: {0}", "アイテムの受領確認待ち：{0}", "等待物品接收确认：{0}", "아이템 수령 확인 대기: {0}"]))
+T["Waiting for battle entry: {0}"] = dict(zip(LANGS, ["Entrée au combat en attente : {0}", "Esperando entrada al combate: {0}", "Aguardando entrada na batalha: {0}", "Oczekiwanie na wejście do walki: {0}", "Ожидание входа в бой: {0}", "Savaşa giriş bekleniyor: {0}", "戦闘への参加待ち：{0}", "等待进入战斗：{0}", "전투 입장 대기: {0}"]))
+T["Waiting for sleep: {0}"] = dict(zip(LANGS, ["Sommeil en attente : {0}", "Esperando que duerman: {0}", "Aguardando dormir: {0}", "Oczekiwanie na sen: {0}", "Ожидание сна: {0}", "Uyku bekleniyor: {0}", "就寝待ち：{0}", "等待入睡：{0}", "취침 대기: {0}"]))
+T["Waiting for energy: {0}"] = dict(zip(LANGS, ["Énergie en attente : {0}", "Esperando recuperar energía: {0}", "Aguardando recuperar energia: {0}", "Oczekiwanie na energię: {0}", "Ожидание восстановления энергии: {0}", "Enerji bekleniyor: {0}", "体力の回復待ち：{0}", "等待能量恢复：{0}", "에너지 회복 대기: {0}"]))
+T["No pending operations"] = dict(zip(LANGS, ["Aucune opération en attente", "No hay operaciones pendientes", "Nenhuma operação pendente", "Brak oczekujących operacji", "Нет ожидающих операций", "Bekleyen işlem yok", "保留中の処理なし", "没有待处理操作", "대기 중인 작업 없음"]))
+T["Release my scene view"] = dict(zip(LANGS, ["Libérer ma vue de scène", "Liberar mi vista de la escena", "Liberar minha visualização da cena", "Odblokuj mój widok sceny", "Освободить мой просмотр сцены", "Sahne izlememi serbest bırak", "自分のシーン視聴を解除", "解除我的过场观看", "내 장면 시청 해제"]))
+T["Diagnostics saved: {0}"] = dict(zip(LANGS, ["Diagnostic enregistré : {0}", "Diagnóstico guardado: {0}", "Diagnóstico salvo: {0}", "Zapisano diagnostykę: {0}", "Диагностика сохранена: {0}", "Tanılama kaydedildi: {0}", "診断を保存しました：{0}", "诊断已保存：{0}", "진단 저장됨: {0}"]))
+T["Could not export diagnostics: {0}"] = dict(zip(LANGS, ["Impossible d’exporter le diagnostic : {0}", "No se pudo exportar el diagnóstico: {0}", "Não foi possível exportar o diagnóstico: {0}", "Nie można wyeksportować diagnostyki: {0}", "Не удалось экспортировать диагностику: {0}", "Tanılama dışa aktarılamadı: {0}", "診断をエクスポートできませんでした：{0}", "无法导出诊断：{0}", "진단을 내보내지 못했습니다: {0}"]))
+T["Sending world to {0}: {1}%"] = dict(zip(LANGS, ["Envoi du monde à {0} : {1}%", "Enviando mundo a {0}: {1}%", "Enviando mundo para {0}: {1}%", "Wysyłanie świata do {0}: {1}%", "Отправка мира игроку {0}: {1}%", "Dünya {0} için gönderiliyor: %{1}", "{0}にワールドを送信中：{1}%", "正在向 {0} 发送世界：{1}%", "{0}에게 월드 전송 중: {1}%"]))
+T["Shared rest starts when"] = dict(zip(LANGS, ["Le repos commun commence quand", "El descanso conjunto empieza cuando", "O descanso conjunto começa quando", "Wspólny odpoczynek zaczyna się, gdy", "Совместный отдых начинается, когда", "Ortak dinlenme şu durumda başlar", "全員の休息を開始する条件", "共同休息开始条件", "함께 쉬기 시작하는 조건"]))
+T["Your sleep puts everyone to bed until energy is full."] = dict(zip(LANGS, ["Votre sommeil couche tout le monde jusqu’à récupération complète.", "Al dormir, todos se acuestan hasta recuperar toda la energía.", "Quando você dorme, todos se deitam até recuperar toda a energia.", "Twój sen kładzie wszystkich do łóżka do pełnego odzyskania energii.", "Когда вы ложитесь, все спят до полного восстановления энергии.", "Uyuduğunda herkes enerjisi dolana kadar yatağa girer.", "あなたが眠ると全員が体力を回復するまで就寝します。", "你入睡后，全员就寝直到能量恢复。", "당신이 잠들면 모두 에너지가 찰 때까지 잠자리에 듭니다."]))
+T["Everyone is asleep. Resting until energy is full."] = dict(zip(LANGS, ["Tout le monde dort jusqu’à récupération complète.", "Todos duermen hasta recuperar toda la energía.", "Todos dormem até recuperar toda a energia.", "Wszyscy śpią do pełnego odzyskania energii.", "Все спят до полного восстановления энергии.", "Herkes uyuyor. Enerji dolana kadar dinleniliyor.", "全員が就寝中です。体力が満タンになるまで休息します。", "全员已入睡，休息至能量恢复。", "모두 잠들었습니다. 에너지가 찰 때까지 쉽니다."]))
+row("{0} ({1} s)", "{0} ({1} s)", "{0} ({1} s)", "{0} ({1} s)", "{0} ({1} s)", "{0} ({1} с)", "{0} ({1} sn)", "{0}（{1}秒）", "{0}（{1} 秒）", "{0} ({1}초)")
+row("Queue position {0}", "Position {0} dans la file", "Posición {0} en la cola", "Posição {0} na fila", "Pozycja w kolejce: {0}", "Место в очереди: {0}", "Sıra konumu {0}", "待ち順 {0}", "排队位置 {0}", "대기 순번 {0}")
+row("Open diagnostics folder", "Ouvrir le dossier des diagnostics", "Abrir carpeta de diagnóstico", "Abrir pasta de diagnóstico", "Otwórz folder diagnostyki", "Открыть папку диагностики", "Tanılama klasörünü aç", "診断フォルダーを開く", "打开诊断文件夹", "진단 폴더 열기")
+row("Could not open the diagnostics folder: {0}", "Impossible d’ouvrir le dossier des diagnostics : {0}", "No se pudo abrir la carpeta de diagnóstico: {0}", "Não foi possível abrir a pasta de diagnóstico: {0}", "Nie udało się otworzyć folderu diagnostyki: {0}", "Не удалось открыть папку диагностики: {0}", "Tanılama klasörü açılamadı: {0}", "診断フォルダーを開けませんでした：{0}", "无法打开诊断文件夹：{0}", "진단 폴더를 열지 못했습니다: {0}")
+row("Copy report path", "Copier le chemin du rapport", "Copiar ruta del informe", "Copiar caminho do relatório", "Kopiuj ścieżkę raportu", "Скопировать путь к отчёту", "Rapor yolunu kopyala", "レポートのパスをコピー", "复制报告路径", "보고서 경로 복사")
+row("Report path copied.", "Chemin du rapport copié.", "Ruta del informe copiada.", "Caminho do relatório copiado.", "Skopiowano ścieżkę raportu.", "Путь к отчёту скопирован.", "Rapor yolu kopyalandı.", "レポートのパスをコピーしました。", "报告路径已复制。", "보고서 경로를 복사했습니다.")
+row("Waiting for a world copy. Queue position {0}.", "Copie du monde en attente. Position {0} dans la file.", "Esperando una copia del mundo. Posición {0} en la cola.", "Aguardando uma cópia do mundo. Posição {0} na fila.", "Oczekiwanie na kopię świata. Pozycja w kolejce: {0}.", "Ожидание копии мира. Место в очереди: {0}.", "Dünya kopyası bekleniyor. Sıra konumu {0}.", "ワールドのコピー待ちです。待ち順 {0}。", "正在等待世界副本。排队位置 {0}。", "월드 사본 대기 중입니다. 대기 순번 {0}번입니다.")
+row("Checking the transfer outcome with the host…", "Vérification du transfert auprès de l’hôte…", "Consultando el resultado de la transferencia con el anfitrión…", "Verificando o resultado da transferência com o anfitrião…", "Sprawdzanie wyniku przekazania u hosta…", "Проверка результата передачи у хоста…", "Aktarım sonucu sunucudan kontrol ediliyor…", "ホストに受け渡しの結果を確認中…", "正在向主机确认转移结果…", "호스트에게 전송 결과 확인 중…")
+row("The host cancelled the unfinished transfer.", "L’hôte a annulé le transfert inachevé.", "El anfitrión canceló la transferencia pendiente.", "O anfitrião cancelou a transferência pendente.", "Host anulował niedokończone przekazanie.", "Хост отменил незавершённую передачу.", "Sunucu tamamlanmamış aktarımı iptal etti.", "ホストが未完了の受け渡しを取り消しました。", "主机已取消未完成的转移。", "호스트가 완료되지 않은 전송을 취소했습니다.")
+
+row("Could not change the garden bed. Your supplies were kept.",
+    "Impossible de modifier la parcelle. Vous avez gardé vos fournitures.",
+    "No se pudo modificar el bancal. Conservaste tus suministros.",
+    "Não foi possível alterar o canteiro. Seus suprimentos foram mantidos.",
+    "Nie udało się zmienić grządki. Zachowano twoje zapasy.",
+    "Не удалось изменить грядку. Ваши припасы сохранены.",
+    "Bahçe yatağı değiştirilemedi. Malzemelerin sende kaldı.",
+    "畑を変更できませんでした。資材は消費されていません。",
+    "无法更改种植床。你的物资没有消耗。",
+    "텃밭을 변경할 수 없습니다. 재료는 그대로 보관됩니다.",
+)
+
+# Host world settings
+row("Someone caught the last fish here.", "Le dernier poisson a été pêché.", "Alguien pescó el último pez.", "Alguém pescou o último peixe.", "Ktoś złowił ostatnią rybę.", "Кто-то поймал последнюю рыбу.", "Son balığı biri yakaladı.", "ここの最後の魚は釣られました。", "这里最后一条鱼已被钓走。", "이곳의 마지막 물고기가 잡혔습니다.")
+row("That fish is no longer available.", "Ce poisson n’est plus disponible.", "Ese pez ya no está disponible.", "Esse peixe não está mais disponível.", "Ta ryba nie jest już dostępna.", "Эта рыба больше недоступна.", "Bu balık artık yok.", "この魚はもういません。", "这条鱼已无法钓取。", "이 물고기는 이제 잡을 수 없습니다.")
+row("World settings", "Paramètres du monde", "Ajustes del mundo", "Configurações do mundo", "Ustawienia świata", "Настройки мира", "Dünya ayarları", "ワールド設定", "世界设置", "월드 설정")
+row("World rules", "Règles du monde", "Reglas del mundo", "Regras do mundo", "Zasady świata", "Правила мира", "Dünya kuralları", "ワールドルール", "世界规则", "월드 규칙")
+row("Could not save world settings.", "Échec de l’enregistrement des paramètres du monde.", "No se pudieron guardar los ajustes del mundo.", "Não foi possível salvar as configurações do mundo.", "Nie udało się zapisać ustawień świata.", "Не удалось сохранить настройки мира.", "Dünya ayarları kaydedilemedi.", "ワールド設定を保存できませんでした。", "无法保存世界设置。", "월드 설정을 저장하지 못했습니다.")
+row("Defaults for worlds without their own settings.", "Valeurs par défaut pour les mondes sans réglages propres.", "Valores para mundos sin ajustes propios.", "Padrões para mundos sem ajustes próprios.", "Domyślne ustawienia dla światów bez własnej konfiguracji.", "Значения для миров без собственных настроек.", "Kendi ayarı olmayan dünyalar için varsayılanlar.", "個別設定のないワールドに使う初期値です。", "适用于未单独设置的世界。", "별도 설정이 없는 월드의 기본값입니다.")
+row("These rules are set by the host.", "Ces règles sont définies par l’hôte.", "El anfitrión define estas reglas.", "O anfitrião define estas regras.", "Te zasady ustala host.", "Правила задаёт ведущий.", "Bu kuralları sunucu belirler.", "ホストがルールを設定します。", "这些规则由主机设置。", "호스트가 규칙을 설정합니다.")
+row("Changes are saved for this world.", "Les modifications sont enregistrées pour ce monde.", "Los cambios se guardan en este mundo.", "As mudanças são salvas neste mundo.", "Zmiany są zapisywane dla tego świata.", "Изменения сохраняются для этого мира.", "Değişiklikler bu dünya için kaydedilir.", "変更はこのワールドに保存されます。", "更改仅保存到当前世界。", "변경 사항은 이 월드에 저장됩니다.")
+row("Resources", "Ressources", "Recursos", "Recursos", "Zasoby", "Ресурсы", "Kaynaklar", "資源", "资源", "자원")
+row("Pacing", "Rythme", "Ritmo", "Ritmo", "Tempo", "Темп", "Tempo", "進行速度", "节奏", "진행 속도")
+row("Party", "Groupe", "Grupo", "Grupo", "Drużyna", "Группа", "Grup", "パーティー", "队伍", "파티")
+row("Fish per species per spot", "Poissons par espèce et par lieu", "Peces por especie y lugar", "Peixes por espécie e local", "Ryby na gatunek i łowisko", "Рыб каждого вида на водоём", "Nokta başına tür başına balık", "釣り場・魚種ごとの上限", "每个钓点的单种鱼上限", "낚시터 어종별 최대 마릿수")
+row("Fish refill interval (game hours)", "Intervalle de repeuplement (heures en jeu)", "Reposición de peces (horas de juego)", "Reposição de peixes (horas de jogo)", "Odnowa ryb (godziny gry)", "Пополнение рыбы (игровые часы)", "Balık yenilenmesi (oyun saati)", "魚の補充間隔（ゲーム内時間）", "鱼群补充间隔（游戏小时）", "물고기 보충 간격(게임 시간)")
+row("Fish added per refill", "Poissons ajoutés par repeuplement", "Peces añadidos por reposición", "Peixes por reposição", "Ryby na odnowę", "Рыб за пополнение", "Yenilemede eklenen balık", "一度に補充する魚の数", "每次补充的鱼数", "보충당 추가 마릿수")
+row("Mushroom regrowth (days)", "Repousse des champignons (jours)", "Rebrote de setas (días)", "Cogumelos voltam em (dias)", "Odrost grzybów (dni)", "Рост грибов (дни)", "Mantar yenilenmesi (gün)", "キノコの再生（日）", "蘑菇再生（天）", "버섯 재생(일)")
+row("Berry regrowth (days)", "Repousse des baies (jours)", "Rebrote de bayas (días)", "Frutas silvestres voltam em (dias)", "Odrost jagód (dni)", "Рост ягод (дни)", "Meyve yenilenmesi (gün)", "ベリーの再生（日）", "浆果再生（天）", "열매 재생(일)")
+row("Herb regrowth (days)", "Repousse des herbes (jours)", "Rebrote de hierbas (días)", "Ervas voltam em (dias)", "Odrost ziół (dni)", "Рост трав (дни)", "Ot yenilenmesi (gün)", "薬草の再生（日）", "草药再生（天）", "약초 재생(일)")
+row("Starter iron respawn (days)", "Retour du fer de départ (jours)", "Reaparición del hierro inicial (días)", "Retorno do ferro inicial (dias)", "Odnowa żelaza na starcie (dni)", "Восстановление стартового железа (дни)", "Başlangıç demiri yenilenmesi (gün)", "開始エリアの鉄鉱石再出現（日）", "起始区铁矿再生（天）", "시작 지역 철광석 재생(일)")
+row("Ore per starter iron deposit", "Minerai par gisement de fer initial", "Mineral por veta inicial de hierro", "Minério por veio inicial de ferro", "Ruda na początkowe złoże", "Руда со стартовой жилы", "Başlangıç demir yatağı başına cevher", "開始エリアの鉱床あたりの鉄鉱石", "起始区每个铁矿点的产量", "시작 지역 철광맥당 광석")
+row("Tree regrowth (days)", "Repousse des arbres (jours)", "Rebrote de árboles (días)", "Árvores voltam em (dias)", "Odrost drzew (dni)", "Рост деревьев (дни)", "Ağaç yenilenmesi (gün)", "木の再生（日）", "树木再生（天）", "나무 재생(일)")
+row("Stone respawn (days)", "Retour des pierres (jours)", "Reaparición de piedra (días)", "Retorno das pedras (dias)", "Odnowa kamienia (dni)", "Восстановление камня (дни)", "Taş yenilenmesi (gün)", "石の再出現（日）", "石料再生（天）", "돌 재생(일)")
+row("Clay respawn (days)", "Retour de l’argile (jours)", "Reaparición de arcilla (días)", "Retorno da argila (dias)", "Odnowa gliny (dni)", "Восстановление глины (дни)", "Kil yenilenmesi (gün)", "粘土の再出現（日）", "黏土再生（天）", "점토 재생(일)")
+row("Gathering yield", "Rendement de la collecte", "Rendimiento de recolección", "Rendimento da coleta", "Wydajność zbierania", "Выход при сборе", "Toplama verimi", "採集量", "采集产量", "채집 수확량")
+row("Crop growth speed", "Vitesse de croissance", "Velocidad de crecimiento", "Velocidade de crescimento", "Tempo wzrostu upraw", "Скорость роста культур", "Ekin büyüme hızı", "作物の成長速度", "作物生长速度", "작물 성장 속도")
+row("Timed crafting speed", "Vitesse de fabrication automatique", "Velocidad de fabricación automática", "Velocidade de produção automática", "Tempo automatycznej produkcji", "Скорость автоматического ремесла", "Süreli üretim hızı", "自動製作速度", "自动制作速度", "자동 제작 속도")
+row("Manual crafting speed", "Vitesse de fabrication manuelle", "Velocidad de fabricación manual", "Velocidade de produção manual", "Tempo ręcznej produkcji", "Скорость ручного ремесла", "Elle üretim hızı", "手作業の製作速度", "手动制作速度", "수동 제작 속도")
+row("Work energy cost", "Coût énergétique du travail", "Coste de energía al trabajar", "Custo de energia do trabalho", "Koszt energii przy pracy", "Затраты энергии на работу", "Çalışma enerjisi maliyeti", "作業のエネルギー消費", "工作能量消耗", "작업 에너지 소모량")
+row("The host sleeps", "L’hôte dort", "Duerme el anfitrión", "O anfitrião dorme", "Host śpi", "Ведущий спит", "Sunucu uyur", "ホストが寝る", "主机玩家睡觉", "호스트가 잠듦")
+row("On", "Activé", "Activado", "Ativado", "Wł.", "Вкл.", "Açık", "オン", "开启", "켜짐")
+row("Off", "Désactivé", "Desactivado", "Desativado", "Wył.", "Выкл.", "Kapalı", "オフ", "关闭", "꺼짐")
+row("Guest teleport to party members", "Téléportation des invités vers le groupe", "Invitados se teletransportan al grupo", "Convidados podem ir ao grupo", "Teleportacja gości do drużyny", "Телепортация гостей к группе", "Misafirler gruba ışınlanabilir", "ゲストが仲間にテレポート", "允许访客传送到队友", "게스트의 파티원 순간이동")
+row("Shared money and tech points", "Argent et points techniques communs", "Dinero y puntos de tecnología compartidos", "Dinheiro e pontos de tecnologia compartilhados", "Wspólne pieniądze i punkty techniki", "Общие деньги и тех. очки", "Ortak para ve teknoloji puanları", "お金と技術ポイントを共有", "共享金钱和科技点", "돈과 기술 점수 공유")
+row("Economy changes take effect the next time you host this world.", "L’économie change à la prochaine session de ce monde.", "La economía cambia cuando vuelvas a alojar este mundo.", "A economia muda ao hospedar este mundo novamente.", "Ekonomia zmieni się przy następnym hostowaniu tego świata.", "Экономика изменится при следующем запуске этого мира.", "Ekonomi ayarları bu dünyayı tekrar açınca uygulanır.", "経済設定は次にこのワールドをホストするときに反映されます。", "经济设置会在下次主持此世界时生效。", "경제 변경은 이 월드를 다시 호스트할 때 적용됩니다.")
+row("Default", "Par défaut", "Predeterminado", "Padrão", "Domyślne", "По умолчанию", "Varsayılan", "デフォルト", "默认", "기본값")
+
+row("{0} of {1} asleep", "{0} sur {1} dorment", "{0} de {1} durmiendo", "{0} de {1} dormindo", "Śpi {0} z {1}", "Спят {0} из {1}", "{1} kişiden {0} kişi uyuyor", "{1}人中{0}人が就寝中", "{1} 人中有 {0} 人已入睡", "{1}명 중 {0}명 수면 중")
+row("Waiting for {0}", "En attente de {0}", "Esperando a {0}", "Aguardando {0}", "Czekamy na {0}", "Ожидание {0}", "{0} bekleniyor", "{0}を待っています", "正在等待 {0}", "{0} 대기 중")
+row("Restoring energy for {0}", "Énergie en cours de récupération pour {0}", "Recuperando energía de {0}", "Recuperando a energia de {0}", "Odnawianie energii u {0}", "Восстанавливается энергия у {0}", "{0} enerji topluyor", "{0}のエネルギー回復中", "正在恢复 {0} 的体力", "{0}의 기력 회복 중")
+row("Save and quit", "Sauvegarder et quitter", "Guardar y salir", "Salvar e sair", "Zapisz i wyjdź", "Сохранить и выйти", "Kaydet ve çık", "セーブして終了", "保存并退出", "저장 후 나가기")
+row("Save the world and return to the main menu? Everyone will disconnect.", "Sauvegarder le monde et revenir au menu principal ? Tout le monde sera déconnecté.", "¿Guardar el mundo y volver al menú principal? Todos se desconectarán.", "Salvar o mundo e voltar ao menu principal? Todos serão desconectados.", "Zapisać świat i wrócić do menu głównego? Wszyscy zostaną rozłączeni.", "Сохранить мир и вернуться в главное меню? Все игроки отключатся.", "Dünya kaydedilsin ve ana menüye dönülsün mü? Herkesin bağlantısı kesilecek.", "ワールドを保存してメインメニューに戻りますか？全員の接続が切れます。", "保存世界并返回主菜单？所有玩家都将断开连接。", "월드를 저장하고 메인 메뉴로 돌아갈까요? 모두의 연결이 끊어집니다.")
+row("Last save time unavailable", "Heure de la dernière sauvegarde indisponible", "Hora del último guardado no disponible", "Hora do último salvamento indisponível", "Brak czasu ostatniego zapisu", "Время последнего сохранения неизвестно", "Son kayıt zamanı bilinmiyor", "最終セーブ時刻は不明です", "无法获取上次保存时间", "마지막 저장 시간을 알 수 없음")
+row("World saved just now", "Monde sauvegardé à l’instant", "Mundo guardado ahora mismo", "Mundo salvo agora", "Zapisano świat przed chwilą", "Мир только что сохранён", "Dünya az önce kaydedildi", "ワールドをたった今保存", "世界刚刚保存", "방금 월드 저장됨")
+row("World saved {0} min ago", "Monde sauvegardé il y a {0} min", "Mundo guardado hace {0} min", "Mundo salvo há {0} min", "Zapisano świat {0} min temu", "Мир сохранён {0} мин назад", "Dünya {0} dk önce kaydedildi", "{0}分前にワールドを保存", "世界保存于 {0} 分钟前", "{0}분 전에 월드 저장됨")
+row("World saved {0} h ago", "Monde sauvegardé il y a {0} h", "Mundo guardado hace {0} h", "Mundo salvo há {0} h", "Zapisano świat {0} godz. temu", "Мир сохранён {0} ч назад", "Dünya {0} sa önce kaydedildi", "{0}時間前にワールドを保存", "世界保存于 {0} 小时前", "{0}시간 전에 월드 저장됨")
+row("World saved {0} d ago", "Monde sauvegardé il y a {0} j", "Mundo guardado hace {0} d", "Mundo salvo há {0} d", "Zapisano świat {0} dni temu", "Мир сохранён {0} дн. назад", "Dünya {0} gün önce kaydedildi", "{0}日前にワールドを保存", "世界保存于 {0} 天前", "{0}일 전에 월드 저장됨")
+row("Player", "Joueur", "Jugador", "Jogador", "Gracz", "Игрок", "Oyuncu", "プレイヤー", "玩家", "플레이어")
+row("Inventory slots ({0})", "Emplacements d’inventaire ({0})", "Casillas de inventario ({0})", "Espaços do inventário ({0})", "Miejsca w ekwipunku ({0})", "Ячейки инвентаря ({0})", "Envanter yuvası ({0})", "持ち物スロット（{0}）", "背包栏位（{0}）", "인벤토리 칸 ({0})")
+row("Apply", "Appliquer", "Aplicar", "Aplicar", "Zastosuj", "Применить", "Uygula", "適用", "应用", "적용")
+row("Shrinking waits for occupied slots to empty.", "La taille diminue lorsque les cases occupées se libèrent.", "El tamaño se reduce cuando se liberan las casillas ocupadas.", "O tamanho diminui quando os espaços ocupados são liberados.", "Ekwipunek zmniejsza się po zwolnieniu zajętych miejsc.", "Инвентарь уменьшится после освобождения занятых ячеек.", "Dolu yuvalar boşalınca envanter küçülür.", "使用中のスロットが空くと持ち物欄が縮みます。", "占用的栏位腾空后，背包才会缩小。", "사용 중인 칸이 비면 인벤토리가 줄어듭니다.")
+row("Shift-to-run speed", "Vitesse de sprint (Maj)", "Velocidad de carrera (Mayús)", "Velocidade de corrida (Shift)", "Prędkość sprintu (Shift)", "Скорость бега (Shift)", "Koşma hızı (Shift)", "ダッシュ速度（Shift）", "奔跑速度（Shift）", "달리기 속도(Shift)")
+row("Item stack limits", "Limites de pile", "Límites de apilado", "Limites de pilha", "Limity stosów", "Лимиты стопок", "Yığın sınırları", "アイテムのスタック上限", "物品堆叠上限", "아이템 스택 한도")
+row("Default stack limit {0}", "Limite par défaut {0}", "Límite predeterminado {0}", "Limite padrão {0}", "Domyślny limit {0}", "Лимит по умолчанию {0}", "Varsayılan sınır {0}", "既定の上限 {0}", "默认堆叠上限 {0}", "기본 스택 한도 {0}")
+row("Back to player settings", "Retour aux options du joueur", "Volver a los ajustes del jugador", "Voltar às opções do jogador", "Wróć do ustawień gracza", "Назад к настройкам игрока", "Oyuncu ayarlarına dön", "プレイヤー設定に戻る", "返回玩家设置", "플레이어 설정으로 돌아가기")
+row("Find an item", "Rechercher un objet", "Buscar un objeto", "Buscar um item", "Znajdź przedmiot", "Найти предмет", "Eşya bul", "アイテムを検索", "查找物品", "아이템 찾기")
+row("No matching items.", "Aucun objet trouvé.", "No se encontraron objetos.", "Nenhum item encontrado.", "Brak pasujących przedmiotów.", "Ничего не найдено.", "Eşleşen eşya yok.", "該当するアイテムはありません。", "没有匹配的物品。", "일치하는 아이템이 없습니다.")
+
+row("Control help", "Aide aux commandes", "Ayuda de controles", "Ajuda dos controles", "Pomoc sterowania", "Помощь с управлением", "Kontrol yardımı", "操作ヘルプ", "操作帮助", "조작 도움말")
+row("Waiting for the area to load.", "Chargement de la zone.", "Cargando la zona.", "Carregando a área.", "Wczytywanie obszaru.", "Загрузка области.", "Bölge yükleniyor.", "エリアを読み込み中です。", "正在加载区域。", "지역을 불러오는 중입니다.")
+row("Waiting to respawn.", "En attente de réapparition.", "Esperando reaparecer.", "Aguardando renascer.", "Oczekiwanie na odrodzenie.", "Ожидание возрождения.", "Yeniden doğmayı bekliyor.", "復活を待っています。", "正在等待重生。", "부활을 기다리는 중입니다.")
+row("You are watching a shared scene.", "Vous regardez une scène partagée.", "Estás viendo una escena compartida.", "Você está assistindo a uma cena compartilhada.", "Oglądasz wspólną scenę.", "Вы смотрите общую сцену.", "Paylaşılan bir sahne izliyorsun.", "共有シーンを再生中です。", "你正在观看共享剧情。", "공유 장면을 보는 중입니다.")
+row("A conversation or cutscene has control.", "Une conversation ou une cinématique contrôle le personnage.", "Un diálogo o una cinemática controla al personaje.", "Uma conversa ou cena controla o personagem.", "Rozmowa lub przerywnik przejął sterowanie.", "Управление занято разговором или сценой.", "Bir konuşma veya ara sahne kontrolü devraldı.", "会話またはカットシーン中です。", "对话或过场动画正在控制角色。", "대화나 컷신이 조작을 제어 중입니다.")
+row("You are sleeping.", "Vous dormez.", "Estás durmiendo.", "Você está dormindo.", "Śpisz.", "Вы спите.", "Uyuyorsun.", "就寝中です。", "你正在睡觉。", "잠자는 중입니다.")
+row("You are resting.", "Vous vous reposez.", "Estás descansando.", "Você está descansando.", "Odpoczywasz.", "Вы отдыхаете.", "Dinleniyorsun.", "休憩中です。", "你正在休息。", "휴식 중입니다.")
+row("Close the open window or resume the game.", "Fermez la fenêtre ou reprenez la partie.", "Cierra la ventana o reanuda la partida.", "Feche a janela ou retome o jogo.", "Zamknij okno lub wznów grę.", "Закройте окно или продолжите игру.", "Pencereyi kapat veya oyuna dön.", "ウィンドウを閉じるか、ゲームを再開してください。", "关闭窗口或继续游戏。", "창을 닫거나 게임을 재개하세요.")
+row("Fishing has control.", "La pêche contrôle le personnage.", "La pesca controla al personaje.", "A pesca controla o personagem.", "Łowienie przejęło sterowanie.", "Управление занято рыбалкой.", "Balık tutma kontrolü devraldı.", "釣りの操作中です。", "钓鱼正在控制角色。", "낚시가 조작을 제어 중입니다.")
+row("You are on a ladder.", "Vous êtes sur une échelle.", "Estás en una escalera.", "Você está em uma escada.", "Jesteś na drabinie.", "Вы на лестнице.", "Merdivendesin.", "はしごにいます。", "你在梯子上。", "사다리에 올라가 있습니다.")
+row("Building mode has control.", "Le mode construction contrôle le personnage.", "El modo construcción controla al personaje.", "O modo de construção controla o personagem.", "Tryb budowy przejął sterowanie.", "Управление занято режимом строительства.", "İnşa modu kontrolü devraldı.", "建築モード中です。", "建造模式正在控制角色。", "건설 모드가 조작을 제어 중입니다.")
+row("Combat has control.", "Le combat contrôle le personnage.", "El combate controla al personaje.", "O combate controla o personagem.", "Walka przejęła sterowanie.", "Управление занято боем.", "Savaş kontrolü devraldı.", "戦闘の操作中です。", "战斗正在控制角色。", "전투가 조작을 제어 중입니다.")
+row("Work or interaction is holding your controls.", "Une tâche ou une interaction bloque les commandes.", "Un trabajo o una interacción bloquea los controles.", "Um trabalho ou interação bloqueia os controles.", "Praca lub interakcja blokuje sterowanie.", "Работа или взаимодействие блокирует управление.", "İş veya etkileşim kontrolleri engelliyor.", "作業または操作が入力をロックしています。", "工作或互动锁定了操作。", "작업이나 상호작용이 조작을 막고 있습니다.")
+row("The game has paused your controls.", "Le jeu a suspendu vos commandes.", "El juego ha suspendido tus controles.", "O jogo suspendeu seus controles.", "Gra wstrzymała sterowanie.", "Игра приостановила управление.", "Oyun kontrolleri duraklattı.", "ゲームが操作を一時停止しています。", "游戏已暂停角色操作。", "게임이 조작을 일시 중지했습니다.")
+row("This job requires more mastery.", "Cette tâche demande plus de maîtrise.", "Este trabajo exige más dominio.", "Este trabalho exige mais domínio.", "Ta praca wymaga wyższej biegłości.", "Для работы нужен более высокий навык.", "Bu iş daha fazla ustalık gerektirir.", "この作業にはより高い熟練度が必要です。", "这项工作需要更高的熟练度。", "이 작업에는 더 높은 숙련도가 필요합니다.")
+row("This job requires mastery {0}. You have {1}.", "Cette tâche exige la maîtrise {0}. Vous avez {1}.", "Este trabajo exige dominio {0}. Tienes {1}.", "Este trabalho exige domínio {0}. Você tem {1}.", "Ta praca wymaga biegłości {0}. Masz {1}.", "Нужен навык {0}. У вас {1}.", "Bu iş {0} ustalık gerektirir. Sende {1} var.", "必要な熟練度は{0}です。現在は{1}です。", "这项工作需要熟练度 {0}。你目前是 {1}。", "필요 숙련도는 {0}입니다. 현재 {1}입니다.")
+row("Your tool has no durability left for this job.", "Votre outil est trop usé pour cette tâche.", "Tu herramienta está demasiado desgastada.", "Sua ferramenta está desgastada demais.", "Narzędzie jest zbyt zużyte.", "Инструмент слишком изношен.", "Aletin bu iş için fazla yıpranmış.", "道具の耐久度が足りません。", "工具耐久不足。", "도구의 내구도가 부족합니다.")
+row("You need more insanity for this job.", "Cette tâche demande plus de folie.", "Este trabajo exige más locura.", "Este trabalho exige mais insanidade.", "Ta praca wymaga większego szaleństwa.", "Для работы нужно больше безумия.", "Bu iş daha fazla delilik gerektirir.", "この作業には狂気が足りません。", "这项工作需要更多疯狂值。", "이 작업에는 광기가 더 필요합니다.")
+row("Equip the tool this job requires.", "Équipez l’outil nécessaire.", "Equipa la herramienta necesaria.", "Equipe a ferramenta necessária.", "Wyposaż się w odpowiednie narzędzie.", "Возьмите нужный инструмент.", "Gerekli aleti kuşan.", "必要な道具を装備してください。", "请装备所需工具。", "필요한 도구를 장착하세요.")
+row("You need more energy for this job.", "Cette tâche demande plus d’énergie.", "Este trabajo exige más energía.", "Este trabalho exige mais energia.", "Ta praca wymaga więcej energii.", "Для работы нужно больше энергии.", "Bu iş daha fazla enerji gerektirir.", "この作業にはエネルギーが足りません。", "这项工作需要更多体力。", "이 작업에는 기력이 더 필요합니다.")
+row("This job is unavailable right now.", "Cette tâche est indisponible pour le moment.", "Este trabajo no está disponible ahora.", "Este trabalho está indisponível no momento.", "Ta praca jest teraz niedostępna.", "Работа сейчас недоступна.", "Bu iş şu anda yapılamıyor.", "今はこの作業ができません。", "目前无法进行这项工作。", "지금은 이 작업을 할 수 없습니다.")
+row("No work target selected. Face the object and try again.", "Aucune cible. Tournez-vous vers l’objet et réessayez.", "Sin objetivo. Mira hacia el objeto y vuelve a intentarlo.", "Sem alvo de trabalho. Vire-se para o objeto e tente de novo.", "Brak celu pracy. Obróć się w stronę obiektu i spróbuj ponownie.", "Цель не выбрана. Повернитесь к объекту и повторите.", "İş hedefi yok. Nesneye dön ve tekrar dene.", "作業対象がありません。対象に向き直して再試行してください。", "未选择工作目标。请面向物体重试。", "작업 대상이 없습니다. 물체를 바라보고 다시 시도하세요.")
+row("Nothing to interact with. Move closer and face the object.", "Rien avec quoi interagir. Approchez-vous et faites face à l’objet.", "Nada con que interactuar. Acércate y mira hacia el objeto.", "Nada com que interagir. Aproxime-se e vire-se para o objeto.", "Brak obiektu interakcji. Podejdź bliżej i odwróć się do niego.", "Нет объекта для взаимодействия. Подойдите ближе и повернитесь к нему.", "Etkileşim hedefi yok. Yaklaş ve nesneye dön.", "操作対象がありません。近づいて対象を向いてください。", "附近没有可互动目标。请靠近并面向物体。", "상호작용 대상이 없습니다. 가까이 가서 물체를 바라보세요.")
+row("This object has no interaction available.", "Aucune interaction disponible avec cet objet.", "Este objeto no tiene interacción disponible.", "Este objeto não tem interação disponível.", "Nie można teraz użyć tego obiektu.", "С этим объектом нельзя взаимодействовать.", "Bu nesneyle etkileşim kurulamıyor.", "この対象は操作できません。", "此物体没有可用互动。", "이 물체와 상호작용할 수 없습니다.")
+row("No input lock detected.", "Aucun blocage détecté.", "No se detectó ningún bloqueo de controles.", "Nenhum bloqueio de controle detectado.", "Nie wykryto blokady sterowania.", "Блокировка управления не обнаружена.", "Giriş kilidi algılanmadı.", "操作のロックは検出されませんでした。", "未检测到操作锁定。", "조작 잠금이 감지되지 않았습니다.")
+row("F9 saves diagnostics.", "F9 enregistre les diagnostics.", "F9 guarda el diagnóstico.", "F9 salva o diagnóstico.", "F9 zapisuje diagnostykę.", "F9 сохраняет диагностику.", "F9 tanı verilerini kaydeder.", "F9で診断情報を保存します。", "按 F9 保存诊断。", "F9로 진단 정보를 저장합니다.")
+row("Stop resting", "Arrêter de se reposer", "Dejar de descansar", "Parar de descansar", "Przerwij odpoczynek", "Прервать отдых", "Dinlenmeyi bırak", "休憩をやめる", "结束休息", "휴식 중단")
+row("Leave stuck scene", "Quitter la scène bloquée", "Salir de la escena atascada", "Sair da cena travada", "Opuść zablokowaną scenę", "Выйти из зависшей сцены", "Takılan sahneden çık", "止まったシーンから退出", "退出卡住的场景", "멈춘 장면 나가기")
+row("Release work controls", "Libérer les commandes de travail", "Liberar los controles de trabajo", "Liberar controles de trabalho", "Odblokuj sterowanie pracą", "Разблокировать управление работой", "İş kontrollerini serbest bırak", "作業の操作を解除", "解除工作操作锁定", "작업 조작 잠금 해제")
+row("This shop is busy. Try again when the other player finishes.", "Cette boutique est occupée. Réessaie quand l’autre joueur a terminé.", "Esta tienda está ocupada. Vuelve a intentarlo cuando termine el otro jugador.", "Esta loja está ocupada. Tente novamente quando o outro jogador terminar.", "Ten sklep jest zajęty. Spróbuj ponownie, gdy drugi gracz skończy.", "Магазин занят. Попробуйте снова, когда другой игрок закончит.", "Bu dükkân meşgul. Diğer oyuncu işini bitirince tekrar dene.", "他のプレイヤーが取引中です。取引が終わったらもう一度お試しください。", "其他玩家正在交易。请等对方结束后再试。", "다른 플레이어가 거래 중입니다. 거래가 끝나면 다시 시도하세요.")

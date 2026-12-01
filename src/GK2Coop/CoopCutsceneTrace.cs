@@ -109,19 +109,21 @@ namespace GK2Coop
             Add("script", scriptName);
         }
 
-        private static void ControlTaken(object[] __args)
+        private static void ControlTaken(PlayerController __instance, TakenControlType __0, bool __1)
         {
-            string type = Convert.ToString(__args[0], CultureInfo.InvariantCulture);
-            bool isEnabled = __args.Length > 1 && __args[1] is bool enabled && enabled;
-            if (type != "ByFlow")
+            bool changedLocally = MainGame.Instance != null && MainGame.PlayerController == __instance &&
+                __instance.IsControlEnabledByType(__0) != __1;
+            string action = __1 ? "control returned" : "control taken";
+            if (__0 != TakenControlType.ByFlow)
             {
+                if (changedLocally) CoopIncidentTimeline.Record(action + " [" + __0 + "]");
                 return;
             }
-            if (!isEnabled)
+            if (!__1)
             {
                 controlTaken++;
             }
-            Add(isEnabled ? "control returned" : "control taken", type);
+            Add(action, "ByFlow", changedLocally);
         }
 
         private static void CinematicOn()
@@ -135,7 +137,7 @@ namespace GK2Coop
             Add("cinematic off", string.Empty);
         }
 
-        private static void Add(string what, string detail)
+        private static void Add(string what, string detail, bool includeInTimeline = true)
         {
             try
             {
@@ -152,8 +154,10 @@ namespace GK2Coop
                 {
                     entries.RemoveAt(0);
                 }
-                log.LogInfo("Cutscene trace: " + what + (detail.Length > 0 ? " [" + detail + "]" : string.Empty) +
-                            (entry.FromRemoteQuest ? " WHILE MIRRORING A REMOTE QUEST" : string.Empty) + " from " + entry.Origin);
+                string line = what + (detail.Length > 0 ? " [" + detail + "]" : string.Empty) +
+                    (entry.FromRemoteQuest ? " WHILE MIRRORING A REMOTE QUEST" : string.Empty) + " from " + entry.Origin;
+                log.LogInfo("Cutscene trace: " + line);
+                if (includeInTimeline) CoopIncidentTimeline.Record(line);
             }
             catch (Exception)
             {

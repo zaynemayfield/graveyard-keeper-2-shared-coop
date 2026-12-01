@@ -1,313 +1,327 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Reflection;
+using System.Linq;
+using System.Runtime.CompilerServices;
 using BepInEx.Logging;
 using HarmonyLib;
+using LazyBearTechnology;
 using Unity.Collections;
 using Unity.Netcode;
 using UnityEngine;
 
 namespace GK2Coop
 {
-    /// <summary>
-    /// Vendors are one shop for everyone.
-    ///
-    /// A vendor's stock, its own money and its weekly "happiness" budget live in
-    /// <c>GameSave.vendorSystem</c> — world state — but a trade changed them only on the machine
-    /// of the player who traded, so the same shop showed different shelves to each player. (The
-    /// player's own money is per player and already follows them.)
-    ///
-    /// After a deal (<c>Trading.DoAcceptDeal</c>) the trading machine sends that vendor's whole
-    /// state, serialized with the game's <c>LazySerializer</c>; the host forwards it. The host also
-    /// sends any vendor whose state changed on its own (daily restock, its own trades), checked
-    /// every few seconds. A receiver loads the state into its copy of the vendor — except while its
-    /// own player has that vendor's trade window open: items in a pending basket are taken out of
-    /// the vendor's stock and put back on cancel, so replacing the stock mid-deal could duplicate or
-    /// lose them. Such an update waits until the window closes.
-    /// </summary>
     internal static class CoopVendorSync
     {
-        internal const string VendorMessage = "GK2Coop.Vendor.v1";
+        internal const string VendorMessage = "GK2Coop.Vendor.v2";
+        private const byte Request = 1, Grant = 2, Busy = 3, Release = 4, Commit = 5, Stock = 6;
+        private const int MaximumStockBytes = 512 * 1024;
+
+        private sealed class ShopWindow
+        {
+            internal Trading Trading;
+            internal UIVendorWindowData Data;
+            internal Action Closed;
+            internal string Vendor;
+            internal uint Ticket;
+            internal float RequestedAt;
+        }
+
+        private sealed class Shop
+        {
+            internal ulong Owner;
+            internal uint Ticket;
+            internal int DaysToRestock;
+        }
 
         private static ManualLogSource log;
-        private static readonly Dictionary<string, byte[]> lastSeen = new Dictionary<string, byte[]>();
-        private static readonly Dictionary<string, byte[]> waiting = new Dictionary<string, byte[]>();
-        private static bool applying;
-        private static float nextCheck;
-        private static int sent;
-        private static int applied;
+        private static readonly Dictionary<string, Shop> shops = new();
+        private static readonly Dictionary<string, byte[]> lastSeen = new();
+        private static ConditionalWeakTable<UIVendorWindowData, ShopWindow> prepared = new();
+        private static readonly AccessTools.FieldRef<Vendor, List<VendorOrderData>> Orders =
+            AccessTools.FieldRefAccess<Vendor, List<VendorOrderData>>("orders");
+        private static ShopWindow pending;
+        private static ShopWindow open;
+        private static uint ticket;
+        private static int checkSlice;
+        private static bool buildingWindow;
+        private static bool openingWindow;
 
         internal static bool Enabled { get; set; } = true;
+        private static NetworkManager Net => NetworkManager.Singleton;
+        private static VendorSystem Vendors => MainGame.Instance?.GameSave?.vendorSystem;
+        private static bool Online => Enabled && Net?.IsListening == true &&
+            (Net.IsHost || Net.IsConnectedClient && CoopSession.Welcomed);
 
-        internal static string Describe()
-        {
-            return $"vendor sync: states sent={sent}, applied={applied}, waiting for a closed window={waiting.Count}";
-        }
-
-        internal static void Init(ManualLogSource source)
-        {
-            log = source;
-        }
+        internal static void Init(ManualLogSource source) => log = source;
+        internal static string Describe() => $"vendor sync: reserved={shops.Count}, waiting={pending != null}, open={open?.Vendor ?? "-"}";
 
         internal static void Install(Harmony harmony)
         {
-            if (!Enabled)
-            {
-                return;
-            }
+            if (!Enabled) return;
             try
             {
-                MethodInfo accept = AccessTools.Method(Plugin.FindGameType("Trading"), "DoAcceptDeal");
-                if (accept == null)
-                {
-                    log.LogWarning("Vendor sync: Trading.DoAcceptDeal not found; trades stay local.");
-                    Enabled = false;
-                    return;
-                }
-                harmony.Patch(accept, postfix: new HarmonyMethod(typeof(CoopVendorSync).GetMethod(nameof(DealPostfix), BindingFlags.Static | BindingFlags.NonPublic)));
-                log.LogInfo("Vendor sync: every player trades with the same shops.");
+                harmony.Patch(AccessTools.Method(typeof(Trading), nameof(Trading.FillVendorWindowData)),
+                    prefix: new HarmonyMethod(typeof(CoopVendorSync), nameof(PrepareWindow)));
+                harmony.Patch(AccessTools.DeclaredMethod(typeof(UIVendorWindow), nameof(UIVendorWindow.Open)),
+                    prefix: new HarmonyMethod(typeof(CoopVendorSync), nameof(OpenWindow)));
+                harmony.Patch(AccessTools.Method(typeof(Trading), "DoAcceptDeal"),
+                    prefix: new HarmonyMethod(typeof(CoopVendorSync), nameof(BeforeAccept)),
+                    postfix: new HarmonyMethod(typeof(CoopVendorSync), nameof(Accepted)));
+                harmony.Patch(AccessTools.Method(typeof(Vendor), nameof(Vendor.OnEndOfDay)),
+                    prefix: new HarmonyMethod(typeof(CoopVendorSync), nameof(Restock)));
+            }
+            catch (Exception ex) { Enabled = false; log.LogWarning("Vendor sync: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        private static bool PrepareWindow(Trading __instance, UIVendorWindowData vendorWindowData, string vendorId, Action onClosed)
+        {
+            if (!Online || buildingWindow || string.IsNullOrEmpty(vendorId)) return true;
+            prepared.Remove(vendorWindowData);
+            prepared.Add(vendorWindowData, new ShopWindow
+            {
+                Trading = __instance, Data = vendorWindowData, Closed = onClosed,
+                Vendor = vendorId, Ticket = ++ticket, RequestedAt = Time.unscaledTime
+            });
+            return false;
+        }
+
+        private static bool OpenWindow(UIVendorWindow __instance, UIVendorWindowData data)
+        {
+            if (!Online || openingWindow || data == null || !prepared.TryGetValue(data, out var window)) return true;
+            prepared.Remove(data);
+            if (pending != null || open != null)
+            {
+                Decline(window);
+                return false;
+            }
+            if (!Net.IsHost)
+            {
+                pending = window;
+                Send(NetworkManager.ServerClientId, Request, window.Vendor, window.Ticket);
+                return false;
+            }
+            if (Reserve(Net.LocalClientId, window.Vendor, window.Ticket))
+                Show(__instance, window);
+            else Decline(window);
+            return false;
+        }
+
+        private static void Show(UIVendorWindow ui, ShopWindow window)
+        {
+            if (Vendors?.GetVendor(window.Vendor) == null)
+            {
+                Close(window);
+                return;
+            }
+            buildingWindow = openingWindow = true;
+            open = window;
+            try
+            {
+                window.Trading.FillVendorWindowData(window.Data, window.Vendor, () => Close(window));
+                ui.Open(window.Data);
             }
             catch (Exception ex)
             {
-                Enabled = false;
-                log.LogWarning("Vendor sync disabled: " + ex.Message);
+                log.LogWarning("Could not open reserved shop: " + Plugin.Unwrap(ex).Message);
+                if (window.Data.OnWindowClosed != null) window.Data.OnWindowClosed();
+                else Close(window);
             }
+            finally { buildingWindow = openingWindow = false; }
         }
 
-        private static void DealPostfix(object __instance)
+        private static void Decline(ShopWindow window)
         {
-            NetworkManager netcode = NetworkManager.Singleton;
-            if (!Enabled || applying || netcode == null || !netcode.IsListening)
-            {
-                return;
-            }
+            CoopStatus.Announce(L.T("This shop is busy. Try again when the other player finishes."));
+            window.Closed?.Invoke();
+        }
+
+        private static void Close(ShopWindow window)
+        {
+            if (ReferenceEquals(open, window)) open = null;
             try
             {
-                object windowData = AccessTools.Field(__instance.GetType(), "cachedWindowData")?.GetValue(__instance);
-                object vendor = windowData == null ? null : CoopDiagnostics.GetMember(windowData, "Vendor");
-                if (vendor == null)
-                {
-                    return;
-                }
-                Share(vendor);
+                if (!Online) return;
+                if (Net.IsHost) Free(window.Vendor, Net.LocalClientId, window.Ticket);
+                else Send(NetworkManager.ServerClientId, Release, window.Vendor, window.Ticket);
             }
-            catch (Exception ex)
-            {
-                log.LogWarning("Vendor sync: could not share a finished deal: " + Plugin.Unwrap(ex).Message);
-            }
+            finally { window.Closed?.Invoke(); }
         }
 
-        /// <summary>Sends one vendor's current state to the other players (after a deal; also used by tests).</summary>
-        internal static void Share(object vendor)
+        private static bool Reserve(ulong owner, string id, uint token)
         {
-            NetworkManager netcode = NetworkManager.Singleton;
-            if (!Enabled || netcode == null || !netcode.IsListening || vendor == null)
-            {
-                return;
-            }
-            string id = Convert.ToString(CoopDiagnostics.GetMember(vendor, "id"));
-            byte[] raw = Serialize(vendor);
-            lastSeen[id] = raw;
-            Send(netcode, null, id, raw);
+            if (Vendors?.GetVendor(id) == null || shops.ContainsKey(id) || shops.Values.Any(shop => shop.Owner == owner))
+                return false;
+            shops.Add(id, new Shop { Owner = owner, Ticket = token });
+            return true;
         }
 
-        /// <summary>Driven from the plugin's one-second poll.</summary>
-        internal static void Tick()
+        private static bool Owns(string id, ulong owner, uint token) =>
+            shops.TryGetValue(id, out var shop) && shop.Owner == owner && shop.Ticket == token;
+
+        private static void Free(string id, ulong owner, uint token)
         {
-            NetworkManager netcode = NetworkManager.Singleton;
-            if (!Enabled || netcode == null || !netcode.IsListening)
-            {
-                lastSeen.Clear();
-                waiting.Clear();
-                return;
-            }
+            if (!Owns(id, owner, token)) return;
+            int deferred = shops[id].DaysToRestock;
+            shops.Remove(id);
+            var vendor = Vendors?.GetVendor(id);
+            if (vendor == null) return;
+            for (int day = 0; day < deferred; day++) vendor.OnEndOfDay();
+            Share(vendor);
+        }
+
+        private static bool Restock(Vendor __instance)
+        {
+            if (!Online) return true;
+            // Connected guests get the host's daily stock, including restocks during an open shop.
+            if (!Net.IsHost) return false;
+            if (!shops.TryGetValue(__instance.id, out var shop)) return true;
+            shop.DaysToRestock++;
+            return false;
+        }
+
+        private static void BeforeAccept(Trading __instance, out bool __state)
+        {
+            __state = Online && open?.Trading == __instance && open.Data.Vendor != null &&
+                open.Data.ApplyButtonInteractableCondition();
+        }
+
+        private static void Accepted(Trading __instance, bool __state)
+        {
+            if (!__state || !Online || open?.Trading != __instance || open.Data.CancelButtonInteractableCondition()) return;
             try
             {
-                // Updates that arrived while this player was trading with that vendor.
-                if (waiting.Count > 0 && !TradeWindowOpen())
-                {
-                    foreach (KeyValuePair<string, byte[]> update in new List<KeyValuePair<string, byte[]>>(waiting))
-                    {
-                        waiting.Remove(update.Key);
-                        Apply(update.Key, update.Value);
-                    }
-                }
-                if (!netcode.IsHost || netcode.ConnectedClientsIds.Count < 2 || Time.unscaledTime < nextCheck)
-                {
-                    return;
-                }
-                // Every vendor once in 5 seconds, a fifth of them each second: a big vendor's
-                // state takes milliseconds to serialize, and all at once made a long frame.
-                nextCheck = Time.unscaledTime + 1f;
-                int slice = checkSlice;
-                checkSlice = (checkSlice + 1) % 5;
-                int index = -1;
-                foreach (object vendor in Vendors())
-                {
-                    if (++index % 5 != slice)
-                    {
-                        continue;
-                    }
-                    string id = Convert.ToString(CoopDiagnostics.GetMember(vendor, "id"));
-                    byte[] raw = Serialize(vendor);
-                    if (lastSeen.TryGetValue(id, out byte[] previous) && Same(previous, raw))
-                    {
-                        continue;
-                    }
-                    bool first = !lastSeen.ContainsKey(id);
-                    lastSeen[id] = raw;
-                    if (!first)
-                    {
-                        Send(netcode, null, id, raw);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                log.LogWarning("Vendor sync: " + Plugin.Unwrap(ex).Message);
-                nextCheck = Time.unscaledTime + 30f;
-            }
-        }
-
-        private static void Send(NetworkManager netcode, ulong? except, string id, byte[] raw)
-        {
-            byte[] compressed = Gzip.Compress(raw);
-            using (var writer = new FastBufferWriter(96 + compressed.Length, Allocator.Temp))
-            {
-                writer.WriteValueSafe(new FixedString128Bytes(id));
-                writer.WriteValueSafe(compressed.Length);
-                writer.WriteBytesSafe(compressed, compressed.Length);
-                NetworkDelivery delivery = compressed.Length > 1000 ? NetworkDelivery.ReliableFragmentedSequenced : NetworkDelivery.ReliableSequenced;
-                if (netcode.IsHost)
-                {
-                    foreach (ulong clientId in netcode.ConnectedClientsIds)
-                    {
-                        if (clientId != netcode.LocalClientId && clientId != except)
-                        {
-                            netcode.CustomMessagingManager.SendNamedMessage(VendorMessage, clientId, writer, delivery);
-                        }
-                    }
-                }
+                if (Net.IsHost) Share(open.Data.Vendor);
                 else
                 {
-                    netcode.CustomMessagingManager.SendNamedMessage(VendorMessage, NetworkManager.ServerClientId, writer, delivery);
+                    Send(NetworkManager.ServerClientId, Commit, open.Vendor, open.Ticket, Serialize(open.Data.Vendor));
+                    CoopPlayerProfiles.UploadNow("vendor deal");
                 }
             }
-            sent++;
+            catch (Exception ex) { log.LogWarning("Could not share vendor deal: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        internal static void Share(object value)
+        {
+            if (!Online || !Net.IsHost || value is not Vendor vendor) return;
+            byte[] stock = Serialize(vendor);
+            lastSeen[vendor.id] = stock;
+            foreach (ulong peer in CoopSession.MemberIds)
+                if (peer != Net.LocalClientId && !(shops.TryGetValue(vendor.id, out var lease) && lease.Owner == peer))
+                    Send(peer, Stock, vendor.id, 0, stock);
+        }
+
+        internal static void Tick()
+        {
+            if (!Online) return;
+            try
+            {
+                if (pending != null && Time.unscaledTime - pending.RequestedAt > 8f)
+                {
+                    var expired = pending;
+                    pending = null;
+                    Send(NetworkManager.ServerClientId, Release, expired.Vendor, expired.Ticket);
+                    Decline(expired);
+                }
+                if (!Net.IsHost) return;
+                foreach (var entry in shops.Where(entry => !Net.ConnectedClientsIds.Contains(entry.Value.Owner)).ToArray())
+                    Free(entry.Key, entry.Value.Owner, entry.Value.Ticket);
+                if (Net.ConnectedClientsIds.Count < 2 || Vendors == null) return;
+                int slice = checkSlice++ % 5;
+                int index = 0;
+                foreach (var vendor in Vendors.vendors)
+                {
+                    if (index++ % 5 != slice || shops.ContainsKey(vendor.id)) continue;
+                    var raw = Serialize(vendor);
+                    if (lastSeen.TryGetValue(vendor.id, out var previous) && raw.SequenceEqual(previous)) continue;
+                    Share(vendor);
+                }
+            }
+            catch (Exception ex) { log.LogWarning("Vendor sync: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        internal static void Reset()
+        {
+            shops.Clear();
+            prepared = new();
+            lastSeen.Clear();
+            pending = open = null;
+        }
+
+        private static void Send(ulong recipient, byte operation, string id, uint token, byte[] raw = null)
+        {
+            byte[] compressed = raw == null ? Array.Empty<byte>() : Gzip.Compress(raw);
+            if (compressed.Length > MaximumStockBytes) throw new InvalidOperationException("Shop contents are too large.");
+            using var writer = new FastBufferWriter(160 + compressed.Length, Allocator.Temp);
+            writer.WriteValueSafe(operation);
+            writer.WriteValueSafe(new FixedString128Bytes(id));
+            writer.WriteValueSafe(token);
+            writer.WriteValueSafe(compressed.Length);
+            if (compressed.Length != 0) writer.WriteBytesSafe(compressed, compressed.Length);
+            // A commit must arrive before its matching release, regardless of packet size.
+            Net.CustomMessagingManager.SendNamedMessage(VendorMessage, recipient, writer, NetworkDelivery.ReliableFragmentedSequenced);
         }
 
         internal static void Receive(ulong sender, FastBufferReader reader)
         {
-            NetworkManager netcode = NetworkManager.Singleton;
-            if (!Enabled || netcode == null)
-            {
-                return;
-            }
+            if (!Online || (Net.IsHost ? !CoopSession.MemberIds.Contains(sender) : sender != NetworkManager.ServerClientId)) return;
             try
             {
-                reader.ReadValueSafe(out FixedString128Bytes idText);
-                reader.ReadValueSafe(out int length);
-                if (length <= 0 || length > 1024 * 1024)
+                reader.ReadValueSafe(out byte operation);
+                reader.ReadValueSafe(out FixedString128Bytes vendorId);
+                reader.ReadValueSafe(out uint token);
+                reader.ReadValueSafe(out int size);
+                if (size < 0 || size > MaximumStockBytes) return;
+                string id = vendorId.ToString();
+                var vendor = Vendors?.GetVendor(id);
+                if (vendor == null) return;
+                if (Net.IsHost)
                 {
+                    if (operation == Request && size == 0)
+                    {
+                        if (Reserve(sender, id, token))
+                        {
+                            try { Send(sender, Grant, id, token, Serialize(vendor)); }
+                            catch { Free(id, sender, token); throw; }
+                        }
+                        else Send(sender, Busy, id, token);
+                    }
+                    else if (operation == Release && size == 0) Free(id, sender, token);
+                    else if (operation == Commit && size > 0 && Owns(id, sender, token))
+                    {
+                        var orders = Orders(vendor);
+                        try { Apply(vendor, reader, size); }
+                        finally { Orders(vendor) = orders; }
+                        Share(vendor);
+                    }
                     return;
                 }
-                byte[] compressed = new byte[length];
-                reader.ReadBytesSafe(ref compressed, length);
-                byte[] raw = Gzip.Decompress(compressed);
-                string id = idText.ToString();
-                if (netcode.IsHost)
+                if (operation == Stock && size > 0 && open?.Vendor != id) Apply(vendor, reader, size);
+                else if ((operation == Grant || operation == Busy) && pending?.Vendor == id && pending.Ticket == token)
                 {
-                    Send(netcode, sender, id, raw);
-                }
-                lastSeen[id] = raw;
-                if (TradeWindowOpen())
-                {
-                    waiting[id] = raw;
-                    return;
-                }
-                Apply(id, raw);
-            }
-            catch (Exception ex)
-            {
-                log.LogWarning("Vendor sync: could not apply a vendor from " + sender + ": " + Plugin.Unwrap(ex).Message);
-            }
-        }
-
-        private static void Apply(string id, byte[] raw)
-        {
-            object system = VendorSystem();
-            object vendor = system == null ? null : system.GetType().GetMethod("GetVendor").Invoke(system, new object[] { id });
-            if (vendor == null)
-            {
-                return;
-            }
-            applying = true;
-            try
-            {
-                CoopGameSerializer.LazySerializerMethod("DeserializeInto").MakeGenericMethod(vendor.GetType()).Invoke(null, new[] { vendor, raw });
-                applied++;
-            }
-            finally
-            {
-                applying = false;
-            }
-        }
-
-        private static bool TradeWindowOpen()
-        {
-            try
-            {
-                Type windowType = Plugin.FindGameType("UIVendorWindow");
-                MethodInfo getWindow = Plugin.FindGameType("LazyBearTechnology.LazyUI").GetMethod("GetWindow", BindingFlags.Static | BindingFlags.Public, null, Type.EmptyTypes, null).MakeGenericMethod(windowType);
-                object window = getWindow.Invoke(null, null);
-                return window is Component component && component.gameObject.activeInHierarchy;
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        private static object VendorSystem()
-        {
-            object mainGame = CoopDiagnostics.GetStatic(Plugin.FindGameType("MainGame"), "Instance");
-            object save = mainGame == null ? null : CoopDiagnostics.GetMember(mainGame, "GameSave");
-            return save == null ? null : CoopDiagnostics.GetMember(save, "vendorSystem");
-        }
-
-        private static IEnumerable<object> Vendors()
-        {
-            object system = VendorSystem();
-            if (system != null && CoopDiagnostics.GetMember(system, "vendors") is System.Collections.IEnumerable list)
-            {
-                foreach (object vendor in list)
-                {
-                    if (vendor != null) yield return vendor;
+                    var window = pending;
+                    pending = null;
+                    if (operation == Grant && size > 0)
+                    {
+                        try { Apply(vendor, reader, size); }
+                        catch { Close(window); throw; }
+                        Show(LazyUI.GetWindow<UIVendorWindow>(), window);
+                    }
+                    else Decline(window);
                 }
             }
+            catch (Exception ex) { log.LogWarning("Vendor sync: " + Plugin.Unwrap(ex).Message); }
         }
 
-        private static int checkSlice;
-        // The serializer for each vendor type, made once.
-        private static readonly Dictionary<Type, MethodInfo> serializeFor = new Dictionary<Type, MethodInfo>();
+        private static byte[] Serialize(Vendor vendor) => (byte[])CoopGameSerializer.LazySerializerMethod("Serialize")
+            .MakeGenericMethod(typeof(Vendor)).Invoke(null, new object[] { vendor });
 
-        private static byte[] Serialize(object value)
+        private static void Apply(Vendor vendor, FastBufferReader reader, int size)
         {
-            Type type = value.GetType();
-            if (!serializeFor.TryGetValue(type, out MethodInfo serialize))
-            {
-                serialize = CoopGameSerializer.LazySerializerMethod("Serialize").MakeGenericMethod(type);
-                serializeFor[type] = serialize;
-            }
-            return (byte[])serialize.Invoke(null, new[] { value });
-        }
-
-        private static bool Same(byte[] a, byte[] b)
-        {
-            if (a.Length != b.Length) return false;
-            for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
-            return true;
+            byte[] compressed = new byte[size];
+            reader.ReadBytesSafe(ref compressed, size);
+            CoopGameSerializer.LazySerializerMethod("DeserializeInto").MakeGenericMethod(typeof(Vendor))
+                .Invoke(null, new object[] { vendor, Gzip.Decompress(compressed) });
         }
     }
 }

@@ -72,7 +72,7 @@ namespace GK2Coop
         private static void OnChanged(object level)
         {
             NetworkManager netcode = NetworkManager.Singleton;
-            if (!Enabled || applying || level == null || netcode == null || !netcode.IsListening)
+            if (CoopPartyCombat.Guest || !Enabled || applying || level == null || netcode == null || !netcode.IsListening)
             {
                 return;
             }

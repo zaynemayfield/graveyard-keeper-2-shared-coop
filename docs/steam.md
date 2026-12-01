@@ -19,7 +19,7 @@ lobby, so friends can be invited (F10) or click "Join game" in their friends lis
   `SteamSocketsTransport.Refusal`. A Steam ID is public, so without this check anyone could
   connect.
 - **Lobby.** [CoopSteamLobby.cs](../src/GK2Coop/CoopSteamLobby.cs): while hosting over Steam, a
-  friends-only lobby sized `MaxPlayers` (2 to 4), carrying the mod version and protocol, and
+  friends-only lobby sized `MaxPlayers` (2 to 8), carrying the mod version and protocol, and
   rich presence (`connect = +connect_lobby <id>`). A lobby Steam closes is opened again.
 - **Joining from Steam.** An accepted invite, "Join game" in the friends list, or a launch with
   `+connect_lobby <id>` enters the lobby, checks version and protocol (a clear message before
@@ -36,7 +36,7 @@ lobby, so friends can be invited (F10) or click "Join game" in their friends lis
 
 ## Settings
 
-`[Network] Transport` (IP or Steam), `MaxPlayers` (4), `Port` (8889);
+`[Network] Transport` (IP or Steam), `MaxPlayers` (8), `Port` (8889);
 `[UI] InviteKey` (F10). Environment variable `GK2COOP_TEST_STEAM_LOCALIP=1` (tests only): join
 the lobby's host over 127.0.0.1 instead of its Steam ID, so one account can play both sides.
 
