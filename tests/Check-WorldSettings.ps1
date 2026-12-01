@@ -87,8 +87,15 @@ Check (Until 10 {
 $depleted = @{}
 $stonesBefore = Total '1h_stone'
 foreach ($resource in 'bush_blueberry_clr1_l','flower_night','tree_linden_clr1_l','common_stones_01','clay_spot') {
-    Probe 0 'nudge|4|0' | Out-Null
-    $node = Native-Node $resource
+    if ($resource -eq 'clay_spot') {
+        # Nudge-based fixtures can fall off the terrain by the end of this loop.
+        $node = Id-Of (Resource 0 $resource | Where-Object { $_.Trim().EndsWith('(57.64, 3.60, 27.90)') } | Select-Object -First 1)
+        Check ($node -and (Until 8 { (Resource 1 $resource) -match $node })) 'Both players see the native clay deposit'
+        Near $node
+    } else {
+        Probe 0 'nudge|4|0' | Out-Null
+        $node = Native-Node $resource
+    }
     $before = Resource 0 $resource | Where-Object { $_ -match $node } | Select-Object -First 1
     $location = ($before -split ' ',5)[-1].Trim()
     $depleted[$resource] = @{ Id = $node; Location = $location }
@@ -132,10 +139,12 @@ $guestRules = Probe 1 'world-party-rules'
 Set-WorldOption HostRest 1
 Set-WorldOption LeaderOnly 1
 Set-WorldOption Teleport 2
-Check ((Probe 0 'world-party-rules') -eq $hostRules) 'Legacy world overrides leave the Host tab sleep and story choices in effect'
-Check ((Probe 1 'world-party-rules') -eq $guestRules) 'The guest retains the effective Host tab story permission'
+Check ((Probe 0 'world-party-rules') -match 'rest=True leaderOnly=True') 'Existing world overrides still set the host rest and story rules'
+Check (Until 6 { (Probe 1 'world-party-rules') -match 'rest=True leaderOnly=True' }) 'The guest receives the effective rest and story rules'
 Set-WorldOption HostRest 0
 Set-WorldOption LeaderOnly 0
+Check ((Probe 0 'world-party-rules') -eq $hostRules) 'Clearing the overrides restores the host defaults'
+Check (Until 6 { (Probe 1 'world-party-rules') -eq $guestRules }) 'The guest receives the restored defaults'
 
 $horse = Native-Node 'sawhorse'
 Probe 0 "work-progress|recipe|$horse|flitch|learn" | Out-Null
