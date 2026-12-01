@@ -8,7 +8,7 @@
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <!-- Must equal Plugin.Version (CheckPluginVersion below fails the build otherwise): the
          Workshop updater compares this DLL version, the handshake compares Plugin.Version. -->
-    <Version>0.66.126</Version>
+    <Version>0.66.127</Version>
     <GameDataName Condition="'$(GameDataName)' == '' and Exists('$(GamePath)\GraveyardKeeper2_Data')">GraveyardKeeper2_Data</GameDataName>
     <GameDataName Condition="'$(GameDataName)' == '' and Exists('$(GamePath)\GraveyardKeeper2Demo_Data')">GraveyardKeeper2Demo_Data</GameDataName>
   </PropertyGroup>

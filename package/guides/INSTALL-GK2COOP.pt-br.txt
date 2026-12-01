@@ -1,4 +1,4 @@
-﻿Graveyard Keeper 2 Co-op 0.65.4
+﻿Graveyard Keeper 2 Co-op 0.66.127
 
 INSTALAÇÃO
 1. Todos que jogam juntos precisam deste mod, na mesma versão.
@@ -34,11 +34,9 @@ posição. A noite só passa quando todos dormem.
 O anfitrião pode escolher "O líder dorme" em "Hospedar partida"; então o sono dele
 faz a noite passar para todos.
 
-Cenas da história e sermões: quando uma cena começa para um jogador, os outros são
-perguntados se querem assistir. Você é levado até lá e trazido de volta
-depois; "Parar de assistir" encerra antes. Teclas: Y assistir, N continuar ou
-parar; controle: Y e B (segure B para parar). Perdeu? Pausa > "Co-op"
-mostra desde o início enquanto ela durar.
+Quando uma cena compartilhada começa, os outros jogadores podem participar.
+Use o X do painel para parar de assistir. Durante a cena, abra
+Pausa > "Co-op" para participar.
 
 LUTAS
 Uma luta é de um jogador só, e há uma de cada vez por mundo. Enquanto alguém

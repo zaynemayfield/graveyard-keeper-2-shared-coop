@@ -711,12 +711,10 @@ namespace GK2Coop
             }
             ui.Space(4f);
             if (ui.Button(L.T("World settings"))) page = Page.WorldSettings;
-            bool inlineLaunch = ui.ContentWidth >= 860f;
-            if (inlineLaunch) ui.BeginRow();
-            if (ui.Button("Host New Game", inlineLaunch ? 280f : 0f)) StartHostNewGame();
-            if (ui.Button("Continue Hosted Game", inlineLaunch ? 280f : 0f)) ContinueHostedGame();
-            if (ui.Button("Host Saved Game", inlineLaunch ? 280f : 0f)) OpenHostSaves();
-            if (inlineLaunch) ui.EndRow();
+            // Keep the same button objects when the game changes resolution during menu input.
+            if (ui.Button("Host New Game")) StartHostNewGame();
+            if (ui.Button("Continue Hosted Game")) ContinueHostedGame();
+            if (ui.Button("Host Saved Game")) OpenHostSaves();
             ui.Label("Friends can join after your world has loaded.", GameUi.TextKind.Hint);
             DrawFooter(ui);
         }

@@ -24,7 +24,8 @@ read them under **World rules**. The middle value button resets that setting to
 - **Party.** Guest teleport controls the manual **Go to** action in **Pause → Co-op**.
   Both players must be free of cutscenes, combat, and sleep. The economy row shows
   the current sharing mode. Separate balances are coming soon. Sleep, story advancement,
-  and tutorial skip are on **Host a game**.
+  and tutorial skip are on **Host a game**. Existing saves keep any per-world rest
+  or story override set in an earlier version.
 - **Player.** Set the base backpack size from 1 to 80 slots. The base game starts
   with 20 and its own inventory bonuses still apply. When changing to a smaller
   bag, players keep the slots they already occupy until those slots empty.

@@ -43,9 +43,13 @@ try {
     Copy-Item -LiteralPath "$root\tests\GameplayProbe\bin\Release\net472\GameplayProbe.dll" -Destination "$install\BepInEx\plugins\GK2Coop" -Force
     $env:GK2COOP_TEST_HOST_PATH = $install
     $env:GK2COOP_TEST_MENU_CONNECT = '1'
-    $env:GK2COOP_TEST_SAVE_FOLDER = Join-Path $install 'GK2Coop-Saves'
-    foreach ($scenario in $(if ($OnlyFailure) { @('occupied') } else { @('ready','occupied') })) {
-        Set-Content -LiteralPath "$install\BepInEx\config\com.fabio.gk2coop.cfg" -Value "[Network]`nStartupMode = None`nTransport = IP`nPort = 8896`nMaxPlayers = 8`n[Coop]`nSkipTutorialForNewGames = true`n[Testing]`nAutoStartNewGame = false`nRelaxStartupGate = true`n"
+    $env:GK2COOP_TEST_SAVE_FOLDER = Join-Path $evidence 'saves'
+    New-Item -ItemType Directory $env:GK2COOP_TEST_SAVE_FOLDER | Out-Null
+    foreach ($scenario in $(if ($OnlyFailure) { @('occupied') } else { @('ready','bound','continue','occupied') })) {
+        $listenAddress = if ($scenario -in 'bound','continue') { '127.0.0.1' } else { '' }
+        if ($scenario -ne 'continue') {
+            Set-Content -LiteralPath "$install\BepInEx\config\com.fabio.gk2coop.cfg" -Value "[Network]`nStartupMode = None`nTransport = IP`nListenAddress = $listenAddress`nPort = 8896`nMaxPlayers = 8`n[Coop]`nSkipTutorialForNewGames = true`n[Testing]`nAutoStartNewGame = false`nRelaxStartupGate = true`n"
+        }
         Remove-Item -LiteralPath "$install\BepInEx\LogOutput.log" -ErrorAction SilentlyContinue
         if ($scenario -eq 'occupied') {
             $blocker = [Net.Sockets.Socket]::new([Net.Sockets.AddressFamily]::InterNetwork,[Net.Sockets.SocketType]::Dgram,[Net.Sockets.ProtocolType]::Udp)
@@ -62,6 +66,7 @@ try {
         Probe 'menu-ui|open|Root' | Out-Null
         Start-Sleep -Seconds 1
         Click 'Host a game'
+        Click 'LAN'
         if ($scenario -eq 'ready') {
             $menu = Probe 'menu-ui'
             if ($menu -match '<Steam>') {
@@ -72,6 +77,8 @@ try {
                 Click 'LAN'
                 Check ((Probe 'menu-ui') -match '\| Port \|') 'Selecting LAN hosting again keeps it selected'
             }
+            # Opening the native menu can trigger initial resolution changes. Wait for the launch row to settle.
+            Start-Sleep -Seconds 3
             foreach ($badPort in @('0','65536','abc')) {
                 Probe ('menu-host-port|' + $badPort) | Out-Null
                 Click 'Host New Game'
@@ -80,21 +87,37 @@ try {
                 Click 'Back'
             }
         }
+        if ($scenario -eq 'bound') {
+            $addresses = [regex]::Matches((Probe 'menu-ui'), 'IP Address:\s*\|\s*([0-9.]+)')
+            Check ($addresses.Count -eq 1 -and $addresses[0].Groups[1].Value -eq $listenAddress) 'The LAN menu advertises only the configured IPv4 address'
+        }
         Probe 'menu-host-port|8896' | Out-Null
         $result = Probe 'menu-ui'
         Check ($result -match '<Host New Game>.*<Continue Hosted Game>.*<Host Saved Game>') 'The three hosting options are visible'
         Check ((Probe 'menu-status') -match 'listening=False') 'The menu leaves the listener closed until a world starts'
-        Click 'Host New Game'
+        if ($scenario -eq 'bound') {
+            Click 'Host Saved Game'
+            Check ((Probe 'menu-ui') -match 'page=HostSaves.*<Day ') 'The saved-game picker lists the previously hosted world'
+            Click 'Day 1'
+        } elseif ($scenario -eq 'continue') {
+            Click 'Continue Hosted Game'
+        } else {
+            Click 'Host New Game'
+        }
         $deadline = (Get-Date).AddSeconds(150)
         do {
             Start-Sleep -Seconds 3
             $feedback = Probe 'host-feedback'
         } while ($feedback -notmatch 'Friends can now join|Could not start hosting:' -and (Get-Date) -lt $deadline)
-        if ($scenario -eq 'ready') {
+        if ($scenario -ne 'occupied') {
             Check ($feedback -match 'Hosting on port 8896. Friends can now join') 'Successful host startup reports readiness'
             Check ((Probe 'menu-status') -match 'listening=True') 'The host is actually listening'
             $endpoints = @(Get-NetUDPEndpoint -OwningProcess $process.Id -LocalPort 8896 -ErrorAction SilentlyContinue)
-            Check (@($endpoints | Where-Object LocalAddress -eq '0.0.0.0').Count -gt 0) 'UDP listens on all IPv4 adapters, including LAN and Tailscale'
+            if ($listenAddress) {
+                Check ($endpoints.Count -eq 1 -and $endpoints[0].LocalAddress -eq $listenAddress) 'UDP listens only on the displayed IPv4 address'
+            } else {
+                Check (@($endpoints | Where-Object LocalAddress -eq '0.0.0.0').Count -gt 0) 'UDP listens on all IPv4 adapters, including LAN and Tailscale'
+            }
         } else {
             Check ($feedback -match 'HOST-FEEDBACK Failed.*Could not start hosting:') 'A real occupied-port failure is shown to the player'
             Check ($feedback -match 'hud=Something went wrong') 'The failed startup has persistent HUD feedback'

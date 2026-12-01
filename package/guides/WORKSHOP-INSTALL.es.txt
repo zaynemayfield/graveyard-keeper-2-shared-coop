@@ -46,11 +46,9 @@ posición. La noche solo pasa cuando todos duermen.
 El anfitrión puede elegir «El líder duerme» en «Crear partida»; entonces su sueño
 hace pasar la noche para todos.
 
-Escenas de la historia y sermones: cuando empieza una escena para un jugador, se pregunta
-a los demás si quieren verla. Te lleva allí y luego te devuelve;
-«Dejar de ver» la termina antes. Teclas: Y ver, N seguir jugando o parar;
-mando: Y y B (mantén B para parar). ¿Te la perdiste? Pausa > «Cooperativo» la
-muestra desde el principio mientras dure.
+Cuando empieza una escena compartida, los demás jugadores pueden unirse.
+Usa la X del panel para dejar de verla. Para unirte mientras sigue en curso,
+abre Pausa > «Cooperativo».
 
 COMBATES
 Un combate es de un solo jugador, y solo hay uno a la vez por mundo. Mientras

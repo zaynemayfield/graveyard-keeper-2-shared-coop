@@ -2,6 +2,16 @@
 
 Versions below record the Shared Co-op development builds. GitHub release assets are available on the [Releases page](https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/releases).
 
+## 0.66.127
+
+- The centered Co-op menu can start a new hosted world, resume the last hosted world,
+  or open a selected save. LAN displays the address and port to share with guests.
+- The pause menu groups messages, party tools, world settings, appearance, and recovery.
+  Messages puts preset phrases and typed chat in one place. Control Help can be enabled
+  under **Help & Recovery**.
+- World Settings shows resource defaults and lets hosts edit item stack limits in place.
+  Existing worlds retain their saved rest and story rules.
+
 ## 0.66.126
 
 - Guests see the same remaining health as the host when the opening battle's

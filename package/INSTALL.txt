@@ -1,4 +1,4 @@
-﻿Graveyard Keeper 2 Co-op 0.65.4
+﻿Graveyard Keeper 2 Co-op 0.66.127
 
 INSTALL
 1. Everyone who plays together needs this mod, in the same version.
@@ -34,11 +34,9 @@ only when everyone sleeps.
 The host can choose "Leader Sleeps" under "Host a game"; then the host's sleep
 passes the night for everyone.
 
-Story scenes and sermons: when a scene starts for one player, the others are asked whether
-to watch it. Watching takes you there and back afterwards; "Stop watching"
-ends it early. Keys: Y watch, N keep playing or stop; controller: Y and B
-(hold B to stop). Missed one? Pause > "Co-op" lets you watch it from the
-start while it runs.
+When a player starts a shared scene, the others can choose whether to join.
+Use the X on the watching panel to stop. While the scene is running, open
+Pause > "Co-op" to join it.
 
 FIGHTS
 One player fights; one fight at a time per world. While someone fights, the

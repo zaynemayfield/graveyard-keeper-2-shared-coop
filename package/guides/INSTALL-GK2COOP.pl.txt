@@ -1,4 +1,4 @@
-﻿Graveyard Keeper 2 Co-op 0.65.4
+﻿Graveyard Keeper 2 Co-op 0.66.127
 
 INSTALACJA
 1. Każdy, kto gra razem, potrzebuje tego moda w tej samej wersji.
@@ -34,11 +34,9 @@ wszyscy śpią.
 Gospodarz może wybrać „Lider śpi” w „Załóż grę”; wtedy jego sen sprawia,
 że noc mija dla wszystkich.
 
-Sceny fabularne i kazania: gdy u jednego gracza zaczyna się scena, pozostali mogą ją
-obejrzeć. Oglądający zostaje tam przeniesiony, a potem wraca;
-„Przestań oglądać” kończy wcześniej. Klawisze: Y oglądaj, N graj dalej lub
-przestań; pad: Y i B (przytrzymaj B, by przestać). Przegapiona? Pauza >
-„Co-op” pokaże ją od początku, póki trwa.
+Gdy rozpocznie się wspólna scena, pozostali gracze mogą do niej dołączyć.
+Użyj X w panelu, aby przestać oglądać. Aby dołączyć podczas sceny, otwórz
+Pauza > „Co-op”.
 
 WALKI
 Walkę toczy jeden gracz; w jednym świecie trwa naraz tylko jedna. Gdy ktoś

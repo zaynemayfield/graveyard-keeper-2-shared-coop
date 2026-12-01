@@ -17,15 +17,15 @@ INSTALL
 
 HOST AND JOIN
 
-In the main menu, choose Co-op, then Host on Steam or Host without Steam.
-Confirm hosting and use Continue, Load, or New Game. Once the world is ready,
-use F10 to invite a Steam friend. For direct LAN, have the guest choose Join
-by address and enter the host PC's LAN IPv4 address and port 8889 or the port
-the host configured. Choose Join to copy the host's world.
+In the main menu, choose Co-op > Host a game and select Steam or LAN. Choose
+Host New Game, Continue Hosted Game, or Host Saved Game. Once the world is
+ready, use F10 to invite a Steam friend. For LAN, share the IP address and
+port shown on the Host tab. Guests open Join a game > Join by LAN, enter
+those values, and choose Join to copy the host's world.
 
 SAVE, UPDATE, AND UNINSTALL
 
-Pause > Co-op on the host includes Save world and Save and quit. Save files
+Pause > Co-op > World on the host includes Save world and Save and quit. Save files
 are in AppData/LocalLow/Lazy Bear Games/Graveyard Keeper 2 under your Windows
 user profile. Back up important saves before an update. Close the game and
 extract the updated ZIP into the same folder. Update all players together.

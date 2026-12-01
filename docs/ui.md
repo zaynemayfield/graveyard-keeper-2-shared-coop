@@ -26,9 +26,10 @@ and highlight the selected tab. The Host tab offers a shared-rest rule, the open
 toggle, the story advancement rule and a 2–8 player limit. Choose **Steam** or **LAN**, then
 select **Host New Game** to start a new world, **Continue Hosted Game** to resume the last
 world this installation hosted, or **Host Saved Game** to pick an existing save. Hosting opens
-when the world is ready.
+when the world is ready. Existing saves keep their saved rest and story overrides.
 For LAN, the menu shows the IP addresses and port guests can use. If `[Network] ListenAddress`
-is set to a specific interface, the menu shows that address. The connection preferences are written to the settings
+is set to a specific interface, the menu shows that address. The connection preferences are
+written to the settings
 (`[Network] Address`, `Port`, `Transport`, `MaxPlayers`, `NightPasses`), which the
 plugin acts on (see [architecture](README.md#architecture)). Guests can select a Steam friend or
 open **Join by LAN** to enter the host's IP address and port or fill them from a recent address.
@@ -41,9 +42,9 @@ shows the progress.
   Name tags sit over the drawn head and are left out for players in another scene.
 - **Notices.** [CoopStatus.cs](../src/GK2Coop/CoopStatus.cs): `Announce` shows a short notice;
   `Set` sets the session status shown in the panel and the join window.
-- **Pause → Co-op.** [CoopPauseEntry.cs](../src/GK2Coop/CoopPauseEntry.cs) shows **Watch scene**
-  first when someone has a joinable scene. The regular order is **Messages**, **Party**, **World**
-  for hosts or **World Rules** for guests, **Appearance & HUD**, **Help & Recovery**, then **Close**.
+- **Pause → Co-op.** [CoopPauseEntry.cs](../src/GK2Coop/CoopPauseEntry.cs) puts the option to watch a player’s scene
+  first when a scene is available. The regular order is **Messages**, **Party**, **World**
+  for hosts or **World rules** for guests, **Appearance & HUD**, **Help & Recovery**, then **Close**.
   Each submenu has **Back**, and the footer shows the last save time and mod version.
 - **Host controls.** This menu shows the last world save to everyone. The host can
   use **Save world**, **Save and quit**, and **World settings** under **World**, and **Host recovery**

@@ -20,7 +20,7 @@ namespace GK2Coop
     {
         public const string Id = "com.fabio.gk2coop";
         public const string Name = "Graveyard Keeper 2 Shared Co-op";
-        public const string Version = "0.66.126";
+        public const string Version = "0.66.127";
 
         private ConfigEntry<KeyCode> overlayKey;
         private ConfigEntry<string> defaultAddress;

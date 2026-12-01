@@ -46,12 +46,9 @@ vergeht erst, wenn alle schlafen.
 Der Host kann unter „Spiel hosten“ „Anführer schläft“ wählen; dann lässt sein Schlaf
 die Nacht für alle vergehen.
 
-Story-Szenen und Predigten: Beginnt bei einem Spieler eine Szene, werden die anderen
-gefragt, ob sie mitschauen. Wer mitschaut, wird hingebracht und danach
-zurückgebracht; „Nicht mehr zuschauen“ beendet das vorzeitig. Tasten: Y
-mitschauen, N weiterspielen oder aufhören; Controller: Y und B (B halten zum
-Aufhören). Verpasst? Pause > „Koop“ zeigt sie von Anfang an, solange sie
-läuft.
+Wenn eine gemeinsame Szene beginnt, können die anderen Spieler ihr beitreten.
+Mit dem X im Zuschauerfenster beendest du das Zuschauen. Laufende Szenen
+findest du unter Pause > „Koop“.
 
 KÄMPFE
 Ein Kampf gehört einem Spieler; pro Welt läuft immer nur einer. Während jemand

@@ -46,11 +46,9 @@ only when everyone sleeps.
 The host can choose "{B:Leader Sleeps}" under "{B:Host a game}"; then the host's sleep
 passes the night for everyone.
 
-Story scenes and sermons: when a scene starts for one player, the others are asked whether
-to watch it. Watching takes you there and back afterwards; "{B:Stop watching}"
-ends it early. Keys: Y watch, N keep playing or stop; controller: Y and B
-(hold B to stop). Missed one? Pause > "{B:Co-op}" lets you watch it from the
-start while it runs.
+When a player starts a shared scene, the others can choose whether to join.
+Use the X on the watching panel to stop. While the scene is running, open
+Pause > "{B:Co-op}" to join it.
 
 FIGHTS
 One player fights; one fight at a time per world. While someone fights, the
@@ -134,12 +132,9 @@ vergeht erst, wenn alle schlafen.
 Der Host kann unter „{B:Host a game}“ „{B:Leader Sleeps}“ wählen; dann lässt sein Schlaf
 die Nacht für alle vergehen.
 
-Story-Szenen und Predigten: Beginnt bei einem Spieler eine Szene, werden die anderen
-gefragt, ob sie mitschauen. Wer mitschaut, wird hingebracht und danach
-zurückgebracht; „{B:Stop watching}“ beendet das vorzeitig. Tasten: Y
-mitschauen, N weiterspielen oder aufhören; Controller: Y und B (B halten zum
-Aufhören). Verpasst? Pause > „{B:Co-op}“ zeigt sie von Anfang an, solange sie
-läuft.
+Wenn eine gemeinsame Szene beginnt, können die anderen Spieler ihr beitreten.
+Mit dem X im Zuschauerfenster beendest du das Zuschauen. Laufende Szenen
+findest du unter Pause > „{B:Co-op}“.
 
 KÄMPFE
 Ein Kampf gehört einem Spieler; pro Welt läuft immer nur einer. Während jemand
@@ -223,11 +218,9 @@ ses talents et sa position. La nuit ne passe que quand tout le monde dort.
 L'hôte peut choisir « {B:Leader Sleeps} » dans « {B:Host a game} » ; son sommeil fait
 alors passer la nuit pour tous.
 
-Scènes de l'histoire et sermons : quand une scène commence pour un joueur, les autres
-peuvent la regarder. Vous êtes emmené sur place puis ramené ensuite ; «
-{B:Stop watching} » arrête plus tôt. Touches : Y regarder, N continuer ou
-arrêter ; manette : Y et B (maintenir B pour arrêter). Manquée ? Pause > «
-{B:Co-op} » la montre depuis le début tant qu'elle dure.
+Lorsqu’une scène partagée commence, les autres joueurs peuvent la rejoindre.
+Utilisez le X du panneau pour arrêter de regarder. Pendant la scène, ouvrez
+Pause > « {B:Co-op} » pour la rejoindre.
 
 COMBATS
 Un combat appartient à un seul joueur ; un seul à la fois par monde. Pendant
@@ -313,11 +306,9 @@ posición. La noche solo pasa cuando todos duermen.
 El anfitrión puede elegir «{B:Leader Sleeps}» en «{B:Host a game}»; entonces su sueño
 hace pasar la noche para todos.
 
-Escenas de la historia y sermones: cuando empieza una escena para un jugador, se pregunta
-a los demás si quieren verla. Te lleva allí y luego te devuelve;
-«{B:Stop watching}» la termina antes. Teclas: Y ver, N seguir jugando o parar;
-mando: Y y B (mantén B para parar). ¿Te la perdiste? Pausa > «{B:Co-op}» la
-muestra desde el principio mientras dure.
+Cuando empieza una escena compartida, los demás jugadores pueden unirse.
+Usa la X del panel para dejar de verla. Para unirte mientras sigue en curso,
+abre Pausa > «{B:Co-op}».
 
 COMBATES
 Un combate es de un solo jugador, y solo hay uno a la vez por mundo. Mientras
@@ -401,11 +392,9 @@ posição. A noite só passa quando todos dormem.
 O anfitrião pode escolher "{B:Leader Sleeps}" em "{B:Host a game}"; então o sono dele
 faz a noite passar para todos.
 
-Cenas da história e sermões: quando uma cena começa para um jogador, os outros são
-perguntados se querem assistir. Você é levado até lá e trazido de volta
-depois; "{B:Stop watching}" encerra antes. Teclas: Y assistir, N continuar ou
-parar; controle: Y e B (segure B para parar). Perdeu? Pausa > "{B:Co-op}"
-mostra desde o início enquanto ela durar.
+Quando uma cena compartilhada começa, os outros jogadores podem participar.
+Use o X do painel para parar de assistir. Durante a cena, abra
+Pausa > "{B:Co-op}" para participar.
 
 LUTAS
 Uma luta é de um jogador só, e há uma de cada vez por mundo. Enquanto alguém
@@ -489,11 +478,9 @@ wszyscy śpią.
 Gospodarz może wybrać „{B:Leader Sleeps}” w „{B:Host a game}”; wtedy jego sen sprawia,
 że noc mija dla wszystkich.
 
-Sceny fabularne i kazania: gdy u jednego gracza zaczyna się scena, pozostali mogą ją
-obejrzeć. Oglądający zostaje tam przeniesiony, a potem wraca;
-„{B:Stop watching}” kończy wcześniej. Klawisze: Y oglądaj, N graj dalej lub
-przestań; pad: Y i B (przytrzymaj B, by przestać). Przegapiona? Pauza >
-„{B:Co-op}” pokaże ją od początku, póki trwa.
+Gdy rozpocznie się wspólna scena, pozostali gracze mogą do niej dołączyć.
+Użyj X w panelu, aby przestać oglądać. Aby dołączyć podczas sceny, otwórz
+Pauza > „{B:Co-op}”.
 
 WALKI
 Walkę toczy jeden gracz; w jednym świecie trwa naraz tylko jedna. Gdy ktoś
@@ -575,11 +562,9 @@ T чат - F6 состояние - F7 имена - F10 пригласить др
 Хост может выбрать «{B:Leader Sleeps}» в «{B:Host a game}»; тогда его сон проводит
 ночь для всех.
 
-Сюжетные сцены и проповеди: когда у одного игрока начинается сцена, остальным предлагают
-её посмотреть. Зрителя переносят туда и потом обратно; «{B:Stop watching}»
-завершает просмотр раньше. Клавиши: Y смотреть, N играть дальше или
-прекратить; геймпад: Y и B (удерживайте B, чтобы прекратить). Пропустили?
-Пауза > «{B:Co-op}» покажет её с начала, пока она идёт.
+Когда начинается общая сцена, остальные игроки могут присоединиться.
+Нажмите X в окне просмотра, чтобы выйти. Пока сцена идёт, откройте
+Пауза > «{B:Co-op}», чтобы присоединиться.
 
 БОИ
 Бой ведёт один игрок; в мире идёт только один бой одновременно. Пока кто-то
@@ -662,11 +647,9 @@ herkes uyuyunca geçer.
 Kurucu "{B:Host a game}" içinde "{B:Leader Sleeps}" seçeneğini seçebilir; o zaman
 kurucunun uykusu geceyi herkes için geçirir.
 
-Hikâye sahneleri ve vaazlar: Bir oyuncunun sahnesi başladığında diğerlerine izlemek
-isteyip istemedikleri sorulur. İzleyen oraya götürülür, sonra geri getirilir;
-"{B:Stop watching}" erken bitirir. Tuşlar: Y izle, N devam et veya bırak;
-kumanda: Y ve B (bırakmak için B basılı tut). Kaçırdın mı? Duraklat >
-"{B:Co-op}" sahne sürdükçe baştan gösterir.
+Ortak bir sahne başladığında diğer oyuncular katılabilir. İzlemeyi bırakmak
+için paneldeki X düğmesini kullan. Sahne sürerken katılmak için
+Duraklat > "{B:Co-op}" seçeneğini aç.
 
 DÖVÜŞLER
 Bir dövüşü tek bir oyuncu yapar; her dünyada aynı anda yalnızca bir dövüş olur.
@@ -748,11 +731,9 @@ T チャット - F6 状態 - F7 名前表示 - F10 Steamのフレンドを招待
 ホストは「{B:Host a game}」で「{B:Leader Sleeps}」を選べます。その場合、ホストが眠ると
 全員の夜が明けます。
 
-ストーリーシーンと説教：誰かのシーンが始まると、他のプレイヤーに一緒に見るか尋ねます。
-見る場合はその場所へ移動し、終わると元の場所に戻ります。
-「{B:Stop watching}」で途中でやめられます。
-キー：Y 見る、N 続ける／やめる。コントローラー：Y と B（B 長押しでやめる）。
-見逃したら、シーンの間はポーズ >「{B:Co-op}」から最初から見られます。
+共有シーンが始まると、他のプレイヤーも参加できます。
+視聴をやめるにはパネルのXを押します。進行中のシーンに参加するには、
+ポーズ >「{B:Co-op}」を開きます。
 
 戦闘
 戦闘は1人のプレイヤーのもので、1つの世界で同時に行えるのは1つだけです。
@@ -830,10 +811,8 @@ T 聊天 - F6 状态 - F7 名字 - F10 邀请 Steam 好友 - F11 更改外观
 房主可以在“{B:Host a game}”中选择“{B:Leader Sleeps}”，这样房主睡觉时所有人的夜晚
 都会过去。
 
-剧情场景与布道：某位玩家的剧情开始时，会询问其他玩家是否一起观看。
-观看时会被带到现场，结束后返回原处；“{B:Stop watching}”可提前结束。
-按键：Y 观看，N 继续游戏或停止；手柄：Y 和 B（按住 B 停止）。
-错过了？剧情进行时可在 暂停 >“{B:Co-op}”从头观看。
+共享场景开始时，其他玩家可以选择加入。点击观看面板上的 X 可停止观看。
+要加入正在进行的场景，请打开暂停 >“{B:Co-op}”。
 
 战斗
 战斗属于一位玩家，每个世界同一时间只能有一场战斗。有人战斗时，其他人会看到谁在
@@ -910,11 +889,8 @@ T 채팅 - F6 상태 - F7 이름표 - F10 Steam 친구 초대 - F11 외형 변�
 호스트는 "{B:Host a game}"에서 "{B:Leader Sleeps}"을 고를 수 있습니다. 그러면 호스트가 자면
 모두의 밤이 지나갑니다.
 
-스토리 장면과 설교: 한 플레이어의 장면이 시작되면 다른 플레이어에게 함께 볼지 묻습니다.
-보면 그 장소로 이동했다가 끝나면 돌아옵니다. "{B:Stop watching}"로 일찍
-끝낼 수 있습니다.
-키: Y 보기, N 계속 플레이 또는 그만 보기. 컨트롤러: Y와 B(B를 길게 누르면 중지).
-놓쳤다면 장면이 진행되는 동안 일시 정지 > "{B:Co-op}"에서 처음부터 볼 수 있습니다.
+공유 장면이 시작되면 다른 플레이어가 참여할 수 있습니다. 패널의 X를 누르면
+시청을 중단합니다. 진행 중인 장면에 참여하려면 일시 정지 > "{B:Co-op}" 메뉴를 여세요.
 
 전투
 전투는 한 플레이어의 것이며, 한 세계에서 동시에 하나만 진행됩니다. 누군가 싸우는

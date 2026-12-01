@@ -46,11 +46,9 @@ herkes uyuyunca geçer.
 Kurucu "Oyun kur" içinde "Lider uyuyunca" seçeneğini seçebilir; o zaman
 kurucunun uykusu geceyi herkes için geçirir.
 
-Hikâye sahneleri ve vaazlar: Bir oyuncunun sahnesi başladığında diğerlerine izlemek
-isteyip istemedikleri sorulur. İzleyen oraya götürülür, sonra geri getirilir;
-"İzlemeyi bırak" erken bitirir. Tuşlar: Y izle, N devam et veya bırak;
-kumanda: Y ve B (bırakmak için B basılı tut). Kaçırdın mı? Duraklat >
-"Ortak oyun" sahne sürdükçe baştan gösterir.
+Ortak bir sahne başladığında diğer oyuncular katılabilir. İzlemeyi bırakmak
+için paneldeki X düğmesini kullan. Sahne sürerken katılmak için
+Duraklat > "Ortak oyun" seçeneğini aç.
 
 DÖVÜŞLER
 Bir dövüşü tek bir oyuncu yapar; her dünyada aynı anda yalnızca bir dövüş olur.
