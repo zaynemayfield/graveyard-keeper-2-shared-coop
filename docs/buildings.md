@@ -29,6 +29,13 @@ What one player builds or removes in build mode appears or disappears for everyo
   kitchen table and oven, millstone, sawmill, conveyor storage and other builder
   entries that follow the same pattern. The host verifies the cost and publishes
   the changed object or the new placement.
+- The morgue crematorium uses the same purchase path. The first tier appears
+  at its built-in location for the whole party. Upgrading it keeps the station's
+  ID, so both copies use the same station and its current craft state.
+- In the 0.66.161 morgue check, all 13 regular placements appeared on both
+  game copies. All 10 construction frames also became the same finished
+  station on both copies, including the autopsy, embalming, and resurrection
+  tables, the corpse pallets, and the chests.
 - The church exterior and garden storage tiers run their native world upgrade
   after the host verifies and charges the purchase. The host journals the
   finished upgrade. Guests apply the matching replacement and its associated

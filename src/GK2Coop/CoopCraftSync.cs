@@ -63,6 +63,22 @@ namespace GK2Coop
             internal ulong ClientId;
         }
 
+        private struct ManualWork
+        {
+            internal CoopCrewAchievements.WorkAttempt Contribution;
+            internal int Before;
+            internal CraftElementBase Element;
+            internal ulong Worker;
+        }
+
+        private static (WgoData Site, ulong Player) outputActor;
+
+        private struct CraftRewardScope
+        {
+            internal (WgoData Source, ulong Player) Drops;
+            internal (WgoData Site, ulong Player) Actor;
+        }
+
         private static ManualLogSource log;
         private static bool applying;
         private static bool reentrant;
@@ -71,6 +87,7 @@ namespace GK2Coop
         private static readonly Dictionary<string, byte[]> lastSent = new Dictionary<string, byte[]>();
         private static readonly Dictionary<string, byte[]> lastInventorySent = new Dictionary<string, byte[]>();
         private static readonly ConditionalWeakTable<object, Owner> owners = new ConditionalWeakTable<object, Owner>();
+        private static readonly ConditionalWeakTable<CraftElementBase, Owner> finishers = new ConditionalWeakTable<CraftElementBase, Owner>();
         private static MethodInfo removeRequirements;
         private static Owner startingOwner;
         private static bool localPlayerWorking;
@@ -105,15 +122,28 @@ namespace GK2Coop
                     return;
                 }
                 Patch(harmony, AccessTools.Method(component, "AddToQueue"), nameof(AddToQueuePrefix));
+                harmony.Patch(AccessTools.Method(component, "AddToQueue"),
+                    postfix: new HarmonyMethod(typeof(CoopCraftSync), nameof(ContributionQueued)));
                 Patch(harmony, AccessTools.Method(component, "TryStartCraft"), nameof(TryStartPrefix));
                 Patch(harmony, AccessTools.Method(typeof(UIAlchemyWindow), "OnStartMix"), nameof(MixAlchemyPrefix));
                 Patch(harmony, AccessTools.Method(component, "RemoveFromQueue"), nameof(RemoveFromQueuePrefix));
-                Patch(harmony, AccessTools.Method(component, "Cancel"), nameof(CancelPrefix));
+                harmony.Patch(AccessTools.Method(component, "Cancel"),
+                    prefix: new HarmonyMethod(typeof(CoopCraftSync), nameof(CancelPrefix)),
+                    postfix: new HarmonyMethod(typeof(CoopCrewAchievements), nameof(CoopCrewAchievements.NoteCraftCanceled)));
                 Patch(harmony, AccessTools.Method(component, "Update", new[] { typeof(float) }), nameof(SimulationPrefix));
-                Patch(harmony, AccessTools.Method(component, "UpdateManual", new[] { typeof(int) }), nameof(UpdateManualPrefix));
+                harmony.Patch(AccessTools.Method(component, "UpdateManual", new[] { typeof(int) }),
+                    prefix: new HarmonyMethod(typeof(CoopCraftSync), nameof(UpdateManualPrefix)),
+                    finalizer: new HarmonyMethod(typeof(CoopCraftSync), nameof(UpdateManualFinalizer)));
                 Patch(harmony, AccessTools.Method(component, "TryContinueFromQueue"), nameof(TryContinuePrefix));
-                Patch(harmony, AccessTools.Method(typeof(CraftInteractionHandler), nameof(CraftInteractionHandler.Interact2)),
-                    nameof(CollectAutoPrefix));
+                harmony.Patch(AccessTools.Method(typeof(CraftInteractionHandler), nameof(CraftInteractionHandler.Interact2)),
+                    prefix: new HarmonyMethod(typeof(CoopCraftSync), nameof(CollectAutoPrefix)),
+                    finalizer: new HarmonyMethod(typeof(CoopCraftSync), nameof(EndCraftRewards)));
+                harmony.Patch(AccessTools.Method(component, "Finish"),
+                    prefix: new HarmonyMethod(typeof(CoopCraftSync), nameof(BeginManualCraftRewards)),
+                    finalizer: new HarmonyMethod(typeof(CoopCraftSync), nameof(EndCraftRewards)));
+                harmony.Patch(AccessTools.Method(component, nameof(CraftComponent.ProcessInstantCraft)),
+                    prefix: new HarmonyMethod(typeof(CoopCraftSync), nameof(BeginInstantCraftRewards)),
+                    finalizer: new HarmonyMethod(typeof(CoopCraftSync), nameof(EndCraftRewards)));
                 harmony.Patch(AccessTools.Method(typeof(WellUpgradeInteractionHandler), nameof(WellUpgradeInteractionHandler.Interact)),
                     prefix: new HarmonyMethod(typeof(CoopCraftSync), nameof(CollectWellPrefix)),
                     postfix: new HarmonyMethod(typeof(CoopCraftSync), nameof(CollectWellFinished)));
@@ -129,6 +159,7 @@ namespace GK2Coop
                 // carried across the call rather than looked up on the clone.
                 harmony.Patch(AccessTools.Method(component, "Start", new[] { elementBase }),
                     prefix: new HarmonyMethod(typeof(CoopCraftSync).GetMethod(nameof(StartPrefix), BindingFlags.Static | BindingFlags.NonPublic)),
+                    postfix: new HarmonyMethod(typeof(CoopCraftSync), nameof(ContributionStarted)),
                     finalizer: new HarmonyMethod(typeof(CoopCraftSync).GetMethod(nameof(StartFinalizer), BindingFlags.Static | BindingFlags.NonPublic)));
                 MethodInfo playerUseTool = AccessTools.Method(Plugin.FindGameType("PlayerCraftActivity"), "UseTool");
                 if (playerUseTool != null)
@@ -305,6 +336,7 @@ namespace GK2Coop
 
         private static void WellCraftFinished(WgoData __instance, CraftElementBase ce)
         {
+            CoopCrewAchievements.NoteCraftFinished(__instance, ce);
             if (Enabled && NetworkManager.Singleton?.IsHost == true && ce?.CraftId == WellRecharge && IsGardenWell(__instance))
                 CoopContainerSync.PublishNow(__instance.UniqueId.Id);
         }
@@ -437,6 +469,16 @@ namespace GK2Coop
             return string.Join("/", selections);
         }
 
+        private static void ContributionQueued(CraftComponent __instance, CraftElementBase craftElement, CraftElementBase __result)
+        {
+            if (ReferenceEquals(craftElement, __result) && __instance.CraftElementsQueue.Contains(craftElement) &&
+                __instance.CraftableObject.CraftableAttachedWorker is not ZombieWgoData)
+                CoopContributionStats.Queued(craftElement);
+        }
+
+        private static void ContributionStarted(CraftElementBase craftElement, CraftElementBase __result) =>
+            CoopContributionStats.CopyStarter(craftElement, __result);
+
         private static bool IsAutopsyRecipe(WgoData station, CraftDefBase recipe) =>
             CoopBodySync.IsAutopsy(station) && recipe is CraftDef craft && craft.autopsyTypeCraft != AutopsyTypeCraft.None &&
             craft.autopsyTypeCraft != AutopsyTypeCraft.Embalm;
@@ -476,13 +518,32 @@ namespace GK2Coop
         /// station. Without this a joiner's hammering advanced nothing anywhere — its own copy is
         /// not simulated, and tool-use replication is a separate, still-experimental option.
         /// </summary>
-        private static bool UpdateManualPrefix(object __instance, int deltaTicks)
+        private static bool UpdateManualPrefix(CraftComponent __instance, int deltaTicks, out ManualWork __state)
         {
+            __state = default;
             if (deltaTicks > 0 && localPlayerWorking && !CoopPlayerContext.IsActive && NetworkManager.Singleton?.IsHost == true &&
                 __instance is CraftComponent local && CoopBodySync.IsAutopsy(local.CraftableObject as WgoData))
                 CoopBodySync.NoteWork(local.CurrentCraftElement, null);
             if (!JoinerMustForward(__instance, out object wgo))
             {
+                if (deltaTicks > 0 && localPlayerWorking && !CoopPlayerContext.IsActive &&
+                    NetworkManager.Singleton is { IsHost: true, IsListening: true } host &&
+                    __instance is CraftComponent localCraft && IsSharedStation(localCraft, out var station))
+                {
+                    if (!CoopConcurrentWork.Allow(station as WgoData, host.LocalClientId)) return false;
+                    __state.Contribution = CoopCrewAchievements.BeginWork(localCraft, host.LocalClientId);
+                }
+                var element = __instance.CurrentCraftElement;
+                if (deltaTicks > 0 && (localPlayerWorking || CoopPlayerContext.IsActive) &&
+                    NetworkManager.Singleton?.IsHost == true && element?.IsStarted == true &&
+                    element.ProgressTicks < element.TotalProgressTicks &&
+                    __instance.CraftableObject.CraftableAttachedWorker is not ZombieWgoData &&
+                    CoopHud.TryResolveClientId(MainGame.PlayerData, out ulong worker))
+                {
+                    __state.Element = element;
+                    __state.Worker = worker;
+                    __state.Before = element.ProgressTicks;
+                }
                 return true;
             }
             // Only the local player's own tool use is this player's work. Zombies working the
@@ -494,6 +555,53 @@ namespace GK2Coop
             }
             return false;
         }
+
+        private static Exception UpdateManualFinalizer(Exception __exception, ManualWork __state)
+        {
+            var element = __state.Element;
+            if (__exception == null && element != null && element.ProgressTicks > __state.Before)
+            {
+                CoopContributionStats.Worked(element, __state.Worker);
+                if (element.ProgressTicks >= element.TotalProgressTicks)
+                    finishers.GetOrCreateValue(element).ClientId = __state.Worker;
+            }
+            CoopCrewAchievements.EndWork(__state.Contribution, failed: __exception != null);
+            return __exception;
+        }
+
+        private static void BeginManualCraftRewards(CraftComponent __instance, out CraftRewardScope __state)
+        {
+            // Native PreFinishUpdate applies output later, after the worker's context has ended.
+            var element = __instance.CurrentCraftElement;
+            ulong? worker = null;
+            if (element != null && finishers.TryGetValue(element, out Owner finisher))
+            {
+                worker = finisher.ClientId;
+                finishers.Remove(element);
+            }
+            __state = BeginCraftRewards(__instance.CraftableObject as WgoData, worker);
+        }
+
+        private static void BeginInstantCraftRewards(ICraftable craftable, out CraftRewardScope __state)
+        {
+            ulong? worker = CoopHud.TryResolveClientId(MainGame.PlayerData, out ulong actor) ? actor : (ulong?)null;
+            __state = BeginCraftRewards(craftable as WgoData, worker);
+        }
+
+        private static CraftRewardScope BeginCraftRewards(WgoData site, ulong? player)
+        {
+            var previous = new CraftRewardScope { Drops = CoopDropSync.BeginRewardDrops(site, player), Actor = outputActor };
+            if (site != null && player.HasValue) outputActor = (site, player.Value);
+            return previous;
+        }
+
+        private static void EndCraftRewards(CraftRewardScope __state)
+        {
+            outputActor = __state.Actor;
+            CoopDropSync.RestoreRewardDrops(__state.Drops);
+        }
+
+        internal static ulong? OutputActor(WgoData site) => site != null && site == outputActor.Site ? outputActor.Player : (ulong?)null;
 
         private static void PlayerWorkPrefix()
         {
@@ -521,12 +629,14 @@ namespace GK2Coop
             wgo.CraftComponent.Status == CraftComponentStatus.ReadyToFinishAutoCraft &&
             wgo.CraftComponent.CurrentCraftElement != null;
 
-        private static bool CollectAutoPrefix(CraftInteractionHandler __instance, PlayerController interactor, ref bool __result)
+        private static bool CollectAutoPrefix(CraftInteractionHandler __instance, PlayerController interactor, ref bool __result,
+            out CraftRewardScope __state)
         {
             var wgo = (CoopDiagnostics.GetMember(__instance, "assignedWgo") as Wgo)?.Data;
-            if (interactor != MainGame.PlayerController || !IsReadyToCollect(wgo) ||
-                !JoinerMustForward(wgo.CraftComponent, out _))
-                return true;
+            bool ready = interactor == MainGame.PlayerController && IsReadyToCollect(wgo);
+            ulong? collector = ready && CoopHud.TryResolveClientId(interactor.PlayerData, out ulong actor) ? actor : (ulong?)null;
+            __state = BeginCraftRewards(wgo, collector);
+            if (!ready || !JoinerMustForward(wgo.CraftComponent, out _)) return true;
 
             SendRequest(Op.CollectAuto, wgo, wgo.CraftComponent.CurrentCraftElement.CraftId, 0, false, -1);
             interactor.PlayerInteractionComponent.ResetInteractionState();
@@ -837,16 +947,22 @@ namespace GK2Coop
             try
             {
                 reader.ReadValueSafe(out int count);
-                object inventory = CoopDiagnostics.GetMember(CoopDiagnostics.GetStatic(Plugin.FindGameType("MainGame"), "PlayerData"), "inventory");
+                var player = MainGame.PlayerData;
+                var inventory = player.inventory;
                 MethodInfo remove = inventory.GetType().GetMethod("RemoveItemById");
                 var parts = new List<string>();
+                bool updateSelectedItem = false;
                 for (int i = 0; i < count; i++)
                 {
                     reader.ReadValueSafe(out FixedString128Bytes id);
                     reader.ReadValueSafe(out int amount);
-                    remove.Invoke(inventory, new object[] { id.ToString(), amount, null, null, false });
+                    string itemId = id.ToString();
+                    remove.Invoke(inventory, new object[] { itemId, amount, null, null, false });
+                    updateSelectedItem |= player.interactingItem?.id == itemId;
                     parts.Add(id + " x" + amount);
                 }
+                // The native garden interaction refreshed the held icon before the host charged the bag.
+                if (updateSelectedItem && player.HasInteractingItem) player.UpdateInteractingItem();
                 log.LogInfo("Craft sync: the host used " + string.Join(", ", parts.ToArray()) + " from this player's inventory.");
             }
             catch (Exception ex)
@@ -975,14 +1091,20 @@ namespace GK2Coop
                         break;
                     case Op.Work:
                         if (count <= 0 || (worldJob && (craftId != component.CurrentCraftElement?.CraftId || !component.IsManualActualCraftable))) return;
-                        int ticks = worldJob ? Math.Min(count, ConstDef.Get("max_cells_per_one_hit").IntValue) : count;
+                        bool ordinary = !worldJob && CoopConcurrentWork.Eligible(wgo);
+                        if (ordinary && (!CoopConcurrentWork.CanReach(sender, wgo) || craftId != component.CurrentCraftElement?.CraftId)) return;
+                        int ticks = worldJob || ordinary ? Math.Min(count, ConstDef.Get("max_cells_per_one_hit").IntValue) : count;
                         // Ingredients for a craft that starts on this tick are reported by the owner path.
                         RunAsClient(sender, wgo, "craft work", false, () =>
                         {
-                            if (!worldJob || CanUseTool(wgo, component.CurrentCraftElement?.Def))
+                            if ((!worldJob && !ordinary || CanUseTool(wgo, component.CurrentCraftElement?.Def)) &&
+                                (!ordinary || CoopConcurrentWork.Allow(wgo, sender)))
                             {
                                 if (CoopBodySync.IsAutopsy(wgo)) CoopBodySync.NoteWork(component.CurrentCraftElement, sender);
-                                component.UpdateManual(ticks);
+                                var work = ordinary ? CoopCrewAchievements.BeginWork(component, sender) : null;
+                                bool worked = false;
+                                try { component.UpdateManual(ticks); worked = true; }
+                                finally { CoopCrewAchievements.EndWork(work, failed: !worked); }
                             }
                         });
                         break;
@@ -996,6 +1118,7 @@ namespace GK2Coop
                             // away. Use the same output and worker operations as native Interact2.
                             bool temporaryWorker = wgo.Worker == null;
                             if (temporaryWorker) wgo.TrySetWorker(MainGame.PlayerController);
+                            var reward = BeginCraftRewards(wgo, sender);
                             try
                             {
                                 component.ContinueAutoCraft();
@@ -1005,6 +1128,7 @@ namespace GK2Coop
                             }
                             finally
                             {
+                                EndCraftRewards(reward);
                                 if (temporaryWorker) wgo.ClearWorker();
                             }
                         });

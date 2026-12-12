@@ -43,10 +43,10 @@ namespace GK2Coop
         internal const string HelloMessage = "GK2Coop.Profile.Hello.v1";
         internal const string DataMessage = "GK2Coop.Profile.Data.v1";
 
-        private static readonly string[] OwnResources = { "energy", "insanity", CoopTransfers.RevisionMarker, CoopTutorialGear.WeaponMarker, CoopTutorialGear.ArmorMarker, CoopTutorialGear.PickaxeMarker, CoopTutorialGear.AxeMarker, CoopTutorialGear.MedallionMarker, CoopTutorialGear.HammerMarker, CoopTutorialGear.ShovelMarker, CoopIntroSkip.KitMarker, CoopInventoryRules.CapacityAdjustment };
+        private static readonly string[] OwnResources = { "energy", "insanity", CoopTransfers.RevisionMarker, CoopTutorialGear.WeaponMarker, CoopTutorialGear.ArmorMarker, CoopTutorialGear.PickaxeMarker, CoopTutorialGear.AxeMarker, CoopTutorialGear.MedallionMarker, CoopTutorialGear.HammerMarker, CoopTutorialGear.ShovelMarker, CoopIntroSkip.KitMarker, CoopInventoryRules.CapacityAdjustment, CoopCrewActivities.MealReceipt };
         private static readonly string[] OwnResourcesAndGems =
         {
-            "money", "energy", "insanity", "tech_red", "tech_green", "tech_blue", CoopTransfers.RevisionMarker, CoopTutorialGear.WeaponMarker, CoopTutorialGear.ArmorMarker, CoopTutorialGear.PickaxeMarker, CoopTutorialGear.AxeMarker, CoopTutorialGear.MedallionMarker, CoopTutorialGear.HammerMarker, CoopTutorialGear.ShovelMarker, CoopIntroSkip.KitMarker, CoopInventoryRules.CapacityAdjustment
+            "money", "energy", "insanity", "tech_red", "tech_green", "tech_blue", CoopTransfers.RevisionMarker, CoopTutorialGear.WeaponMarker, CoopTutorialGear.ArmorMarker, CoopTutorialGear.PickaxeMarker, CoopTutorialGear.AxeMarker, CoopTutorialGear.MedallionMarker, CoopTutorialGear.HammerMarker, CoopTutorialGear.ShovelMarker, CoopIntroSkip.KitMarker, CoopInventoryRules.CapacityAdjustment, CoopCrewActivities.MealReceipt
         };
 
         /// <summary>
@@ -99,6 +99,7 @@ namespace GK2Coop
 
         // Host side
         private static readonly Dictionary<ulong, string> keysByClient = new Dictionary<ulong, string>();
+        internal static string IdentityFor(ulong player) => keysByClient.TryGetValue(player, out var key) ? key : null;
         private static readonly Dictionary<ulong, Incoming> uploads = new Dictionary<ulong, Incoming>();
 
         internal static bool Enabled { get; set; } = true;
@@ -179,7 +180,7 @@ namespace GK2Coop
         }
 
         /// <summary>
-        /// A joiner's own inventory changed: the host stores it within a second or two rather than at
+        /// A joiner's backpack or tool belt changed: the host stores it within a second or two rather than at
         /// the next periodic upload. What a joiner took from a chest left the chest on the host at
         /// once; their game ending (a crash, a lost connection) before the next upload lost it for
         /// good. Several changes in that time are one upload.
@@ -198,7 +199,8 @@ namespace GK2Coop
                 return;
             }
             object player = CoopDiagnostics.GetStatic(Plugin.FindGameType("MainGame"), "PlayerData");
-            if (player == null || !ReferenceEquals(CoopDiagnostics.GetMember(player, "inventory"), inventory))
+            if (player == null || (!ReferenceEquals(CoopDiagnostics.GetMember(player, "inventory"), inventory) &&
+                !ReferenceEquals(CoopDiagnostics.GetMember(player, "toolBeltInventory"), inventory)))
             {
                 return;
             }
@@ -526,7 +528,7 @@ namespace GK2Coop
             {
                 slot = "unsaved";
             }
-            string profileRoot = CoopSaveBootstrap.TestSaveFolder ?? Paths.ConfigPath;
+            string profileRoot = CoopSaveBootstrap.SessionSaveFolder ?? Paths.ConfigPath;
             return Path.Combine(profileRoot, "GK2Coop", "players", slot, key + ".dat");
         }
 

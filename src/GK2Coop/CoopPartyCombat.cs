@@ -14,11 +14,12 @@ namespace GK2Coop
     // The host runs the single enemy army. Guests send hits against visual copies.
     internal static class CoopPartyCombat
     {
-        internal const string CombatMessage = "GK2Coop.PartyCombat.v9";
+        internal const string CombatMessage = "GK2Coop.PartyCombat.v10";
         private static bool endedWon;
         private static int endedStage;
         private const byte Prepare = 0, Ready = 1, Start = 2, End = 3, Units = 4, Hit = 5, Hurt = 6, Request = 7, Timeline = 8, KnockedOut = 9, EnemyImpact = 10, Vitals = 11, PlayRequest = 12;
         private const byte RallyState = 13, RallyInteraction = 14, Result = 15, UnitsRemoved = 16;
+        private const byte Attendance = 17, InvitationClosed = 18;
         private const int MaxSquadSlots = 6;
         private const int MaxCapturePoints = 64;
         private const int MaxUnitRemovalsPerMessage = 16;
@@ -38,7 +39,19 @@ namespace GK2Coop
         private static uint snapshotSequence;
         private static uint lastTimelineSequence;
         private static readonly HashSet<ulong> ready = new HashSet<ulong>();
-        internal static ulong[] WaitingPlayers() => waitingForPlay ? CoopSession.MemberIds.Where(id => id != NetworkManager.Singleton.LocalClientId && !ready.Contains(id)).ToArray() : Array.Empty<ulong>();
+        private static readonly HashSet<ulong> joiningFight = new HashSet<ulong>();
+        private static readonly HashSet<ulong> decliningFight = new HashSet<ulong>();
+        private static readonly HashSet<ulong> fightParticipants = new HashSet<ulong>();
+        private static ConditionalWeakTable<WgoData, object> scaledEnemies = new ConditionalWeakTable<WgoData, object>();
+        private static (string Level, List<SGuid> Roster) invitation;
+        private static ulong? planStarter;
+        private static bool optionalFight;
+        private static float startRequestedAt;
+        private static int enemyHealthPercent = 100;
+        internal static ulong[] WaitingPlayers() => waitingForPlay ? CoopSession.PlayingIds.Where(id =>
+            id != NetworkManager.Singleton.LocalClientId && !ready.Contains(id) &&
+            (!optionalFight || joiningFight.Contains(id) || !decliningFight.Contains(id) &&
+                Time.unscaledTime - startRequestedAt < 10f)).ToArray() : Array.Empty<ulong>();
         private static readonly HashSet<ulong> knockedOut = new HashSet<ulong>();
         private static bool defeatShown;
         private static bool? resultWon;
@@ -72,6 +85,7 @@ namespace GK2Coop
         private static FightingGameController Controller => LazySingleton<FightingGameController>.Instance;
         internal static bool Guest => levelId != null && CoopPartyRules.IsJoiner;
         internal static bool Participating => levelId != null;
+        internal static bool HasInvitation => invitation.Level != null;
         internal static int ArenaGeneration => generation;
         internal static bool OwnsBattleDeath(WgoData data)
         {
@@ -138,6 +152,25 @@ namespace GK2Coop
                 battleOnlyEnemies.GetValue(wgo.Data, _ => BattleOnlyEnemy);
         }
 
+        private static bool SupportsPartyDifficulty(string fight) => fight == "fight_AR4_1" ||
+            fight == "fight_AR5_1" || fight == "fight_AR6_1" || fight == "fight_AR7_1" ||
+            fight == "fight_AR8_1" || fight == "fight_AR9_1" || fight == "fight_AR10_1";
+
+        private static bool IncludesPlayer(ulong peer) => !optionalFight || (active
+            ? fightParticipants.Contains(peer) : joiningFight.Contains(peer));
+
+        private static void ScaleEnemy(Wgo enemy)
+        {
+            if (enemyHealthPercent <= 100 || NetworkManager.Singleton?.IsHost != true || enemy?.Data == null ||
+                scaledEnemies.TryGetValue(enemy.Data, out _) || enemy.CombatEntityHpComponent is not { Hp: > 0 } health ||
+                health.MaxHpValue <= 0) return;
+            scaledEnemies.Add(enemy.Data, BattleOnlyEnemy);
+            int max = (int)(((long)health.MaxHpValue * enemyHealthPercent + 99) / 100);
+            int current = (int)(((long)health.Hp * enemyHealthPercent + 99) / 100);
+            health.SetCustomHpValue(max);
+            health.SetCustomHpValue(Math.Min(current, max), false);
+        }
+
         private static bool DeathPrefix()
         {
             if (!Session || !active) return true;
@@ -164,7 +197,7 @@ namespace GK2Coop
         private static bool PreFightPrefix(string levelId)
         {
             if (!Session || applying || !CoopPartyRules.IsJoiner) return true;
-            if (CoopPartyRules.LeaderOnly) return false;
+            if (CoopPartyRules.RestrictsGuestStory) return false;
             if (Participating) return Controller.CurrentFightState == FightState.InPreFight && CoopPartyCombat.levelId == levelId;
             SendLevel(Request, NetworkManager.ServerClientId, levelId);
             // Let the initiating player's script finish its ordinary pre-fight setup. Its
@@ -179,6 +212,11 @@ namespace GK2Coop
             generation++;
             ready.Clear();
             active = false; hostArrived = false;
+            optionalFight = CoopWorldSettings.Value(CoopWorldSettings.Option.PartyBattleDifficulty) != 0 &&
+                SupportsPartyDifficulty(levelId);
+            joiningFight.Clear(); decliningFight.Clear(); fightParticipants.Clear();
+            if (optionalFight && !CoopDedicatedHost.Enabled) joiningFight.Add(NetworkManager.Singleton.LocalClientId);
+            if (optionalFight && planStarter.HasValue) joiningFight.Add(planStarter.Value);
             foreach (ulong id in CoopSession.MemberIds) if (id != NetworkManager.Singleton.LocalClientId) SendLevel(Prepare, id, levelId);
         }
         private static bool PlayPrefix()
@@ -186,7 +224,7 @@ namespace GK2Coop
             if (!Session || applying) return true;
             if (CoopPartyRules.IsJoiner)
             {
-                if (!active && levelId != null && !CoopPartyRules.LeaderOnly)
+                if (!active && levelId != null && !CoopPartyRules.RestrictsGuestStory)
                 {
                     if (receivedPreparation) SendLevel(PlayRequest, NetworkManager.ServerClientId, levelId);
                     else startBeforePreparation = true;
@@ -194,8 +232,14 @@ namespace GK2Coop
                 return false;
             }
             if (levelId == null) return true;
-            waitingForPlay = true;
+            WaitForPlay();
             return false;
+        }
+        private static void WaitForPlay()
+        {
+            if (waitingForPlay) return;
+            startRequestedAt = Time.unscaledTime;
+            waitingForPlay = true;
         }
         private static bool HostSimulationPrefix() => !Guest;
         // The native cleanup can still hold a banner controller after its replicated
@@ -229,12 +273,13 @@ namespace GK2Coop
             var definition = GameBalance.Me.GetDataOrNull<FightDef>(levelId);
             if (definition == null) return;
             resultWon = won;
-            guestResultWindow = won
-                ? (LazyWindow<FightEndWindowData>)LazyUI.GetWindow<FightWinWindow>()
-                : LazyUI.GetWindow<FightLoseWindow>();
+            guestResultWindow = ResultWindow(won);
             // This overload opens the presentation without the host's progression callback.
             guestResultWindow.Open(new FightEndWindowData(definition));
         }
+
+        private static LazyWindow<FightEndWindowData> ResultWindow(bool won) =>
+            won ? (LazyWindow<FightEndWindowData>)LazyUI.GetWindow<FightWinWindow>() : LazyUI.GetWindow<FightLoseWindow>();
 
         private static bool UpdatePrefix()
         {
@@ -326,10 +371,12 @@ namespace GK2Coop
             if (pendingHostPlan.Level == null || !CanStartArenaTravel()) return;
             var plan = pendingHostPlan;
             pendingHostPlan = default;
-            if (levelId != null || CoopPartyRules.LeaderOnly || !CoopSession.MemberIds.Contains(plan.Peer) ||
+            if (levelId != null || !CoopPartyRules.CanLeadStory(plan.Peer) || !CoopSession.MemberIds.Contains(plan.Peer) ||
                 !CanUseRoster(plan.Level, plan.Roster)) return;
             MainGame.Instance.GameSave.militaryBaseData.fighterContainersSelectedForFight = plan.Roster;
-            Controller.StartPreFight(plan.Level);
+            planStarter = plan.Peer;
+            try { Controller.StartPreFight(plan.Level); }
+            finally { planStarter = null; }
             hostNeedsEntry = levelId == plan.Level;
         }
 
@@ -339,6 +386,13 @@ namespace GK2Coop
             var net = NetworkManager.Singleton;
             if (net.IsHost) ApplyRequestedPlan();
             if (levelId == null) return;
+            if (net.IsHost && CoopDedicatedHost.Enabled && resultWon.HasValue &&
+                ResultWindow(resultWon.Value) is { IsShown: true } unattendedResult)
+            {
+                // Native battle cleanup and rewards run from the result window's close callback.
+                unattendedResult.Close();
+                return;
+            }
             if (active) PublishVitals(net);
             if (!net.IsHost)
             {
@@ -349,13 +403,20 @@ namespace GK2Coop
             }
             // Remember the arrival before base preparation can take players away from the entrance.
             if (!active && !hostArrived) hostArrived = CheckArenaArrival(hostNeedsEntry || waitingForPlay);
-            if (waitingForPlay && hostArrived && CanStartArenaTravel() &&
-                CoopSession.MemberIds.All(id => id == net.LocalClientId || ready.Contains(id)))
+            if (waitingForPlay && hostArrived && CanStartArenaTravel() && CanStartWithParty(net))
             {
+                if (optionalFight)
+                {
+                    foreach (ulong id in CoopSession.PlayingIds)
+                        if (joiningFight.Contains(id) && (id == net.LocalClientId || ready.Contains(id)))
+                            fightParticipants.Add(id);
+                    enemyHealthPercent = 100 + 25 * Math.Max(0, fightParticipants.Count - 1);
+                }
                 waitingForPlay = false; active = true;
                 PlayPreparedBattle();
                 if (levelId == "fight_C1_1") CoopQuestSync.CompleteLegacy(CoopLegacyQuests.PalaceEntry);
-                foreach (ulong id in CoopSession.MemberIds) if (id != net.LocalClientId) SendLevel(Start, id, levelId);
+                foreach (ulong id in CoopSession.MemberIds)
+                    if (id != net.LocalClientId) SendLevel(IncludesPlayer(id) ? Start : InvitationClosed, id, levelId);
             }
             if ((!active && Controller.CurrentFightState != FightState.InPreFight) || Time.unscaledTime < nextSnapshot) return;
             nextSnapshot = Time.unscaledTime + 0.1f;
@@ -365,13 +426,30 @@ namespace GK2Coop
                 BroadcastUnits();
                 return;
             }
-            if (!defeatShown && CoopSession.MemberIds.All(id => knockedOut.Contains(id)))
+            var players = CoopSession.PlayingIds.Where(IncludesPlayer).ToArray();
+            if (CoopDedicatedHost.Enabled && MainGame.PlayerController?.PhysicalBody is PlayerPhysicalBody serverBody)
+            {
+                serverBody.IsActiveCombatant = false;
+                Controller.UnregisterTarget(serverBody);
+            }
+            if (!defeatShown && players.Length > 0 && players.All(id => knockedOut.Contains(id)))
             { defeatShown = true; Controller.FinishAsLost(); }
             RegisterPlayers();
             BroadcastTimeline();
             BroadcastUnits();
             foreach (var expired in nextHit.Where(hit => Time.unscaledTime >= hit.Value).Select(hit => hit.Key).ToArray())
                 nextHit.Remove(expired);
+        }
+
+        private static bool CanStartWithParty(NetworkManager net)
+        {
+            var players = CoopSession.PlayingIds;
+            if (!optionalFight) return players.All(id => id == net.LocalClientId || ready.Contains(id));
+            float waited = Time.unscaledTime - startRequestedAt;
+            if (waited < 10f && players.Any(id => !joiningFight.Contains(id) && !decliningFight.Contains(id))) return false;
+            if (waited < 30f && players.Any(id => id != net.LocalClientId && joiningFight.Contains(id) && !ready.Contains(id)))
+                return false;
+            return players.Any(id => joiningFight.Contains(id) && (id == net.LocalClientId || ready.Contains(id)));
         }
 
         private static void RegisterPlayers()
@@ -381,7 +459,7 @@ namespace GK2Coop
             {
                 if (body == null || body == MainGame.PlayerController.PhysicalBody) continue;
                 object data = CoopDiagnostics.GetMember(body, "playerData");
-                if (!CoopHud.TryResolveClientId(data, out ulong id) || !CoopSession.MemberIds.Contains(id)) continue;
+                if (!CoopHud.TryResolveClientId(data, out ulong id) || !CoopSession.MemberIds.Contains(id) || !IncludesPlayer(id)) continue;
                 remoteBodies[body] = id;
                 if (knockedOut.Contains(id)) { body.IsActiveCombatant = false; Controller.UnregisterTarget(body); continue; }
                 body.IsActiveCombatant = true;
@@ -394,7 +472,13 @@ namespace GK2Coop
             hostUnits.Clear();
             foreach (TargetInfo target in Controller.TargetsDatabase.AllTargets)
                 if (target.entity is Wgo wgo && wgo != null && wgo.CombatEntityHpComponent != null)
+                {
+                    // The native spawner sets base health after registering a target.
+                    // Scale the initialized enemy on its first active snapshot.
+                    if (active && !target.IsPersistent && target.Team == LazyConsts.Fighting.TeamType.WildZombie)
+                        ScaleEnemy(wgo);
                     hostUnits[wgo.Data.UniqueId.ToString()] = wgo;
+                }
             if (Controller.CurrentFightState == FightState.InPreFight)
             {
                 // The native planner has already moved these allies into the arena, but the
@@ -674,6 +758,7 @@ namespace GK2Coop
                     writer.WriteValueSafe((byte)Math.Min(roster.Count, MaxSquadSlots));
                     foreach (var squad in roster.Take(MaxSquadSlots))
                         writer.WriteValueSafe(new FixedString64Bytes(squad.Id));
+                    if (kind == Prepare) writer.WriteValueSafe(optionalFight && !joiningFight.Contains(recipient));
                 }
                 NetworkManager.Singleton.CustomMessagingManager.SendNamedMessage(CombatMessage, recipient, writer, NetworkDelivery.ReliableSequenced);
             }
@@ -709,12 +794,32 @@ namespace GK2Coop
 
         internal static void SendTo(ulong id)
         {
-            if (levelId != null) SendLevel(Prepare, id, levelId);
+            if (levelId != null && (!optionalFight || !active)) SendLevel(Prepare, id, levelId);
+        }
+
+        internal static void RespondToInvitation(bool join)
+        {
+            if (!Session || !CoopPartyRules.IsJoiner || invitation.Level == null) return;
+            string inviteLevel = invitation.Level;
+            using (var writer = new FastBufferWriter(160, Allocator.Temp))
+            {
+                writer.WriteValueSafe(Attendance); writer.WriteValueSafe(generation);
+                writer.WriteValueSafe(new FixedString128Bytes(inviteLevel)); writer.WriteValueSafe(join);
+                NetworkManager.Singleton.CustomMessagingManager.SendNamedMessage(CombatMessage, NetworkManager.ServerClientId,
+                    writer, NetworkDelivery.ReliableSequenced);
+            }
+            if (join)
+            {
+                levelId = inviteLevel;
+                pendingGuestRoster = invitation.Roster;
+                receivedPreparation = true;
+            }
+            invitation = default;
         }
 
         internal static void RequestRallyInteraction(string stand)
         {
-            if (!Guest || !receivedPreparation || CoopPartyRules.LeaderOnly) return;
+            if (!Guest || !receivedPreparation) return;
             using (var writer = new FastBufferWriter(96, Allocator.Temp))
             {
                 writer.WriteValueSafe(RallyInteraction); writer.WriteValueSafe(generation);
@@ -736,25 +841,34 @@ namespace GK2Coop
                     if (kind == Request)
                     {
                         reader.ReadValueSafe(out FixedString128Bytes requested);
-                        if (CoopPartyRules.LeaderOnly || levelId != null || pendingHostPlan.Level != null ||
+                        if (!CoopPartyRules.CanLeadStory(sender) || levelId != null || pendingHostPlan.Level != null ||
                             !MainGame.WorldData.TryGetGameSceneDataForContent(requested.ToString(), out _, out _)) return;
                         string fight = requested.ToString();
                         var roster = ReadRoster(ref reader);
                         if (!CanUseRoster(fight, roster)) return;
                         pendingHostPlan = (sender, fight, roster);
                     }
-                    else if (epoch == generation && kind == PlayRequest && !active &&
-                        Controller.CurrentFightState == FightState.InPreFight && !CoopPartyRules.LeaderOnly)
+                    else if (epoch == generation && kind == Attendance && optionalFight && !active)
                     {
                         reader.ReadValueSafe(out FixedString128Bytes requested);
-                        if (requested.ToString() == levelId) waitingForPlay = true;
+                        reader.ReadValueSafe(out bool join);
+                        if (requested.ToString() != levelId || ready.Contains(sender)) return;
+                        if (join) { decliningFight.Remove(sender); joiningFight.Add(sender); }
+                        else { joiningFight.Remove(sender); decliningFight.Add(sender); }
+                    }
+                    else if (epoch != generation || !IncludesPlayer(sender)) return;
+                    else if (kind == PlayRequest && !active &&
+                        Controller.CurrentFightState == FightState.InPreFight && CoopPartyRules.CanLeadStory(sender))
+                    {
+                        reader.ReadValueSafe(out FixedString128Bytes requested);
+                        if (requested.ToString() == levelId) WaitForPlay();
                     }
                     else if (epoch == generation && kind == KnockedOut && active)
                     {
                         knockedOut.Add(sender);
                         CoopBattleRallies.ReturnFlag(sender);
                     }
-                    else if (epoch == generation && kind == RallyInteraction && !CoopPartyRules.LeaderOnly && !knockedOut.Contains(sender) &&
+                    else if (epoch == generation && kind == RallyInteraction && !knockedOut.Contains(sender) &&
                         (active || Controller.CurrentFightState == FightState.InPreFight) && ready.Contains(sender))
                     {
                         reader.ReadValueSafe(out FixedString64Bytes id);
@@ -813,13 +927,35 @@ namespace GK2Coop
                     if (epoch < generation || epoch == generation && receivedPreparation) return;
                     var roster = ReadRoster(ref reader);
                     if (roster == null) return;
+                    reader.ReadValueSafe(out bool askToJoin);
                     bool playWhenReady = levelId == id.ToString() && startBeforePreparation;
-                    ResetSession(); generation = epoch; levelId = id.ToString();
+                    ResetSession(); generation = epoch;
+                    if (askToJoin)
+                    {
+                        invitation = (id.ToString(), roster);
+                        CoopStatus.Announce(L.T("An arena battle is preparing. Join from the Co-op menu."));
+                        return;
+                    }
+                    levelId = id.ToString();
                     receivedPreparation = true;
                     pendingGuestRoster = roster;
                     // Some story flows call pre-fight and play in the same frame. Send those
                     // requests once this guest knows the generation assigned by the host.
                     if (playWhenReady) SendLevel(PlayRequest, NetworkManager.ServerClientId, levelId);
+                }
+                else if (epoch == generation && (kind == InvitationClosed || kind == End && levelId == null))
+                {
+                    invitation = default;
+                    if (levelId != null && !active)
+                    {
+                        if (Controller.CurrentLevel?.id == levelId && Controller.CurrentFightState == FightState.InPreFight)
+                        {
+                            applying = true;
+                            try { Controller.CancelPreFight(); }
+                            finally { applying = false; }
+                        }
+                        ResetSession();
+                    }
                 }
                 else if (epoch != generation || levelId == null) return;
                 else if (kind == RallyState && (active || readySent && Controller.CurrentFightState == FightState.InPreFight))
@@ -846,7 +982,13 @@ namespace GK2Coop
                         if (Controller.CurrentLevel?.id == finished && Controller.CurrentFightState != FightState.Disabled)
                             Controller.Stop(hasCustomAfterFightPos: false, stopAsWon: won);
                     }
-                    finally { applying = false; ResetSession(); }
+                    finally
+                    {
+                        applying = false;
+                        // An unattended server confirms its native result immediately.
+                        // Let each guest read and close their own result presentation.
+                        ResetBattle(CoopSession.IsServerAvatar(NetworkManager.ServerClientId));
+                    }
                     // FightLevel messages intentionally defer an arena that is still active here.
                     // Commit the host's final stage after leaving, including the victory return point.
                     foreach (var scene in MainGame.Instance.GameSave.worldData.gameSceneDataList)
@@ -993,10 +1135,15 @@ namespace GK2Coop
         {
             foreach (string id in replicas.Keys.ToArray()) RemoveReplica(id);
         }
-        internal static void ResetSession()
+        internal static void ResetSession() => ResetBattle(keepResultWindow: false);
+
+        private static void ResetBattle(bool keepResultWindow)
         {
-            if (guestResultWindow != null && guestResultWindow.IsShown) guestResultWindow.Close();
-            guestResultWindow = null;
+            if (!keepResultWindow)
+            {
+                if (guestResultWindow != null && guestResultWindow.IsShown) guestResultWindow.Close();
+                guestResultWindow = null;
+            }
             resultWon = null;
             ClearReplicas();
             CoopBattleRallies.Reset();
@@ -1011,6 +1158,12 @@ namespace GK2Coop
             receivedPreparation = startBeforePreparation = false;
             pendingGuestRoster = null;
             pendingHostPlan = default;
+            invitation = default;
+            optionalFight = false;
+            joiningFight.Clear(); decliningFight.Clear(); fightParticipants.Clear();
+            scaledEnemies = new ConditionalWeakTable<WgoData, object>();
+            enemyHealthPercent = 100;
+            startRequestedAt = 0f;
             hostNeedsEntry = false;
             nextArrivalAttempt = 0f;
             endedWon = false; endedStage = 2;

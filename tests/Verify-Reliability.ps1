@@ -1,8 +1,10 @@
 [CmdletBinding()]
-param([ValidateRange(2,8)][int]$PlayerCount=3,[switch]$Hold,[switch]$Headless,[switch]$RepairsOnly,[switch]$AutomationOnly,[switch]$RecoveryOnly,[switch]$DialogueOnly,[switch]$TechDropsOnly,[switch]$LeaderOnly,[switch]$StationsOnly,[switch]$ScoutBridgeOnly,[switch]$StabilityOnly,[switch]$PlayerViewsOnly,[switch]$PrisonHintsOnly,[switch]$TweenGuardOnly,[switch]$CorpseOnly,[switch]$GraveOnly,[switch]$SceneTeleportOnly,[switch]$SceneArrivalRecoveryOnly,[switch]$WorkProgressOnly,[switch]$VillageStoryOnly,[switch]$GatherAndCraftOnly,[switch]$FarmingOnly,[switch]$WorldSettingsOnly,[switch]$SessionQolOnly,[switch]$InventoryRulesOnly,[switch]$WorkAnimationsOnly,[switch]$SharedAnimationsOnly,[switch]$GuestGraveOnly,[switch]$CheckControlHelp,[switch]$LaterStoryOnly,[string]$PostBoatFixture,[switch]$PostBoatPortOnly,[switch]$AstrologerOnly,[switch]$DoctorOnly,[switch]$NunOnly,[switch]$NunCrossroadsOnly,[switch]$CutsceneOverlapOnly,[switch]$ForestOnly,[switch]$ForestMineOnly,[switch]$QuestTransitionsOnly,[switch]$FirstSermonOnly,[switch]$MayorOnly,[switch]$EverydayViewsOnly,[ValidateRange(0,300)][int]$AnimationDelayMs=0,[switch]$GameplayAuditOnly,[switch]$AlternatePair)
+param([ValidateRange(2,8)][int]$PlayerCount=3,[switch]$Hold,[switch]$Headless,[switch]$RepairsOnly,[switch]$AutomationOnly,[switch]$RecoveryOnly,[switch]$DialogueOnly,[switch]$TechDropsOnly,[switch]$LeaderOnly,[switch]$StationsOnly,[switch]$ScoutBridgeOnly,[switch]$StabilityOnly,[switch]$PlayerViewsOnly,[switch]$PrisonHintsOnly,[switch]$TweenGuardOnly,[switch]$CorpseOnly,[switch]$GraveOnly,[switch]$SceneTeleportOnly,[switch]$CutscenePreferencesOnly,[switch]$SceneArrivalRecoveryOnly,[switch]$WorkProgressOnly,[switch]$VillageStoryOnly,[switch]$GatherAndCraftOnly,[switch]$FarmingOnly,[switch]$WorldSettingsOnly,[switch]$SessionQolOnly,[switch]$InventoryRulesOnly,[switch]$WorkAnimationsOnly,[switch]$SharedAnimationsOnly,[switch]$GuestGraveOnly,[switch]$CheckControlHelp,[switch]$LaterStoryOnly,[string]$PostBoatFixture,[switch]$PostBoatPortOnly,[switch]$AstrologerOnly,[switch]$DoctorOnly,[switch]$NunOnly,[switch]$NunCrossroadsOnly,[switch]$CutsceneOverlapOnly,[switch]$ForestOnly,[switch]$ForestMineOnly,[switch]$QuestTransitionsOnly,[switch]$FirstSermonOnly,[switch]$MayorOnly,[switch]$EverydayViewsOnly,[ValidateRange(0,300)][int]$AnimationDelayMs=0,[switch]$GameplayAuditOnly,[switch]$AlternatePair,[switch]$QuestTurnInsOnly,[switch]$QuestTurnInNpcOnly,[switch]$CrewOptionsOnly,[switch]$CrewSettingsUiOnly,[switch]$CrewAchievementsOnly,[switch]$ProductionMilestonesOnly,[switch]$ProductionLimitsOnly)
 $ErrorActionPreference='Stop'
 if ($EverydayViewsOnly -and ($Headless -or $PlayerCount -gt 3)) { throw 'Everyday view checks use two or three rendered private games' }
-if ($AnimationDelayMs -and !$EverydayViewsOnly) { throw 'Use AnimationDelayMs with EverydayViewsOnly' }
+if ($AnimationDelayMs -and !$EverydayViewsOnly -and !$QuestTurnInsOnly) { throw 'Select a regression that supports added delay' }
+if (($QuestTurnInsOnly -or $QuestTurnInNpcOnly) -and ($PlayerCount -ne 2 -or $Headless)) { throw 'Quest turn-in checks use two rendered private games' }
+if ($QuestTurnInNpcOnly -and !$PostBoatFixture) { throw 'The Nun hand-in needs a private church checkpoint' }
 if ($AstrologerOnly -and !$PostBoatFixture) { throw 'The Astrologer scenario requires a disposable port checkpoint' }
 if ($DoctorOnly -and !$PostBoatFixture) { throw 'The Doctor scenario requires a disposable post-boat checkpoint' }
 if ($NunOnly -and !$PostBoatFixture) { throw 'The Nun scenario requires a disposable post-boat checkpoint' }
@@ -11,10 +13,12 @@ if ($CutsceneOverlapOnly -and !$PostBoatFixture) { throw "The cutscene overlap s
 if ($ForestOnly -and !$PostBoatFixture) { throw 'The Forest scenario requires a disposable post-boat checkpoint' }
 if ($ForestMineOnly -and !$PostBoatFixture) { throw 'The Forest Mine scenario requires a disposable candle checkpoint' }
 if ($QuestTransitionsOnly -and !$PostBoatFixture) { throw "The quest transitions scenario requires a disposable checkpoint before the swamp map reward" }
+if ($CutscenePreferencesOnly -and ($Headless -or !$PostBoatFixture)) { throw 'Cutscene preferences need two rendered private copies and a first-sermon checkpoint' }
 if ($FirstSermonOnly -and !$PostBoatFixture) { throw "The first sermon scenario requires a disposable sermon checkpoint" }
 if ($MayorOnly -and !$PostBoatFixture) { throw 'The Mayor scenario requires a disposable post-boat checkpoint' }
 if ($SceneArrivalRecoveryOnly -and !$PostBoatFixture) { throw 'Scene arrival recovery requires a disposable pre-pickaxe prison checkpoint' }
 if ($PostBoatFixture -and $PlayerCount -ne 2) { throw 'The post-boat scenario requires two private peers' }
+if (($CrewAchievementsOnly -or $ProductionMilestonesOnly -or $ProductionLimitsOnly) -and ($PlayerCount -ne 2 -or !$PostBoatFixture)) { throw 'The Crew milestone scenarios use two private peers and a post-boat checkpoint.' }
 $root=Split-Path $PSScriptRoot
 . "$PSScriptRoot\GameplayProbe\TestSafety.ps1"
 $paths=@((Join-Path $root 'testbed\GK2Coop-FullHost'),(Join-Path $root 'testbed\GK2Coop-FullClient'),(Join-Path $root 'testbed\GK2Coop-Third'))
@@ -79,7 +83,7 @@ try{
         Copy-Item "$root\src\GK2Coop\bin\Release\net472\GK2Coop.dll","$root\tests\GameplayProbe\bin\Release\net472\GameplayProbe.dll" $plugin -Force
         $startupPort = if ($i -eq 0) { $hostPort } else { $joinPort }
         $mode = if ($i -eq 0) { 'Host' } elseif ($PostBoatFixture) { 'None' } else { 'Connect' }
-        Set-Content (Join-Path $path 'BepInEx\config\com.fabio.gk2coop.cfg') "[Network]`nStartupMode = $mode`nAddress = 127.0.0.1`nPort = $startupPort`nTransport = IP`nMaxPlayers = 8`n[Session]`nPlayerName = Reliability$i`n[Coop]`nAskBeforeSceneTeleport = $(([bool]($SceneTeleportOnly -or $VillageStoryOnly -or $LaterStoryOnly -or $PostBoatFixture)).ToString().ToLowerInvariant())`nSkipTutorialForNewGames = true`n[Diagnostics]`nDetailedLogs = $(([bool]($FarmingOnly -or $PostBoatPortOnly -or $GameplayAuditOnly)).ToString().ToLowerInvariant())`n[Testing]`nAutoStartNewGame = $((!$PostBoatFixture).ToString().ToLowerInvariant())`nAutoStartSkipIntro = true`nRelaxStartupGate = true`n"
+        Set-Content (Join-Path $path 'BepInEx\config\com.fabio.gk2coop.cfg') "[Network]`nStartupMode = $mode`nAddress = 127.0.0.1`nPort = $startupPort`nTransport = IP`nMaxPlayers = 8`n[Session]`nPlayerName = Reliability$i`n[Coop]`nLeaderOnlyProgression = false`nAskBeforeSceneTeleport = $(([bool]($SceneTeleportOnly -or $VillageStoryOnly -or $LaterStoryOnly -or $PostBoatFixture)).ToString().ToLowerInvariant())`nSkipTutorialForNewGames = true`n[Diagnostics]`nDetailedLogs = $(([bool]($FarmingOnly -or $PostBoatPortOnly -or $GameplayAuditOnly)).ToString().ToLowerInvariant())`n[Testing]`nAutoStartNewGame = $((!$PostBoatFixture).ToString().ToLowerInvariant())`nAutoStartSkipIntro = true`nRelaxStartupGate = true`n"
         Remove-Item (Join-Path $path 'BepInEx\LogOutput.log') -ErrorAction SilentlyContinue
         Remove-Item (Join-Path $path 'BepInEx\GK2Coop.Probe.command') -ErrorAction SilentlyContinue
         $env:GK2COOP_TEST_SAVE_FOLDER=Join-Path $evidence "saves$i";New-Item -ItemType Directory $env:GK2COOP_TEST_SAVE_FOLDER | Out-Null
@@ -109,17 +113,36 @@ try{
             $clientReady = (Get-Content (Join-Path $paths[1] 'BepInEx\LogOutput.log') -Raw -ErrorAction SilentlyContinue) -match 'Co-op button added to the main menu'
         } while ((!$hostReady -or !$clientReady) -and (Get-Date) -lt $deadline)
         if (!$hostReady -or !$clientReady) { throw 'The private host or guest did not reach its join entry point' }
+        if ($CutscenePreferencesOnly) {
+            Probe 1 'menu-ui|open|Root' | Out-Null
+            Start-Sleep -Milliseconds 400
+            Check ((Probe 1 'menu-ui|click|Cutscenes') -match 'clicked Cutscenes') 'The guest can open Cutscenes before connecting'
+            Start-Sleep -Milliseconds 400
+            Check ((Probe 1 'menu-ui') -match 'page=Cutscenes.*Watch at my own pace.*Regroup after cutscenes') 'The main menu shows the personal scene settings'
+            Probe 1 'menu-ui|click|Regroup after cutscenes · On' | Out-Null
+            Check ((Probe 1 'menu-ui') -match 'Regroup after cutscenes · Off') 'A cutscene preference can change before connecting'
+            Probe 1 'menu-ui|click|Regroup after cutscenes · Off' | Out-Null
+            Probe 1 'menu-ui|click|Back' | Out-Null
+            Probe 1 'menu-ui|open|Closed' | Out-Null
+        }
         Probe 1 "menu-bootstrap|127.0.0.1|$joinPort|Reliability1" | Out-Null
     }
     do{Start-Sleep -Seconds 3;if(@($started | Where-Object HasExited).Count){throw 'A private test process exited during boot'};if((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory -lt 2000000){throw 'Aborting private load test to preserve available memory'};$ready=@($paths | Select-Object -Skip 1 | Where-Object {([string](Get-Content (Join-Path $_ 'BepInEx\LogOutput.log') -Raw -ErrorAction SilentlyContinue)) -match 'accepted the connection'}).Count}while($ready -lt ($PlayerCount-1) -and (Get-Date) -lt $deadline)
     Check ($ready -eq ($PlayerCount-1)) "$PlayerCount private game processes connected"
     for($i=0;$i -lt $PlayerCount;$i++){Probe $i party-clear-intro | Out-Null}
     Start-Sleep -Seconds 5
+    if($CrewSettingsUiOnly){& "$PSScriptRoot\Check-CrewSettingsUi.ps1";Write-Output "Evidence: $evidence";return}
+    if($CrewAchievementsOnly){& "$PSScriptRoot\Check-CrewAchievements.ps1";Write-Output "Evidence: $evidence";return}
+    if($ProductionMilestonesOnly){& "$PSScriptRoot\Check-ProductionMilestones.ps1";Write-Output "Evidence: $evidence";return}
+    if($ProductionLimitsOnly){& "$PSScriptRoot\Check-ProductionMilestones.ps1" -LimitsOnly;Write-Output "Evidence: $evidence";return}
+    if($CrewOptionsOnly){& "$PSScriptRoot\Check-CrewOptions.ps1";Write-Output "Evidence: $evidence";return}
+    if($QuestTurnInsOnly -or $QuestTurnInNpcOnly){& "$PSScriptRoot\Check-QuestTurnIns.ps1" -DelayMs $AnimationDelayMs -NativeNun:$QuestTurnInNpcOnly;Write-Output "Evidence: $evidence";return}
     if($GameplayAuditOnly){& "$PSScriptRoot\Check-GameplayAudit.ps1";Write-Output "Evidence: $evidence";return}
     if($EverydayViewsOnly){& "$PSScriptRoot\Check-EverydayViews.ps1";Write-Output "Evidence: $evidence";return}
     if($SceneArrivalRecoveryOnly){. "$PSScriptRoot\Check-SceneArrivalRecovery.ps1";Write-Output "Evidence: $evidence";return}
     if($MayorOnly){& "$PSScriptRoot\Check-MayorStory.ps1";Write-Output "Evidence: $evidence";return}
     if($QuestTransitionsOnly){& "$PSScriptRoot\Check-QuestTransitions.ps1";Write-Output "Evidence: $evidence";return}
+    if($CutscenePreferencesOnly){& "$PSScriptRoot\Check-CutscenePreferences.ps1";Write-Output "Evidence: $evidence";return}
     if($FirstSermonOnly){& "$PSScriptRoot\Check-FirstSermon.ps1";Write-Output "Evidence: $evidence";return}
     if($ForestMineOnly){& "$PSScriptRoot\Check-ForestMineStory.ps1";Write-Output "Evidence: $evidence";return}
     if($ForestOnly){& "$PSScriptRoot\Check-ForestGate.ps1";Write-Output "Evidence: $evidence";return}

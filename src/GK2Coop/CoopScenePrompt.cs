@@ -47,6 +47,8 @@ namespace GK2Coop
         private static float phaseSince;
         private static string askingName = string.Empty;
         private static float secondsLeft;
+        private static bool followAfterScene;
+        private static bool stayAfterCountdown;
         private static int lastAskedFrame = -10;
 
         // The notification
@@ -68,6 +70,7 @@ namespace GK2Coop
         private static RectTransform panel;
         private static TextMeshProUGUI panelTitle;
         private static string viewingName = string.Empty;
+        private static bool viewingAtOwnPace;
         private static Hint stopHint;
         private static Image holdFill;
         private static bool stopClicked;
@@ -105,7 +108,7 @@ namespace GK2Coop
         // ---------------------------------------------------------------- the question
 
         /// <summary>Each frame while the question is open.</summary>
-        internal static void Ask(string name, float left)
+        internal static void Ask(string name, float left, bool followAtEnd = false, bool stayOnTimeout = false)
         {
             if (phase != Phase.Asking)
             {
@@ -115,6 +118,8 @@ namespace GK2Coop
             }
             askingName = name;
             secondsLeft = left;
+            followAfterScene = followAtEnd;
+            stayAfterCountdown = stayOnTimeout;
             lastAskedFrame = Time.frameCount;
             blocking = true;
             if (GameUi.Ready)
@@ -150,8 +155,9 @@ namespace GK2Coop
         }
 
         /// <summary>The question was answered (or ran out): play it out on the strip.</summary>
-        internal static void Answered(bool watch)
+        internal static void Answered(bool watch, bool followAtEnd = false)
         {
+            followAfterScene = followAtEnd;
             phase = watch ? Phase.Accepted : Phase.Declined;
             phaseSince = Time.unscaledTime;
             blocking = false;
@@ -168,9 +174,10 @@ namespace GK2Coop
         // ---------------------------------------------------------------- watching
 
         /// <summary>Each frame while watching.</summary>
-        internal static void Watching(string name)
+        internal static void Watching(string name, bool ownPace = false)
         {
             viewingName = name ?? string.Empty;
+            viewingAtOwnPace = ownPace;
             if (GameUi.Ready)
             {
                 DrawPanel();
@@ -258,7 +265,7 @@ namespace GK2Coop
             headThem.localRotation = Quaternion.Euler(0f, 0f, -8f);
             headThem.anchoredPosition = Vector2.zero;
             headYou.gameObject.SetActive(false);
-            SetText(line, L.F("{0} started a scene.", askingName));
+            SetText(line, SceneOfferText());
             GameUi.SetKind(line, GameUi.TextKind.Body);
             watchHint.Root.gameObject.SetActive(true);
             skipHint.Root.gameObject.SetActive(true);
@@ -278,7 +285,8 @@ namespace GK2Coop
             glass.gameObject.SetActive(false);
             seconds.gameObject.SetActive(false);
             SetStrip(yes ? "notification-green-el" : "notification-red-el");
-            SetText(line, yes ? L.T("Watching together.") : L.T("You keep playing."));
+            SetText(line, yes ? (followAfterScene ? L.T("Following after the scene.") : L.T("Watching together.")) :
+                L.T("You keep playing."));
             // On the green or red strip the game's white reads better than its body grey.
             line.color = Color.white;
             float ease = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.35f));
@@ -367,7 +375,7 @@ namespace GK2Coop
             {
                 panel.gameObject.SetActive(true);
             }
-            if (panelTitle != null) SetText(panelTitle, string.IsNullOrEmpty(viewingName) ? L.T("Watching a scene") : L.F("Watching {0}'s scene", viewingName));
+            if (panelTitle != null) SetText(panelTitle, ViewingTitle());
             stopHint.Root.gameObject.SetActive(false);
             // Holding B fills the button from the left.
             float held = holdSince < 0f ? 0f : Mathf.Clamp01((Time.unscaledTime - holdSince) / HoldSeconds);
@@ -533,8 +541,9 @@ namespace GK2Coop
             {
                 var area = new Rect(Screen.width - 330f, 90f, 310f, 110f);
                 GUILayout.BeginArea(area, L.T("A scene is starting"), GUI.skin.window);
-                GUILayout.Label(L.F("{0} started a scene.", askingName));
-                GUILayout.Label(L.F("Teleporting in {0} s.", Mathf.CeilToInt(Mathf.Max(0f, left))));
+                GUILayout.Label(SceneOfferText());
+                GUILayout.Label(followAfterScene || stayAfterCountdown ? Mathf.CeilToInt(Mathf.Max(0f, left)).ToString() :
+                    L.F("Teleporting in {0} s.", Mathf.CeilToInt(Mathf.Max(0f, left))));
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("[" + KeyName(WatchKey) + "] " + L.T("Teleport"))) watchClicked = true;
                 if (GUILayout.Button("[" + KeyName(SkipKey) + "] " + L.T("Do not teleport"))) skipClicked = true;
@@ -544,11 +553,18 @@ namespace GK2Coop
             if (watching)
             {
                 var area = new Rect(Screen.width - 250f, 10f, 230f, 60f);
-                GUILayout.BeginArea(area, string.IsNullOrEmpty(viewingName) ? L.T("Watching a scene") : L.F("Watching {0}'s scene", viewingName), GUI.skin.window);
+                GUILayout.BeginArea(area, ViewingTitle(), GUI.skin.window);
                 GUILayout.Label(askingName);
                 GUILayout.EndArea();
             }
         }
+
+        private static string SceneOfferText() => followAfterScene
+            ? L.F("Follow {0} when the scene ends.", askingName)
+            : L.F("{0} started a scene.", askingName);
+
+        private static string ViewingTitle() => viewingAtOwnPace ? L.T("Watching at your own pace") :
+            string.IsNullOrEmpty(viewingName) ? L.T("Watching a scene") : L.F("Watching {0}'s scene", viewingName);
 
         // ---------------------------------------------------------------- tests
 

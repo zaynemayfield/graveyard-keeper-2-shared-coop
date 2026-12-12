@@ -33,7 +33,7 @@ namespace GK2Coop
             bool HasOwnClose { get; }
             float ContentWidth { get; }
             void Label(string text, GameUi.TextKind kind = GameUi.TextKind.Body, float width = 0f);
-            bool Button(string text, float width = 0f, bool selected = true);
+            bool Button(string text, float width = 0f, bool selected = true, bool enabled = true);
             string Input(string value, int characterLimit, float width = 0f);
             void Space(float pixels);
             void BeginRow(float width = 0f);
@@ -55,14 +55,17 @@ namespace GK2Coop
                 else GUILayout.Label(text, style);
             }
 
-            public bool Button(string text, float width = 0f, bool selected = true)
+            public bool Button(string text, float width = 0f, bool selected = true, bool enabled = true)
             {
                 text = L.T(text);
-                if (width > 0f)
+                bool wasEnabled = GUI.enabled;
+                GUI.enabled = wasEnabled && enabled;
+                try
                 {
-                    return GUILayout.Toggle(selected, text, "Button", GUILayout.Width(width + 4f)) != selected;
+                    return GUILayout.Toggle(selected, text, "Button", width > 0f
+                        ? GUILayout.Width(width + 4f) : GUILayout.Height(30f)) != selected;
                 }
-                return GUILayout.Toggle(selected, text, "Button", GUILayout.Height(30f)) != selected;
+                finally { GUI.enabled = wasEnabled; }
             }
 
             public string Input(string value, int characterLimit, float width = 0f)
@@ -87,7 +90,8 @@ namespace GK2Coop
             public bool HasOwnClose => true;
             public float ContentWidth => Panel.Window.rect.width * 2f - 68f;
             public void Label(string text, GameUi.TextKind kind = GameUi.TextKind.Body, float width = 0f) { Panel.Label(L.T(text), kind, width); }
-            public bool Button(string text, float width = 0f, bool selected = true) { return Panel.Button(L.T(text), width, selected); }
+            public bool Button(string text, float width = 0f, bool selected = true, bool enabled = true) =>
+                Panel.Button(L.T(text), width, selected, enabled: enabled);
             public string Input(string value, int characterLimit, float width = 0f) { return Panel.Input(value, characterLimit, width); }
             // Page spacing is written in 1080p pixels; the game's UI units are twice that size.
             public void Space(float pixels) { Panel.Space(pixels * 0.5f); }
@@ -226,6 +230,7 @@ namespace GK2Coop
             }
             if (gameUi.Panel.BackPressed() && (page != Page.WorldSettings || !CoopWorldSettingsMenu.CloseStackLimits(gameUi)))
             {
+                if (page == Page.Dedicated && CoopDedicatedServerMenu.Back(gameUi)) return;
                 // B on a controller: a section back to the start, the start closes the window.
                 page = page == Page.WorldSettings || page == Page.HostSaves || page == Page.HostResult ? Page.Host :
                     page == Page.Root ? Page.Closed : Page.Root;
@@ -359,7 +364,9 @@ namespace GK2Coop
             HostSaves,
             HostResult,
             WorldSettings,
-            Join
+            Join,
+            Dedicated,
+            Cutscenes
         }
 
         internal const float MenuWidthFraction = 0.75f;
@@ -402,7 +409,6 @@ namespace GK2Coop
         /// <summary>[Network] Transport and MaxPlayers, set by the plugin.</summary>
         internal static ConfigEntry<string> TransportSetting { get; set; }
         internal static ConfigEntry<int> MaxPlayersSetting { get; set; }
-        internal static ConfigEntry<bool> LeaderOnlySetting { get; set; }
         internal static ConfigEntry<bool> SkipTutorialSetting { get; set; }
         internal static ConfigEntry<string> ListenAddressSetting { get; set; }
         internal static ConfigEntry<string> LastHostedSlot { get; set; }
@@ -568,7 +574,9 @@ namespace GK2Coop
         private static bool Steam => CoopSteamTransportSwitch.SteamAvailable();
 
         private static string MenuHeading(Page drawingPage) => drawingPage == Page.WorldSettings ? L.T("World settings") :
-            drawingPage == Page.HostSaves ? L.T("Host Saved Game") : L.T("Co-op");
+            drawingPage == Page.HostSaves ? L.T("Host Saved Game") :
+            drawingPage == Page.Cutscenes ? L.T("Cutscenes") :
+            drawingPage == Page.Dedicated ? CoopDedicatedServerMenu.Heading : L.T("Co-op");
 
         private static void DrawMenuTabs(IMenuUi ui, Page drawingPage)
         {
@@ -576,24 +584,35 @@ namespace GK2Coop
             {
                 if (CoopWorldSettingsMenu.DrawTabs(ui)) page = Page.Host;
             }
-            else DrawTabs(ui, Mathf.Min(260f, (ui.ContentWidth - 12f) * 0.5f));
+            else if (drawingPage != Page.Dedicated || !CoopDedicatedServerMenu.DrawHeader(ui))
+            {
+                int columns = CoopDedicatedLauncher.Supported ? 3 : 2;
+                DrawTabs(ui, Mathf.Min(260f, (ui.ContentWidth - 12f * (columns - 1)) / columns));
+            }
         }
 
         private static void DrawTabs(IMenuUi ui, float width)
         {
             bool hostSelected = page == Page.Host || page == Page.HostSaves || page == Page.HostResult || page == Page.WorldSettings;
             bool joinSelected = page == Page.Join;
-            if (ui.Button("Host a game", width, !joinSelected) && !hostSelected)
+            bool dedicatedSelected = page == Page.Dedicated;
+            if (ui.Button("Host a game", width, !joinSelected && !dedicatedSelected) && !hostSelected)
             {
                 page = Page.Host;
                 confirmation = string.Empty;
                 followBootstrap = false;
                 ui.ScrollToTop();
             }
-            if (ui.Button("Join a game", width, !hostSelected) && !joinSelected)
+            if (ui.Button("Join a game", width, !hostSelected && !dedicatedSelected) && !joinSelected)
             {
                 page = Page.Join;
                 confirmation = string.Empty;
+                ui.ScrollToTop();
+            }
+            if (CoopDedicatedLauncher.Supported && ui.Button(L.T("Dedicated server"), width, dedicatedSelected) && !dedicatedSelected)
+            {
+                page = Page.Dedicated;
+                CoopDedicatedServerMenu.Open();
                 ui.ScrollToTop();
             }
         }
@@ -608,12 +627,18 @@ namespace GK2Coop
                 case Page.WorldSettings: CoopWorldSettingsMenu.Draw(ui, lobby: true, readOnly: false); break;
                 case Page.HostResult: DrawHostResult(ui); break;
                 case Page.Join: DrawJoin(ui); break;
+                case Page.Dedicated: CoopDedicatedServerMenu.Draw(ui); break;
+                case Page.Cutscenes:
+                    CoopScenePreferences.Draw(ui);
+                    if (ui.Button("Back")) page = Page.Root;
+                    break;
             }
         }
 
         private static void DrawRoot(IMenuUi ui)
         {
             ui.Label("Play in one world together. One player hosts, the others join.");
+            if (CoopSceneShare.Enabled && ui.Button("Cutscenes")) page = Page.Cutscenes;
             string plan = PlannedSession();
             if (plan != null)
             {
@@ -669,13 +694,12 @@ namespace GK2Coop
                     SkipTutorialSetting.Value = !SkipTutorialSetting.Value;
                 if (SkipTutorialSetting.Value) ui.Label("Start at the crossroads with starter gear. Later tutorials still play.", GameUi.TextKind.Hint);
             }
-            if (LeaderOnlySetting != null)
-            {
-                ui.Space(6f);
-                ui.Label("Who can advance the story?", GameUi.TextKind.Emphasis);
-                if (ui.Button(LeaderOnlySetting.Value ? L.T("Leader Only") : L.T("Anyone"), 150f))
-                    LeaderOnlySetting.Value = !LeaderOnlySetting.Value;
-            }
+            ui.Space(6f);
+            ui.Label("Who can advance the story?", GameUi.TextKind.Emphasis);
+            int storyMode = CoopWorldSettings.Value(CoopWorldSettings.Option.LeaderOnly, lobby: true);
+            bool singleLeader = storyMode == 1 || storyMode == 0 && CoopPartyRules.DefaultLeaderOnly;
+            if (ui.Button(singleLeader ? L.T("Leader Only") : L.T("Anyone"), 150f))
+                CoopWorldSettings.Set(CoopWorldSettings.Option.LeaderOnly, singleLeader ? 2 : 1, lobby: true);
 
             ui.Space(6f);
             int players = MaxPlayersSetting != null ? Mathf.Clamp(MaxPlayersSetting.Value, 2, 8) : 8;
@@ -798,7 +822,7 @@ namespace GK2Coop
             catch (Exception ex) { HostLaunchError(ex); }
         }
 
-        private static IEnumerable<SaveSlotData> HostableSaves() => SaveSystem.SaveSlotDataList.Where(slot =>
+        internal static IEnumerable<SaveSlotData> HostableSaves() => SaveSystem.SaveSlotDataList.Where(slot =>
             CoopSaveBootstrap.IsHostSaveName(slot?.slotName) && !slot.IsDemoSlotDeleted && SaveSystem.CanLoadSaveSlot(slot));
 
         private static void ContinueHostedGame()
@@ -837,30 +861,35 @@ namespace GK2Coop
         {
             try
             {
-                // Use the same loading overlay, save reader and world entry point as native Continue.
                 ValidateHostPort();
-                UILoadingOverlay overlay = LazyUI.Get<UILoadingOverlay>();
                 page = Page.Closed;
-                overlay.Draw(new LoadingWindowData(MainGame.EntrySceneToLoad, () => SaveSystem.Load(slot, save =>
-                {
-                    try
-                    {
-                        if (save == null)
-                        {
-                            throw new InvalidOperationException(L.T("Could not load the selected saved game."));
-                        }
-                        if (!PrepareHost()) { overlay.Hide(); return; }
-                        MainGame.Instance.ContinueGame(slot, save);
-                        LazyUI.GetWindow<UIMainMenuWindow>().Close();
-                    }
-                    catch (Exception ex)
-                    {
-                        overlay.Hide();
-                        HostLaunchError(ex);
-                    }
-                })));
+                LoadWorldFromMenu(slot, PrepareHost, HostLaunchError);
             }
             catch (Exception ex) { HostLaunchError(ex); }
+        }
+
+        internal static void LoadWorldFromMenu(SaveSlotData slot, Func<bool> prepare, Action<Exception> failed)
+        {
+            // Use the game's loading overlay, save reader and world entry point.
+            UILoadingOverlay overlay = LazyUI.Get<UILoadingOverlay>();
+            overlay.Draw(new LoadingWindowData(MainGame.EntrySceneToLoad, () => SaveSystem.Load(slot, save =>
+            {
+                try
+                {
+                    if (save == null)
+                    {
+                        throw new InvalidOperationException(L.T("Could not load the selected saved game."));
+                    }
+                    if (prepare?.Invoke() == false) { overlay.Hide(); return; }
+                    MainGame.Instance.ContinueGame(slot, save);
+                    LazyUI.GetWindow<UIMainMenuWindow>().Close();
+                }
+                catch (Exception ex)
+                {
+                    overlay.Hide();
+                    failed(ex);
+                }
+            })));
         }
 
         internal static void RememberHostedSlot(string slotName)
@@ -993,7 +1022,25 @@ namespace GK2Coop
             }
         }
 
-        private static void DrawNameField(IMenuUi ui)
+        internal static void JoinDedicated(string host, string serverPort)
+        {
+            addressField = host;
+            portField = serverPort;
+            showAddressJoin = true;
+            page = Page.Join;
+            JoinByAddress();
+        }
+
+        internal static void CancelJoin()
+        {
+            if (!CoopSaveBootstrap.Cancel()) return;
+            startupMode.Value = "None";
+            followBootstrap = false;
+            confirmation = string.Empty;
+            page = Page.Join;
+        }
+
+        internal static void DrawNameField(IMenuUi ui)
         {
             if (string.IsNullOrEmpty(nameField) && Steam)
             {
@@ -1015,6 +1062,7 @@ namespace GK2Coop
                 bool failed = CoopSaveBootstrap.HasFailed;
                 string text = string.IsNullOrEmpty(CoopStatus.Detail) ? L.T("Copying the host's world…") : CoopStatus.Detail;
                 ui.Label((failed ? L.T("Could not copy the host's world.") + " " : string.Empty) + text, failed ? GameUi.TextKind.Notice : GameUi.TextKind.Body);
+                if (!GameUi.Ready && CoopSaveBootstrap.CanCancel && ui.Button("Cancel")) CancelJoin();
             }
             else if (!string.IsNullOrEmpty(confirmation))
             {
@@ -1072,7 +1120,7 @@ namespace GK2Coop
         /// address is deliberately not fetched, because that would mean contacting a third party
         /// without being asked.
         /// </summary>
-        private static List<(string Network, string Address)> CollectLocalAddresses()
+        internal static List<(string Network, string Address)> CollectLocalAddresses()
         {
             var found = new List<(string Network, string Address)>();
             try

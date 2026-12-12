@@ -831,6 +831,7 @@ namespace GK2Coop
         private int cursor;
         private float width;
         private bool centered;
+        private bool stackedHeader;
 
         // Controller navigation: the panel that has it, what is focused
         private static GameUiPanel padOwner;
@@ -845,6 +846,7 @@ namespace GK2Coop
         private float ownerSince = -10f;
         private int ownerSinceFrame = -10;
         private int padFocus = -1;
+        private Item padFocusedItem;
         private Image padCursor;
         private TextMeshProUGUI padHint;
         private bool backPressed;
@@ -909,9 +911,10 @@ namespace GK2Coop
 
         internal RectTransform Window => window;
 
-        internal bool BeginCentered(string heading, float widthFraction, float headerHeight)
+        internal bool BeginCentered(string heading, float widthFraction, float headerHeight, bool stackHeader = false)
         {
             // A zero fixed width lets the horizontal anchor span size the frame with the canvas.
+            if (fixedHeader != null && stackedHeader != stackHeader) Destroy();
             if (!Begin(heading, Vector2.zero, 0f)) return false;
             centered = true;
             float margin = (1f - widthFraction) * 0.5f;
@@ -920,13 +923,16 @@ namespace GK2Coop
             window.pivot = new Vector2(0.5f, 0.5f);
             if (fixedHeader == null)
             {
+                stackedHeader = stackHeader;
                 fixedHeader = GameUi.NewRect(window, "FixedHeader");
                 fixedHeader.anchorMin = new Vector2(0f, 1f);
                 fixedHeader.anchorMax = Vector2.one;
                 fixedHeader.offsetMin = new Vector2(16f, -topPadding - headerHeight);
                 fixedHeader.offsetMax = new Vector2(-14f, -topPadding);
                 fixedHeader.gameObject.AddComponent<LayoutElement>().ignoreLayout = true;
-                var row = fixedHeader.gameObject.AddComponent<HorizontalLayoutGroup>();
+                HorizontalOrVerticalLayoutGroup row = stackHeader
+                    ? (HorizontalOrVerticalLayoutGroup)fixedHeader.gameObject.AddComponent<VerticalLayoutGroup>()
+                    : fixedHeader.gameObject.AddComponent<HorizontalLayoutGroup>();
                 row.spacing = 6f;
                 row.childAlignment = TextAnchor.UpperCenter;
                 row.childControlWidth = row.childControlHeight = true;
@@ -1118,7 +1124,7 @@ namespace GK2Coop
         }
 
         /// <summary>A game button; true on the frame after it was clicked.</summary>
-        internal bool Button(string text, float preferredWidth = 0f, bool selected = true, Action onClick = null)
+        internal bool Button(string text, float preferredWidth = 0f, bool selected = true, Action onClick = null, bool enabled = true)
         {
             Item item = Next("button");
             if (item.Go == null)
@@ -1146,6 +1152,7 @@ namespace GK2Coop
             item.Layout.preferredWidth = Parent == fixedHeader ? item.Layout.minWidth : -1f;
             item.Layout.flexibleWidth = 0f;
             item.Layout.flexibleHeight = 0f;
+            if (item.Button.interactable != enabled) item.Button.interactable = enabled;
             // Options that are not chosen are drawn dimmed, like the game's inactive tabs.
             Graphic graphic = item.Button.targetGraphic;
             if (graphic != null)
@@ -1158,13 +1165,13 @@ namespace GK2Coop
             }
             bool clicked = item.Clicked;
             item.Clicked = false;
-            return clicked;
+            return enabled && clicked;
         }
 
         /// <summary>A text field showing <paramref name="value"/>; returns what the player typed.</summary>
-        internal string Input(string value, int characterLimit, float fixedWidth = 0f)
+        internal string Input(string value, int characterLimit, float fixedWidth = 0f, bool password = false)
         {
-            Item item = Next("input:" + characterLimit);
+            Item item = Next("input:" + characterLimit + (password ? ":password" : ""));
             if (item.Go == null)
             {
                 item.Input = GameUi.NewInput(Parent, characterLimit);
@@ -1176,6 +1183,7 @@ namespace GK2Coop
                 }
                 else
                 {
+                    if (password) item.Input.contentType = TMP_InputField.ContentType.Password;
                     item.Go = item.Input.gameObject;
                 }
                 item.Layout = item.Go.GetComponent<LayoutElement>() ?? item.Go.AddComponent<LayoutElement>();
@@ -1186,7 +1194,7 @@ namespace GK2Coop
             item.Layout.flexibleWidth = fixedWidth > 0f ? 0f : 1f;
             if (item.Input == null)
             {
-                item.Text.text = value ?? string.Empty;
+                item.Text.text = password ? string.Empty : value ?? string.Empty;
                 return value;
             }
             if (item.Typed != null)
@@ -1249,6 +1257,13 @@ namespace GK2Coop
             }
             // A centered frame leaves a margin on both sides of its vertical span.
             float contentHeight = LayoutUtility.GetPreferredHeight(content);
+            if (contentHeight <= 0f && items.Count != 0)
+            {
+                // The game can refresh its canvas scale as the window opens. Measure the
+                // new content before shrinking the frame to an empty viewport.
+                LayoutRebuilder.ForceRebuildLayoutImmediate(content);
+                contentHeight = LayoutUtility.GetPreferredHeight(content);
+            }
             RectTransform layer = GameUi.Layer;
             float room = layer == null ? maxHeight : layer.rect.height - (centered ? 24f : 12f - window.anchoredPosition.y);
             float wanted = Mathf.Min(contentHeight + topPadding + 16f, Mathf.Max(120f, room));
@@ -1299,7 +1314,8 @@ namespace GK2Coop
             var choices = new List<Item>();
             foreach (Item item in items)
             {
-                if ((item.Button != null || item.Input != null) && item.Go != null && item.Go.activeInHierarchy)
+                if ((item.Button != null && item.Button.IsInteractable() || item.Input != null) &&
+                    item.Go != null && item.Go.activeInHierarchy)
                 {
                     choices.Add(item);
                 }
@@ -1309,16 +1325,14 @@ namespace GK2Coop
                 ShowPadCursor(null);
                 return;
             }
-            if (padFocus < 0 || padFocus >= choices.Count)
-            {
-                padFocus = 0;
-            }
+            int previousFocus = choices.IndexOf(padFocusedItem);
+            padFocus = previousFocus >= 0 ? previousFocus : Mathf.Clamp(padFocus, 0, choices.Count - 1);
             int direction = NavStep(now);
             if (direction != 0)
             {
                 padFocus = Move(choices, padFocus, direction);
             }
-            Item focused = choices[padFocus];
+            Item focused = padFocusedItem = choices[padFocus];
             // The press that opened the panel is not also an answer inside it: a quarter second, and
             // at least two frames for a slow game, where that much time can pass in one.
             bool settled = now - ownerSince > 0.25f && frame - ownerSinceFrame >= 2;
@@ -1550,6 +1564,7 @@ namespace GK2Coop
         internal void ResetNavigation()
         {
             padFocus = 0;
+            padFocusedItem = null;
             navHeld = 0;
             ScrollToTop();
         }
@@ -1581,7 +1596,8 @@ namespace GK2Coop
             foreach (Item item in items)
             {
                 if (item.Button != null) parts.Add("<" + item.Shown + ">");
-                else if (item.Input != null) parts.Add("{" + item.Input.text + "}");
+                else if (item.Input != null) parts.Add(item.Input.contentType == TMP_InputField.ContentType.Password
+                    ? "{***}" : "{" + item.Input.text + "}");
                 else if (item.Text != null) parts.Add(item.Text.text);
             }
             return string.Join(" | ", parts.ToArray());

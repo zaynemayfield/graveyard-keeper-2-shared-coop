@@ -65,7 +65,7 @@ namespace GK2Coop
         private const int MaxCompressedBytes = 32 * 1024 * 1024;
         private const int MaxRawBytes = 128 * 1024 * 1024;
 
-        private enum Stage { Idle, Connecting, Retrying, Requesting, Receiving, Disconnecting, WaitingShutdown, Continue, Done, Failed }
+        private enum Stage { Idle, Connecting, Retrying, Requesting, Receiving, Disconnecting, WaitingShutdown, Continue, Cancelling, Done, Failed }
         private static Stage stage;
         private static ManualLogSource log;
         private static string hostAddress;
@@ -145,9 +145,12 @@ namespace GK2Coop
             }
         }
 
+        internal static string SessionSaveFolder => TestSaveFolder ??
+            (CoopDedicatedHost.DataDirectory == null ? null : CoopDedicatedHost.DataDirectory.TrimEnd('\\', '/') + "/");
+
         private static void SaveFolderPostfix(ref string __result)
         {
-            string folder = TestSaveFolder;
+            string folder = SessionSaveFolder;
             if (folder != null)
             {
                 __result = folder;
@@ -158,12 +161,12 @@ namespace GK2Coop
         {
             try
             {
-                if (TestSaveFolder != null)
+                if (SessionSaveFolder != null)
                 {
-                    Directory.CreateDirectory(TestSaveFolder);
+                    Directory.CreateDirectory(SessionSaveFolder);
                     harmony.Patch(HarmonyLib.AccessTools.PropertyGetter(typeof(SaveSystem), nameof(SaveSystem.SaveFolder)),
                         postfix: new HarmonyLib.HarmonyMethod(typeof(CoopSaveBootstrap), nameof(SaveFolderPostfix)));
-                    log.LogInfo("Save bootstrap: saves of this test copy live in " + TestSaveFolder);
+                    log.LogInfo("Save bootstrap: session saves live in " + SessionSaveFolder);
                 }
                 harmony.Patch(HarmonyLib.AccessTools.Method(typeof(SaveSystem), nameof(SaveSystem.GetActiveSaveData)),
                     postfix: new HarmonyLib.HarmonyMethod(typeof(CoopSaveBootstrap), nameof(ActiveSlotPostfix)));
@@ -427,6 +430,44 @@ namespace GK2Coop
         internal static bool Active => stage != Stage.Idle && stage != Stage.Done && stage != Stage.Failed;
 
         internal static bool HasFailed => stage == Stage.Failed;
+        internal static bool CanCancel => Active && stage != Stage.Cancelling;
+
+        internal static bool Cancel()
+        {
+            if (!CanCancel) return false;
+            stage = Stage.Cancelling;
+            receivedCompressed = null;
+            receivedInfo = null;
+            CoopSession.SuppressHello = true;
+            var netcode = NetworkManager.Singleton;
+            if (netcode != null && netcode.IsListening && !netcode.IsHost && !netcode.ShutdownInProgress)
+                netcode.Shutdown();
+            CoopSteamLobby.LeaveJoinedLobby();
+            log.LogInfo("Cancelled the host world copy at the main menu.");
+            return true;
+        }
+
+        private static void FinishCancellation()
+        {
+            if (importedSlot != null && WorldCopyName.IsMatch(importedSlot))
+            {
+                try
+                {
+                    string file = Path.Combine(SaveSystem.SaveFolder, importedSlot);
+                    File.Delete(file + ".dat");
+                    File.Delete(file + ".info");
+                }
+                catch (Exception ex)
+                {
+                    log.LogWarning("Could not discard the cancelled world copy: " + Plugin.Unwrap(ex).Message);
+                }
+            }
+            importedSlot = null;
+            CoopSession.Reset();
+            CoopSession.SuppressHello = false;
+            stage = Stage.Idle;
+            CoopStatus.Set(CoopPhase.Idle, string.Empty);
+        }
 
         /// <summary>A reachable host answers within a second or two; waiting the transport's full minute only delays the bad news.</summary>
         private const float ConnectTimeoutSeconds = 20f;
@@ -438,7 +479,7 @@ namespace GK2Coop
             if (Convert.ToString(CoopDiagnostics.GetMember(mainGame, "gameState")) != "MainMenu")
                 throw new InvalidOperationException("Join from the main menu before starting a game.");
             NetworkManager netcode = NetworkManager.Singleton;
-            if (netcode == null || netcode.IsListening)
+            if (netcode == null || netcode.IsListening || netcode.ShutdownInProgress)
                 throw new InvalidOperationException("Menu networking is not ready or is already connected.");
             object native = CoopDiagnostics.GetStatic(Plugin.FindGameType("LazyNetwork"), "NetworkManager");
             MethodInfo connect = native == null ? null : native.GetType().GetMethod("ConnectToHost", new[] { typeof(string), typeof(ushort) });
@@ -492,6 +533,11 @@ namespace GK2Coop
             {
                 CoopSession.Reset();
                 CoopSession.SuppressHello = false;
+            }
+            if (stage == Stage.Cancelling)
+            {
+                if (netcode == null || (!netcode.IsListening && !netcode.ShutdownInProgress)) FinishCancellation();
+                return;
             }
             if (!Active) return;
 
@@ -720,7 +766,11 @@ namespace GK2Coop
             catch (Exception ex) { log.LogWarning("Host save time: " + Plugin.Unwrap(ex).Message); }
         }
 
-        internal static bool SaveHostWorld(bool quit = false)
+        internal static bool SaveHostWorld(bool quit = false) => SaveHostWorldCore(quit, true);
+
+        internal static bool SaveUnattendedWorld() => SaveHostWorldCore(false, false);
+
+        private static bool SaveHostWorldCore(bool quit, bool announce)
         {
             var net = NetworkManager.Singleton;
             if (net?.IsListening != true || !net.IsHost || quittingAfterSave) return false;
@@ -754,7 +804,7 @@ namespace GK2Coop
                     !File.Exists(Path.Combine(folder, slot.slotName + ".info")))
                     throw new IOException("The game did not write both parts of the host save.");
                 log.LogInfo("Saved the co-op world to host slot '" + slot.slotName + "'.");
-                CoopMenu.RememberHostedSlot(slot.slotName);
+                if (!CoopDedicatedHost.Enabled) CoopMenu.RememberHostedSlot(slot.slotName);
                 RefreshLastSave(net);
             }
             catch (Exception ex)
@@ -763,7 +813,7 @@ namespace GK2Coop
                 CoopStatus.Announce(L.T("Could not save the world. Check disk space and save-folder permissions."), true);
                 return false;
             }
-            CoopStatus.Announce(L.F("World saved. Use {0} to resume hosting.", L.T("Continue Hosted Game")));
+            if (announce) CoopStatus.Announce(L.F("World saved. Use {0} to resume hosting.", L.T("Continue Hosted Game")));
             if (quit)
             {
                 quittingAfterSave = true;
@@ -1043,7 +1093,7 @@ namespace GK2Coop
 
         internal static void ReceiveError(ulong sender, FastBufferReader reader)
         {
-            if (sender != NetworkManager.ServerClientId || !Active) return;
+            if (sender != NetworkManager.ServerClientId || !CanCancel) return;
             reader.ReadValueSafe(out FixedString512Bytes reason);
             Fail(Explain(reason.ToString()));
         }

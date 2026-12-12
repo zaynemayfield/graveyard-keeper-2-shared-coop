@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using BepInEx.Logging;
+using HarmonyLib;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -33,10 +34,16 @@ namespace GK2Coop
         internal static bool ShowStatus { get; set; }
         internal static bool ShowNameTags { get; set; }
 
-        internal static void Init(ManualLogSource source)
+        internal static void Init(ManualLogSource source, Harmony harmony)
         {
             log = source;
+            var moneyNotice = AccessTools.Method(typeof(UINotificator), "HandleMoneyChanged", new[] { typeof(float) });
+            if (moneyNotice != null)
+                harmony.Patch(moneyNotice, prefix: new HarmonyMethod(typeof(CoopHud), nameof(ShowMoneyChange)));
         }
+
+        // The game formats integer coin changes and leaves zero blank.
+        private static bool ShowMoneyChange(float __0) => (int)__0 != 0;
 
         /// <summary>
         /// A rejected client is disconnected a moment after the refusal is sent, so it has time to

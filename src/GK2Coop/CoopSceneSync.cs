@@ -137,6 +137,24 @@ namespace GK2Coop
             return remotes.TryGetValue(clientId, out Remote remote) ? remote.Latest.Scene : null;
         }
 
+        internal static bool TryGetLocation(ulong clientId, out string scene, out Vector3 position)
+        {
+            scene = null;
+            position = default;
+            if (NetworkManager.Singleton?.LocalClientId == clientId && MainGame.PlayerData != null)
+            {
+                scene = MainGame.PlayerData.currentGameSceneId;
+                position = MainGame.PlayerController != null ? MainGame.PlayerController.transform.position
+                    : MainGame.PlayerData.position.Value;
+            }
+            else if (remotes.TryGetValue(clientId, out Remote remote) && Fresh(remote))
+            {
+                scene = remote.Latest.Scene;
+                position = remote.Latest.Position;
+            }
+            return !string.IsNullOrEmpty(scene);
+        }
+
         internal static CoopAppearanceSync.ArmorVisual ArmorOf(ulong clientId) =>
             remotes.TryGetValue(clientId, out Remote remote) && Fresh(remote) ? remote.Latest.Armor : default;
 
@@ -148,8 +166,9 @@ namespace GK2Coop
         }
 
         internal static bool HideNameTag(ulong clientId) =>
-            Enabled && (!remotes.TryGetValue(clientId, out Remote remote) || remote.Applied == 0 ||
-                remote.Scene != remote.Latest.Scene || IsElsewhere(clientId));
+            CoopSession.IsServerAvatar(clientId) || (Enabled &&
+                (!remotes.TryGetValue(clientId, out Remote remote) || remote.Applied == 0 ||
+                remote.Scene != remote.Latest.Scene || IsElsewhere(clientId)));
 
         internal static string Describe()
         {

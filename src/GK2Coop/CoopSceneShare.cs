@@ -29,7 +29,7 @@ namespace GK2Coop
     internal static class CoopSceneShare
     {
         // Not "Scene": that name belongs to CoopSceneSync (which area each player is in).
-        internal const string ShareMessage = "GK2Coop.SceneShare.v7";
+        internal const string ShareMessage = "GK2Coop.SceneShare.v8";
         private const string CureReplayObjectName = "GK2Coop Doctor cure replay";
         private const string MayorScript = "npc_head_of_the_village";
         private const string MayorMask = "npc_head_of_the_village_mask";
@@ -117,6 +117,7 @@ namespace GK2Coop
         // The offer on screen
         private static readonly Queue<Offer> sceneQueue = new Queue<Offer>();
         private static readonly Dictionary<string, float> receivedSceneEvents = new Dictionary<string, float>();
+        private static readonly Dictionary<string, float> recentLeaderScenes = new Dictionary<string, float>();
         private sealed class DeferredQuestEvent
         {
             internal string Script, Event;
@@ -148,6 +149,7 @@ namespace GK2Coop
         private static Offer offer;
         private static float offerUntil;
         private static bool offerApproved;
+        private static bool watchImmediately;
 
         // Retained through replay cleanup, until this viewer joins the source's final spot.
         private static Offer viewerScene;
@@ -179,6 +181,7 @@ namespace GK2Coop
         private static bool openingFadeReleased;
         private static Offer ownedOffer;
         private static Offer missedHostScene;
+        private static Offer followEnding;
         private static float sharedSince;
         private static GameObject sharedObject;
         private static MethodInfo storyPartTarget;
@@ -200,6 +203,7 @@ namespace GK2Coop
         {
             internal Flow_MultiAnswer Node;
             internal Flow Flow;
+            internal float Since;
         }
 
         // Host: who is showing which scene, to end it for the others if they leave
@@ -210,6 +214,10 @@ namespace GK2Coop
             internal uint Sequence;
             internal int ArenaGeneration = CoopPartyCombat.ArenaGeneration;
             internal bool SourceEnded;
+            internal bool Completed;
+            internal bool SingleLeader;
+            internal bool OwnPace;
+            internal bool StayInPlace;
             internal bool Superseded;
             internal bool SupersededByArena => Script != "Preview" && ArenaGeneration != CoopPartyCombat.ArenaGeneration;
             internal float Duration;
@@ -238,7 +246,18 @@ namespace GK2Coop
             internal bool Valid => !string.IsNullOrEmpty(Scene);
         }
 
-        private static Landing lastGrounded, storyAnchor;
+        private static Landing lastGrounded, storyAnchor, lastCompletedLanding;
+        private const string RetreatScript = "Event_03_Intro-Defence_After_Fight";
+        private const string FightbackScript = "Event_15_Guards_Fightback";
+        private const string GateQuest = "3_intro_base_town_gate";
+        private const string GateBattle = "3_intro_defence_barricade_destroyed";
+        private const string GateFollowUp = "4_intro_base_after_retreat_1";
+        private const string CrossroadsQuest = "4_intro_base_crossroad_after";
+        private static readonly FieldInfo activeSpeech = AccessTools.Field(typeof(UISpeechBubble), "activeBubbles");
+        private static readonly FieldInfo speechAnimator = AccessTools.Field(typeof(UISpeechBubble), "textAnimator");
+        private static readonly FieldInfo speechShowTime = AccessTools.Field(typeof(UISpeechBubble), "bubbleShowTime");
+        private static readonly FieldInfo speechSkippable = AccessTools.Field(typeof(UISpeechBubble), "canSkipBubble");
+        private static readonly FieldInfo speechDisappearing = AccessTools.Field(typeof(UISpeechBubble), "disappearing");
         private static float nextGroundCheck;
 
         private static Landing CurrentLanding() => MainGame.PlayerData == null || MainGame.PlayerController == null
@@ -248,13 +267,134 @@ namespace GK2Coop
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
         internal static bool Enabled { get; set; } = true;
-        internal static bool AskBeforeTeleport { get; set; } = true;
+        internal static bool AskBeforeTeleport
+        {
+            get => CoopScenePreferences.AskBeforeTeleport;
+            set => CoopScenePreferences.AskBeforeTeleport = value;
+        }
         internal static bool ViewingStory => watching != null;
         internal static bool ReplayTransitionPending => viewerScene != null || regroupingAfterReplay;
         internal static ulong? ReplayOwner => Replaying ? watching?.From : null;
         internal static bool MayorReplayMovesActor(WgoData npc) => mayorReplay != null && !mayorReplayFinished &&
             (npc.id == MayorMask || npc.id == MayorScript);
         internal static bool StoryOwnsScreen => sharedScript != null || watching != null || arriving != null || localNpcDialogue != null;
+        internal static bool ServerStoryActive => ownedOffer != null ||
+            sharers.Keys.Any(id => NetworkManager.Singleton.ConnectedClientsIds.Contains(id));
+        internal static bool CanStartQuestRecovery => NetworkManager.Singleton is { IsHost: true, IsListening: true } &&
+            !ServerStoryActive && !StoryOwnsScreen && !Replaying && !CoopSleepSync.Resting && !CoopSleepSync.InPartyBed && !CoopPartyCombat.Participating &&
+            MainGame.Instance?.gameState == MainGame.GameState.InGame &&
+            MainGame.PlayerController is PlayerController keeper && keeper.IsControlEnabledByType(TakenControlType.ByTeleport) &&
+            (CoopDedicatedHost.Enabled || keeper.IsControlEnabledByType(TakenControlType.ByFlow));
+        internal static void ClearRecoveryLanding() => lastCompletedLanding = default;
+        internal static bool CanRegroupParty => NetworkManager.Singleton is { IsHost: true, IsListening: true } &&
+            !CoopQuestRecovery.Pending && !ServerStoryActive && !StoryOwnsScreen &&
+            !CoopSleepSync.Resting && !CoopPartyCombat.Participating && IsSceneLanding(lastCompletedLanding);
+
+        internal static bool RegroupParty() => CanRegroupParty && CoopPartyTools.RegroupAt(
+            lastCompletedLanding.Scene, lastCompletedLanding.Preset, lastCompletedLanding.Position);
+
+        private static bool IsSceneLanding(Landing landing) => landing.Valid && Finite(landing.Position.sqrMagnitude) &&
+            landing.Position.sqrMagnitude <= 1e12f &&
+            MainGame.Instance?.GameSave?.worldData?.GetGameSceneDataById(landing.Scene) != null;
+
+        private static bool MatchesGuestLanding(ulong guest, Landing end) =>
+            CoopSceneSync.TryGetLocation(guest, out string scene, out Vector3 position) && scene == end.Scene &&
+            (end.Position - position).sqrMagnitude <= 64f;
+
+        internal enum OperatorSceneAdvance { Unavailable, Advanced, ChoiceRequired }
+
+        private static IEnumerable<UISpeechBubble> VisibleSceneLines()
+        {
+            if (activeSpeech?.GetValue(null) is System.Collections.IDictionary bubbles)
+                foreach (var bubble in bubbles.Values.OfType<UIDialogBubble>())
+                    if (bubble != null && bubble.isActiveAndEnabled && speechDisappearing?.GetValue(bubble) is false)
+                        yield return bubble;
+        }
+
+        private static bool HasOpenSceneDialogue() =>
+            openAnswerMenus?.Any(menu => menu != null && menu.isActiveAndEnabled) == true || VisibleSceneLines().Any();
+
+        private static void HoldReplayLine(UISpeechBubble __instance, bool ___canSkipBubble, ref float ___bubbleShowTime)
+        {
+            // The native click and controller handlers still dismiss the line. Keep only its
+            // automatic timer open, so its voice, typewriter, and animation continue normally.
+            if (watching?.OwnPace == true && __instance is UIDialogBubble && ___canSkipBubble && ___bubbleShowTime > 0f)
+                ___bubbleShowTime = Mathf.Max(1f, ___bubbleShowTime);
+        }
+
+        private static bool AllowReplayTravel(Flow_TeleportPlayer __instance)
+        {
+            if (watching?.StayInPlace != true || !InReplay(__instance)) return true;
+            // A scene that needs another location cannot replay its remaining steps here.
+            stopClicked = true;
+            return false;
+        }
+
+        private static QuestStatus? CurrentQuestStatus(string id) =>
+            MainGame.Instance?.GameSave?.questSystemData?.questCollection?.quests
+                ?.FirstOrDefault(quest => quest != null && quest.id == id)?.status;
+
+        internal static OperatorSceneAdvance ContinueServerScene()
+        {
+            if (!CoopDedicatedHost.Enabled || ownedOffer == null || Replaying || CoopSleepSync.Resting ||
+                CoopPartyCombat.Participating || MainGame.Instance?.gameState != MainGame.GameState.InGame)
+                return OperatorSceneAdvance.Unavailable;
+
+            var choices = openAnswerMenus?.Where(menu => menu != null && menu.isActiveAndEnabled)
+                .SelectMany(menu => answerOptions(menu) ?? Enumerable.Empty<UIMultiAnswerOption>())
+                .Where(option => option != null && option.isActiveAndEnabled).Take(2).ToArray();
+            if (choices?.Length > 0)
+            {
+                var choice = choices[0];
+                var visual = answerVisual(choice);
+                // Native dialogue handles the callback and sync. Leave choices and payments to the player.
+                if (choices.Length != 1 || visual?.answerData?.costRes != null || forcedAnswer(choice) ||
+                    !RefreshAnswer(choice, visual)) return OperatorSceneAdvance.ChoiceRequired;
+                if (!choice.AcceptsChoice) return OperatorSceneAdvance.Unavailable;
+                choice.OnItemPress();
+                return OperatorSceneAdvance.Advanced;
+            }
+
+            var line = VisibleSceneLines().FirstOrDefault(bubble => speechSkippable?.GetValue(bubble) is true);
+            if (line == null || speechShowTime == null) return OperatorSceneAdvance.Unavailable;
+            object animator = speechAnimator?.GetValue(line);
+            if (animator != null) AccessTools.Method(animator.GetType(), "Complete", Type.EmptyTypes)?.Invoke(animator, null);
+            speechShowTime.SetValue(line, -1f);
+            return OperatorSceneAdvance.Advanced;
+        }
+
+        internal static bool RecoverTownGate(NetworkManager net)
+        {
+            var player = MainGame.PlayerController;
+            if (!CoopDedicatedHost.Enabled || CoopQuestRecovery.Pending || net?.IsHost != true || MainGame.Instance?.gameState != MainGame.GameState.InGame ||
+                player == null || !player.IsControlEnabledByType(TakenControlType.ByTeleport) ||
+                CoopSleepSync.Resting || CoopPartyCombat.Participating || Replaying || sharers.Count != 0 ||
+                localNpcDialogue != null || sharedScript != null && sharedScript != RetreatScript ||
+                CurrentQuestStatus(GateQuest) != QuestStatus.InProgress ||
+                CurrentQuestStatus(GateBattle) != QuestStatus.Completed)
+                return false;
+
+            Landing origin = CurrentLanding();
+            if (sharedScript == RetreatScript) EndOwnedFlow(net, origin);
+            var retreat = FindRunning(RetreatScript)?.GetComponent<GlobalFlowScript>();
+            if (retreat != null)
+            {
+                var graph = retreat.GetComponent<FlowScriptController>()?.graph;
+                if (graph != null) stoppedGraphs.Add(graph);
+                stoppedUntil = Time.unscaledTime + 60f;
+                retreat.Terminate(false);
+            }
+            lastCompletedLanding = default;
+            LazyUI.Get<UICinematic>()?.DisableCinematic(instant: true);
+            UISpeechBubble.ForceHideAll();
+            ClearStoryFade(LazyUI.Get<UIFade>());
+            player.MovementComponent?.ForceStop();
+            player.PlayerWorkComponent?.StopInteraction();
+            player.SetControlTakenType(TakenControlType.ByFlow, true);
+            // The final retreat line runs the authored gate completion and crossroads follow-up.
+            GlobalEventsSystem.FireTrigger(GlobalEventsSystem.Event.Type.SpeechSaid, "3_intro_defence_retreat_27");
+            return CurrentQuestStatus(GateQuest) == QuestStatus.Completed;
+        }
         internal static bool CanReleaseView => watching != null;
         internal static void ReleaseView() { if (watching != null) stopClicked = true; }
         internal static string SceneControllers()
@@ -297,16 +437,18 @@ namespace GK2Coop
                 UnityEngine.Object.Destroy(go);
             }
             replays.Clear(); sceneQueue.Clear(); running.Clear(); sharers.Clear();
+            GiveSermonBack();
             CoopBuildSync.ClearStoryActorRemovals();
             ClearCureReplayPan();
             CloseReplayWindows();
             ownerPulses.Clear(); nextPulse = 0f;
-            receivedSceneEvents.Clear(); deferredQuestEvents.Clear();
+            receivedSceneEvents.Clear(); recentLeaderScenes.Clear(); deferredQuestEvents.Clear();
             deferredSpatialScenes.Clear(); spatialDispatchDepth = 0;
             lastSourceEndedAt = float.NegativeInfinity;
+            lastCompletedLanding = default;
             ClearReplayAnswers(); stoppedGraphs.Clear(); laterCalls.Clear();
             SetOffer(null);
-            arriving = watching = viewerScene = missedHostScene = ownedOffer = null;
+            arriving = watching = viewerScene = missedHostScene = followEnding = ownedOffer = null;
             sharedSequence = nextSceneSequence = openingFadeSequence = 0;
             openingFadeReleased = false;
             localNpcDialogue = null;
@@ -338,6 +480,10 @@ namespace GK2Coop
                     prefix: new HarmonyMethod(typeof(CoopSceneShare), nameof(CheckLiveAnswer)));
                 InstallAnswerRefresh();
                 if (!Enabled) return;
+                harmony.Patch(AccessTools.Method(typeof(UISpeechBubble), "CheckBubbleTime"),
+                    prefix: new HarmonyMethod(typeof(CoopSceneShare), nameof(HoldReplayLine)));
+                harmony.Patch(AccessTools.Method(typeof(Flow_TeleportPlayer), "Teleport"),
+                    prefix: new HarmonyMethod(typeof(CoopSceneShare), nameof(AllowReplayTravel)));
                 harmony.Patch(AccessTools.Method(typeof(GlobalScriptsManager), nameof(GlobalScriptsManager.FireEvent)),
                     prefix: new HarmonyMethod(typeof(CoopSceneShare), nameof(FireEventPrefix)));
                 harmony.Patch(AccessTools.Method(typeof(GlobalEventsSystem), nameof(GlobalEventsSystem.FireTrigger)),
@@ -360,6 +506,8 @@ namespace GK2Coop
                     prefix: new HarmonyMethod(typeof(CoopSceneShare), nameof(ControlTaken)));
                 harmony.Patch(AccessTools.Method(typeof(MainGame), "OnWindowOpened"),
                     postfix: new HarmonyMethod(typeof(CoopSceneShare), nameof(ReplayWindowOpened)));
+                harmony.Patch(AccessTools.Method(typeof(UINotesWindow), "Open", new[] { typeof(UINotesWindowData) }),
+                    prefix: new HarmonyMethod(typeof(CoopSceneShare), nameof(OpenNotesPrefix)));
                 harmony.Patch(AccessTools.Method(typeof(GK2.FlowCanvasNodes.Flow_SetControlActive), "SetControl"),
                     prefix: new HarmonyMethod(typeof(CoopSceneShare), nameof(TrackNpcControl)));
                 harmony.Patch(AccessTools.Method(typeof(WorldData), nameof(WorldData.RemoveWgoDataFromGameScene), new[] { typeof(WgoData), typeof(bool) }),
@@ -386,7 +534,9 @@ namespace GK2Coop
                     harmony.Patch(checkPhrases, prefix: new HarmonyMethod(typeof(CoopSceneShare), nameof(CheckReplayPhrases)));
                 var releaseOnError = new HarmonyMethod(typeof(CoopSceneShare), nameof(ReleaseBrokenStoryFlow));
                 harmony.Patch(AccessTools.Method(typeof(Flow_MultiTalk), "DoTalkIteration"), finalizer: releaseOnError);
-                harmony.Patch(AccessTools.Method(typeof(Flow_GoTo), "GoTo"), finalizer: releaseOnError);
+                harmony.Patch(AccessTools.Method(typeof(Flow_GoTo), "GoTo"),
+                    prefix: new HarmonyMethod(typeof(CoopSceneShare), nameof(SkipMissingFightbackGuard)) { priority = Priority.First },
+                    finalizer: releaseOnError);
                 log.LogInfo("Scene share: players can watch each other's story scenes.");
             }
             catch (Exception ex)
@@ -412,18 +562,21 @@ namespace GK2Coop
         }
 
         private static bool CheckLiveAnswer(UIMultiAnswerOption __instance, bool ___forceSelectionNoHandle,
-            AnswerVisualData ___visualData, ref bool ___available)
+            AnswerVisualData ___visualData, ref bool ___available, bool ___interactableByAnimation, UIMultiAnswer ___multiAnswer)
         {
-            if (___forceSelectionNoHandle || Replaying || NetworkManager.Singleton?.IsListening != true) return true;
+            if (___forceSelectionNoHandle || NetworkManager.Singleton?.IsListening != true) return true;
+            if (Replaying) return !CoopQuestCosts.IsQuoted(___visualData?.answerData);
             // A visible answer can gain or lose its prerequisites while the menu is open.
             // Recheck before the native button takes payment or gives a reward.
             if (openAnswerMenus == null)
             {
-                if (!RetiredAnswer(__instance.AnswerId)) return true;
+                if (!RetiredAnswer(__instance.AnswerId))
+                    return CoopQuestCosts.CanPress(__instance, ___visualData, ___multiAnswer, ___interactableByAnimation);
                 ___available = false;
                 return false;
             }
-            return RefreshAnswer(__instance, ___visualData);
+            return RefreshAnswer(__instance, ___visualData) &&
+                CoopQuestCosts.CanPress(__instance, ___visualData, ___multiAnswer, ___interactableByAnimation);
         }
 
         private static bool RetiredAnswer(string phrase) => !string.IsNullOrEmpty(phrase) &&
@@ -448,7 +601,8 @@ namespace GK2Coop
         private static bool RefreshAnswer(UIMultiAnswerOption option, AnswerVisualData visual)
         {
             if (visual == null) return option.Available;
-            bool eligible = !RetiredAnswer(visual.id) && CoopMercenarySync.MeetsSharedAnswerRequirements(visual.id) &&
+            bool eligible = !RetiredAnswer(visual.id) && CoopQuestCosts.IsOpen(visual.answerData) &&
+                CoopMercenarySync.MeetsSharedAnswerRequirements(visual.id) &&
                 CanUseAnswer(visual.answerData, MainGame.PlayerData);
             if (eligible == option.Available) return eligible;
             answerAvailable(option) = eligible;
@@ -491,6 +645,29 @@ namespace GK2Coop
             // Quest expressions can spawn the same tagged actor on each machine.
             // Use the same unambiguous match that binds the dialogue replay.
             return FindConversationTarget(active);
+        }
+
+        private static bool SkipMissingFightbackGuard(Flow_GoTo __instance, Flow flow,
+            ValueInput<string> ___fireEventOnFinish, FlowOutput ___out)
+        {
+            if (__instance.movePlayer || __instance.graph?.agent?.GetComponent<GlobalFlowScript>()?.ScriptName != FightbackScript)
+                return true;
+
+            string guardTag;
+            switch (___fireEventOnFinish.value)
+            {
+                case "tp_to_barracks_left": guardTag = "npc_city_guard_02"; break;
+                case "tp_to_barracks_right": guardTag = "npc_city_guard_03"; break;
+                default: return true;
+            }
+
+            var world = MainGame.WorldData;
+            if (world == null || world.GetWgoDataByCustomTag(guardTag) != null) return true;
+
+            // The side guards have no OnFinish connections. Continue the authored scene through Out.
+            log.LogInfo("Scene share: continuing the first guard battle ending without " + guardTag + ".");
+            ___out.Call(flow);
+            return false;
         }
 
         private static Exception ReleaseBrokenStoryFlow(FlowNode __instance, Exception __exception)
@@ -610,12 +787,25 @@ namespace GK2Coop
             // Some quest events prepare the actors without taking control. They
             // must reach viewers before the next event plays their cutscene.
             bool hostStory = startedBeforeJoin || (net.IsHost && preparesActor);
-            if (!owner && !replay && !hostStory && !preparesActor) return true;
-
             string tag = ___customTag.value;
-            if (string.IsNullOrEmpty(tag)) return true;
             string scene = ___worldId.value;
             if (string.IsNullOrEmpty(scene)) scene = MainGame.PlayerData.currentGameSceneId;
+            if (string.IsNullOrEmpty(tag))
+            {
+                // Authored debris must have the same world identity on the leader,
+                // spectator and server even though the native graph leaves its tag empty.
+                // A sleep or quest transition can resume in a new instance of the graph.
+                bool publish = owner || hostStory || (nativeStory && !Replaying && CoopPartyRules.CanLeadStory(net.LocalClientId));
+                if (!publish && !replay) return true;
+                if (!CoopStableIds.Enabled || string.IsNullOrEmpty(definition) ||
+                    !CoopStableIds.IsStoryHarvestDefinition(GameBalance.Me.GetData<WGODef>(definition)))
+                    return true;
+                ___spawnedData = CoopStableIds.AddStoryHarvest(definition, scene, ___position.value);
+                if (publish) CoopBuildSync.PublishStoryObject(___spawnedData);
+                ___out.Call(flow);
+                return false;
+            }
+            if (!owner && !replay && !hostStory && !preparesActor) return true;
             var existing = CoopBuildSync.FindStoryObject(definition, tag, scene, ___position.value,
                 matchMovingNpc: replay || (!net.IsHost && preparesActor));
             if (existing == null)
@@ -828,6 +1018,10 @@ namespace GK2Coop
         private static bool AllowSpatialStoryTrigger(GlobalEventsSystem.Event.Type type, out bool __state)
         {
             __state = false;
+            if (CoopQuestRecovery.Pending && (type == GlobalEventsSystem.Event.Type.PlayerTeleport ||
+                type == GlobalEventsSystem.Event.Type.PlayerTeleportAfterFadeOut || type == GlobalEventsSystem.Event.Type.WalkIntoWorldZone ||
+                type == GlobalEventsSystem.Event.Type.PlayerEnterGDZone || type == GlobalEventsSystem.Event.Type.PlayerExitGDZone))
+                return false;
             // A viewer crosses zones as part of a replay or a scene teleport.
             // The scene owner drives quest triggers for those crossings.
             if (type != GlobalEventsSystem.Event.Type.PlayerEnterGDZone &&
@@ -973,7 +1167,7 @@ namespace GK2Coop
                 TargetDefinition = pendingWgo?.id,
                 TargetTag = pendingWgo?.CustomTag,
                 From = netcode.LocalClientId,
-                Sequence = ++nextSceneSequence,
+                Sequence = nextSceneSequence + 1,
                 Name = CoopSession.LocalName,
                 Script = pendingScript,
                 Event = pendingEvent,
@@ -982,6 +1176,17 @@ namespace GK2Coop
                 Position = position,
                 Sermon = SermonOf(player),
             };
+            if (CoopPartyRules.LeaderOnly && CoopSession.IsServerAvatar(NetworkManager.ServerClientId))
+            {
+                if (netcode.IsHost && (LeaderAlreadyOffered(start) || sharers.Values.Any(active => IsDuplicateStory(active, start))))
+                    return false; // Let native world effects run without offering a second presentation.
+                if (!netcode.IsHost)
+                {
+                    RememberLeaderOffer(start);
+                    DiscardServerDuplicate(start);
+                }
+            }
+            nextSceneSequence = start.Sequence;
             if (sharedScript != null)
                 SendEnd(netcode, netcode.LocalClientId, sharedSequence, Time.unscaledTime - sharedSince, null, CurrentLanding());
             if (netcode.IsHost)
@@ -991,6 +1196,10 @@ namespace GK2Coop
                 foreach (var other in sceneQueue.Where(other => IsDuplicateStory(start, other))) other.Superseded = true;
             }
             ownedOffer = start;
+            // The leader has reached a newer story interaction. An older scene run by
+            // the headless avatar must not send them back afterward.
+            if (followEnding != null && CoopSession.IsServerAvatar(followEnding.From))
+                followEnding = null;
             Send(netcode, start, null);
             // The owner also receives mirrored quest transitions. They must not
             // relaunch the cinematic that this PC already started.
@@ -1032,7 +1241,8 @@ namespace GK2Coop
         }
 
         /// <summary>The scene this player offered has ended here; <paramref name="duration"/> is how long it ran.</summary>
-        private static void SendEnd(NetworkManager netcode, ulong from, uint sequence, float duration, ulong? except, Landing end = default(Landing))
+        private static void SendEnd(NetworkManager netcode, ulong from, uint sequence, float duration, ulong? except, Landing end = default(Landing),
+            bool completed = false)
         {
             using (var writer = new FastBufferWriter(512, Allocator.Temp))
             {
@@ -1043,6 +1253,7 @@ namespace GK2Coop
                 writer.WriteValueSafe(new FixedString64Bytes(end.Scene ?? string.Empty));
                 writer.WriteValueSafe(new FixedString64Bytes(end.Preset ?? string.Empty));
                 writer.WriteValueSafe(end.Position);
+                writer.WriteValueSafe(completed);
                 Deliver(netcode, writer, from, except);
             }
         }
@@ -1112,7 +1323,7 @@ namespace GK2Coop
                     if (netcode.IsHost) Pulse(netcode, owner, active, landing, sender);
                     return;
                 }
-                if (kind > KindAnswer || (netcode.IsHost && CoopPartyRules.LeaderOnly && kind == KindOffer)) return;
+                if (kind > KindAnswer || (netcode.IsHost && kind == KindOffer && !CoopPartyRules.CanLeadStory(sender))) return;
                 if (kind == KindEnd)
                 {
                     reader.ReadValueSafe(out ulong endFrom);
@@ -1121,16 +1332,22 @@ namespace GK2Coop
                     reader.ReadValueSafe(out FixedString64Bytes endScene);
                     reader.ReadValueSafe(out FixedString64Bytes endPreset);
                     reader.ReadValueSafe(out Vector3 endPosition);
+                    reader.ReadValueSafe(out bool completed);
                     if (!Finite(duration) || duration < 0f || !Finite(endPosition.x) || !Finite(endPosition.y) || !Finite(endPosition.z) || endPosition.sqrMagnitude > 1e12f) return;
                     duration = Mathf.Min(duration, 7200f);
                     var end = new Landing { Scene = endScene.ToString(), Preset = endPreset.ToString(), Position = endPosition };
                     if (netcode.IsHost)
                     {
                         endFrom = sender;
-                        if (sharers.TryGetValue(sender, out Offer current) && current.Sequence == endSequence) sharers.Remove(sender);
-                        SendEnd(netcode, endFrom, endSequence, duration, sender, end);
+                        if (!sharers.TryGetValue(sender, out Offer current) || current.Sequence != endSequence) return;
+                        sharers.Remove(sender);
+                        RememberFinishedLeaderScene(current);
+                        completed = completed && !current.Superseded && !current.SupersededByArena &&
+                            IsSceneLanding(end) && MatchesGuestLanding(sender, end);
+                        if (completed) lastCompletedLanding = end;
+                        SendEnd(netcode, endFrom, endSequence, duration, sender, end, completed);
                     }
-                    Ended(endFrom, endSequence, duration, end);
+                    Ended(endFrom, endSequence, duration, end, completed);
                     return;
                 }
                 if (kind == KindAnswer)
@@ -1143,6 +1360,8 @@ namespace GK2Coop
                     {
                         answerFrom = sender;
                         if (!sharers.TryGetValue(sender, out Offer active) || active.Sequence != answerSequence) return;
+                        if (CoopDedicatedHost.Enabled)
+                            active.Answers.Add(new KeyValuePair<string, string>(node.ToString(), answer.ToString()));
                         SendAnswer(netcode, answerFrom, answerSequence, node.ToString(), answer.ToString(), sender);
                     }
                     Answered(answerFrom, answerSequence, node.ToString(), answer.ToString());
@@ -1179,11 +1398,22 @@ namespace GK2Coop
                 };
                 if (netcode.IsHost)
                 {
-                    if (IsDuplicateStory(start, ownedOffer)) return;
+                    bool sameAsServer = IsDuplicateStory(start, ownedOffer);
+                    if (CoopDedicatedHost.Enabled && CoopPartyRules.LeaderOnly)
+                    {
+                        RememberLeaderOffer(start);
+                        if (sameAsServer) ownedOffer.Superseded = true;
+                    }
+                    else if (sameAsServer) return;
                     sharers[sender] = start;
                     Send(netcode, start, sender);
                 }
-                Consider(start);
+                // The server never watches a guest scene, but its mirrored quest callbacks
+                // still need to know the guest already owns this event.
+                if (netcode.IsHost && CoopDedicatedHost.Enabled)
+                    RememberReceivedScene(start);
+                else
+                    Consider(start);
             }
             catch (Exception ex)
             {
@@ -1200,7 +1430,8 @@ namespace GK2Coop
         {
             var net = NetworkManager.Singleton;
             if (net?.IsHost != true || !Enabled) return;
-            foreach (Offer active in running.Append(ownedOffer))
+            IEnumerable<Offer> guestScenes = CoopDedicatedHost.Enabled ? sharers.Values : running;
+            foreach (Offer active in guestScenes.Append(ownedOffer))
             {
                 if (active == null || active.SourceEnded || active.From == client || !IsConnected(net, active.From)) continue;
                 Send(net, active, null, client);
@@ -1213,7 +1444,7 @@ namespace GK2Coop
         internal static bool CanWatchLate(out string name)
         {
             running.RemoveAll(r => r.Script == "Preview");
-            Offer late = running.Count == 0 || watching != null || arriving != null || offer != null ? null : running[running.Count - 1];
+            Offer late = watching != null || arriving != null || offer != null ? null : LateScene();
             name = late == null ? null : late.Name;
             return late != null && (MainGame.PlayerController == null || MainGame.PlayerController.IsControlEnabledByType(TakenControlType.ByFlow));
         }
@@ -1225,12 +1456,17 @@ namespace GK2Coop
             {
                 return;
             }
-            Offer late = running[running.Count - 1];
+            Offer late = LateScene();
             log.LogInfo("Scene share: joining " + late.Name + "'s scene " + late.Script + " after it started.");
             lateJoins++;
             SetOffer(late);
-            offerApproved = true;
+            offerApproved = watchImmediately = true;
         }
+
+        private static Offer LateScene() => running.LastOrDefault(scene =>
+            !CoopScenePreferences.NeverTeleport || CanWatchInPlace(scene));
+
+        private static bool CanWatchInPlace(Offer scene) => !CoopSession.IsServerAvatar(scene.From) && HasArrived(scene);
 
         private static int lateJoins;
 
@@ -1243,6 +1479,7 @@ namespace GK2Coop
             // Entering the same quest area on two copies can start two local graphs before
             // either offer arrives. Both would otherwise wait for their own controls to return.
             if (netcode == null || netcode.IsHost || incoming.From != NetworkManager.ServerClientId ||
+                incoming.SingleLeader && CoopSession.IsServerAvatar(incoming.From) ||
                 !IsDuplicateStory(incoming, ownedOffer)) return false;
             string duplicate = sharedScript;
             EndOwnedFlow(netcode, CurrentLanding());
@@ -1262,11 +1499,34 @@ namespace GK2Coop
         private static void Consider(Offer start)
         {
             if (running.Any(r => r.From == start.From && r.Sequence == start.Sequence)) return;
+            start.SingleLeader = CoopPartyRules.LeaderOnly;
+            RememberReceivedScene(start);
+            if (start.SingleLeader && CoopSession.IsServerAvatar(NetworkManager.ServerClientId))
+            {
+                if (CoopSession.IsServerAvatar(start.From))
+                {
+                    if (LeaderAlreadyOffered(start) || IsDuplicateStory(start, ownedOffer) ||
+                        watching != null && !CoopSession.IsServerAvatar(watching.From) && IsDuplicateStory(start, watching)) return;
+                }
+                else
+                {
+                    RememberLeaderOffer(start);
+                    DiscardServerDuplicate(start);
+                    if (watching != null && CoopSession.IsServerAvatar(watching.From) && IsDuplicateStory(watching, start))
+                    {
+                        // Keep the playhead on the same scene and take its ending and choices from the leader.
+                        if (arriving != null) arriving = start;
+                        ReplaceWatchedOffer(start);
+                        stopAt = -1f;
+                        running.Add(start);
+                        return;
+                    }
+                }
+            }
             YieldDuplicateStory(NetworkManager.Singleton, start);
-            receivedSceneEvents[start.Script + "\n" + start.Event] = Time.unscaledTime + 30f;
             // A dialogue can hand off directly to a cinematic or another actor. The previous
             // actor's replay may never reach its own control-release node after that switch.
-            if (watching?.SourceEnded == true && watching.From == start.From && watching.Sequence + 1 == start.Sequence &&
+            if (watching?.SourceEnded == true && !watching.OwnPace && watching.From == start.From && watching.Sequence + 1 == start.Sequence &&
                 !string.IsNullOrEmpty(watching.Target) && !ReplayContinuationPending(watching) &&
                 (watching.Target != start.Target || watching.Script != start.Script) &&
                 Time.unscaledTime - lastSourceEndedAt < 1f)
@@ -1291,19 +1551,61 @@ namespace GK2Coop
         {
             offer = next;
             offerUntil = float.PositiveInfinity;
-            offerApproved = false;
+            offerApproved = watchImmediately = false;
+        }
+
+        private static void ReplaceWatchedOffer(Offer next)
+        {
+            next.OwnPace = watching.OwnPace;
+            next.StayInPlace = watching.StayInPlace;
+            watching = viewerScene = next;
+        }
+
+        private static void RememberReceivedScene(Offer start) =>
+            receivedSceneEvents[start.Script + "\n" + start.Event] = Time.unscaledTime + 30f;
+
+        private static bool LeaderAlreadyOffered(Offer start) =>
+            string.IsNullOrEmpty(start.Target) && !string.IsNullOrEmpty(start.Event) &&
+            recentLeaderScenes.TryGetValue(start.Script + "\n" + start.Event, out float until) && until >= Time.unscaledTime;
+
+        private static void RememberLeaderOffer(Offer start)
+        {
+            if (string.IsNullOrEmpty(start.Target) && !string.IsNullOrEmpty(start.Event))
+                recentLeaderScenes[start.Script + "\n" + start.Event] = Time.unscaledTime + 8f;
+        }
+
+        private static void RememberFinishedLeaderScene(Offer scene)
+        {
+            if (scene == null || !CoopPartyRules.LeaderOnly || !CoopSession.IsServerAvatar(NetworkManager.ServerClientId) ||
+                CoopSession.IsServerAvatar(scene.From) || !string.IsNullOrEmpty(scene.Target) || string.IsNullOrEmpty(scene.Event)) return;
+            // Long scenes can outlive the offer cache. Late quest echoes from the server
+            // still belong to the scene that just finished on the leader's machine.
+            string key = scene.Script + "\n" + scene.Event;
+            recentLeaderScenes[key] = Time.unscaledTime + 30f;
+            RememberReceivedScene(scene);
+        }
+
+        private static void DiscardServerDuplicate(Offer leader)
+        {
+            if (offer != null && CoopSession.IsServerAvatar(offer.From) && IsDuplicateStory(offer, leader))
+                SetOffer(null);
+            foreach (Offer queued in sceneQueue.Where(other => CoopSession.IsServerAvatar(other.From) && IsDuplicateStory(other, leader)))
+                queued.Superseded = true;
+            running.RemoveAll(other => CoopSession.IsServerAvatar(other.From) && IsDuplicateStory(other, leader));
         }
 
         /// <summary>
         /// Allow an active story replay to finish its own dialogue before regrouping.
         /// </summary>
-        private static void Ended(ulong from, uint sequence, float duration, Landing end)
+        private static void Ended(ulong from, uint sequence, float duration, Landing end, bool completed = false)
         {
             lastSourceEndedAt = Time.unscaledTime;
-            foreach (Offer pending in running.Concat(sceneQueue).Append(offer)
+            foreach (Offer pending in running.Concat(sceneQueue).Append(offer).Append(followEnding)
                 .Where(r => r != null && r.From == from && r.Sequence == sequence))
             {
+                RememberFinishedLeaderScene(pending);
                 pending.SourceEnded = true;
+                pending.Completed = completed;
                 pending.Duration = duration;
                 pending.End = end;
             }
@@ -1312,13 +1614,16 @@ namespace GK2Coop
             {
                 return;
             }
+            RememberFinishedLeaderScene(watching);
             watching.SourceEnded = true;
+            watching.Completed = completed;
             watching.Duration = duration;
             watching.End = end;
             log.LogInfo("Scene share: " + watching.Name + "'s scene ended there after " + duration.ToString("F1") + " s.");
-            if (arriving != null) return;
+            if (arriving != null || watching.OwnPace) return;
             bool finishingContinuation = ReplayContinuationPending(watching);
-            if (from == NetworkManager.ServerClientId && !finishingContinuation && !string.IsNullOrEmpty(watching.Target))
+            if ((from == NetworkManager.ServerClientId || watching.SingleLeader) &&
+                !finishingContinuation && !string.IsNullOrEmpty(watching.Target))
             {
                 stopAt = Time.unscaledTime;
                 return;
@@ -1336,9 +1641,9 @@ namespace GK2Coop
         /// <summary>The triggering player's choice: the replay here follows it, now or when it gets there.</summary>
         private static void Answered(ulong from, uint sequence, string node, string answer)
         {
-            foreach (Offer scene in running)
+            foreach (Offer scene in running.Concat(sceneQueue).Append(offer).Append(watching).Distinct())
             {
-                if (scene.From == from && scene.Sequence == sequence)
+                if (scene != null && scene.From == from && scene.Sequence == sequence)
                 {
                     scene.Answers.Add(new KeyValuePair<string, string>(node, answer));
                 }
@@ -1382,7 +1687,7 @@ namespace GK2Coop
         /// <summary>The replay reached a choice: wait for the triggering player's answer instead of asking here.</summary>
         private static void HoldAnswer(Flow_MultiAnswer node, Flow f)
         {
-            var held = new HeldAnswer { Node = node, Flow = f };
+            var held = new HeldAnswer { Node = node, Flow = f, Since = Time.unscaledTime };
             // The node's own "Out" goes on at once, as it does when the answers are shown.
             foreach (FlowOutput output in node.GetOutputFlowPorts())
             {
@@ -1442,6 +1747,7 @@ namespace GK2Coop
                 Pulse(netcode, netcode.LocalClientId, sharedScript == null ? 0u : sharedSequence, CurrentLanding(), null);
             }
             foreach (string key in receivedSceneEvents.Where(p => p.Value < Time.unscaledTime).Select(p => p.Key).ToArray()) receivedSceneEvents.Remove(key);
+            foreach (string key in recentLeaderScenes.Where(p => p.Value < Time.unscaledTime).Select(p => p.Key).ToArray()) recentLeaderScenes.Remove(key);
             for (int i = deferredQuestEvents.Count - 1; i >= 0; i--)
             {
                 var queued = deferredQuestEvents[i];
@@ -1456,6 +1762,7 @@ namespace GK2Coop
                 // The source can queue another quest scene behind its current one. Leave time
                 // for that offer to arrive before falling back to a local mirrored event.
                 if (CanQueueStoryEvent(queued.Script) && (running.Count > 0 || StoryOwnsScreen ||
+                    CoopDedicatedHost.Enabled && ServerStoryActive ||
                     Time.unscaledTime - lastSourceEndedAt < 0.75f)) continue;
                 deferredQuestEvents.RemoveAt(i);
                 GlobalScriptsManager.FireEvent(queued.Script, queued.Event, queued.OnFinished);
@@ -1472,7 +1779,8 @@ namespace GK2Coop
             CoopScenePrompt.Update();
             if (watching != null)
             {
-                if (ownerPulses.TryGetValue(watching.From, out float heard) && Time.unscaledTime - heard > 20f)
+                bool detached = watching.OwnPace && watching.SourceEnded;
+                if (!detached && ownerPulses.TryGetValue(watching.From, out float heard) && Time.unscaledTime - heard > 20f)
                 {
                     watching.SourceEnded = true;
                     stopClicked = true;
@@ -1482,7 +1790,7 @@ namespace GK2Coop
                 if (CoopScenePrompt.TakeStop()) stopClicked = true;
                 // Watching ends when asked to, when the scene has ended for its player, or when
                 // that player (or the session) is gone.
-                bool gone = netcode == null || !netcode.IsListening || (netcode.IsHost && !IsConnected(netcode, watching.From));
+                bool gone = netcode == null || !netcode.IsListening || (!detached && netcode.IsHost && !IsConnected(netcode, watching.From));
                 if (netcode == null || !netcode.IsListening)
                 {
                     running.Clear();
@@ -1490,19 +1798,24 @@ namespace GK2Coop
                 }
                 // Attached NPC scripts stay loaded after giving control back. An ended source
                 // and the replay's own release let us finish without the fallback timer.
-                bool dialogueFinished = watching.SourceEnded && arriving == null && replayDialogueReleased &&
-                    !string.IsNullOrEmpty(watching.Target) && answersHeard.Count == 0 && answersHeld.Count == 0 &&
+                bool dialogueFinished = (watching.SourceEnded || watching.OwnPace) && arriving == null && replayDialogueReleased &&
+                    !string.IsNullOrEmpty(watching.Target) && (watching.OwnPace || answersHeard.Count == 0) && answersHeld.Count == 0 &&
                     MainGame.PlayerController?.IsControlsEnabled == true && !GameUi.InCinematic &&
-                    Time.unscaledTime - lastSourceEndedAt >= 0.75f && !ReplayContinuationPending(watching);
-                if (stopClicked || gone || dialogueFinished || (Replaying && stopAt >= 0f && Time.unscaledTime >= stopAt))
+                    (watching.OwnPace || Time.unscaledTime - lastSourceEndedAt >= 0.75f) && !ReplayContinuationPending(watching);
+                bool missingAnswer = detached && answersHeld.Values.Any(answer =>
+                    Time.unscaledTime - Mathf.Max(answer.Since, lastSourceEndedAt) >= 20f);
+                if (stopClicked || gone || dialogueFinished || missingAnswer || watching.SupersededByArena && watching.OwnPace ||
+                    (!watching.OwnPace && Replaying && stopAt >= 0f && Time.unscaledTime >= stopAt))
                 {
-                    string reason = stopClicked ? "asked to" : gone ? "they left" : dialogueFinished ? "dialogue completed here" : "it ended there";
+                    string reason = stopClicked ? "asked to" : gone ? "they left" : dialogueFinished ? "dialogue completed here" :
+                        missingAnswer ? "the story choice was unavailable" : watching.SupersededByArena ? "the party entered a battle" : "it ended there";
                     log.LogInfo("Scene share: stopped watching " + watching.Name + "'s scene (" + reason + ").");
+                    if ((stopClicked || gone || missingAnswer) && (watching.SingleLeader || watching.OwnPace)) viewerScene = null;
                     stopClicked = false;
                     StopWatching();
                     return;
                 }
-                CoopScenePrompt.Watching(watching.Name);
+                CoopScenePrompt.Watching(watching.Name, watching.OwnPace);
             }
             else if (previewWatching)
             {
@@ -1524,9 +1837,15 @@ namespace GK2Coop
                 {
                     Offer start = arriving;
                     arriving = null;
-                    if (HostSceneEnded(start))
+                    if (HostSceneEnded(start) && !start.OwnPace && !start.StayInPlace)
                     {
                         watching = null;
+                        if (start.SingleLeader)
+                        {
+                            viewerScene = null;
+                            followEnding = start;
+                            return;
+                        }
                         ReturnViewer();
                     }
                     else StartReplay(start);
@@ -1537,14 +1856,14 @@ namespace GK2Coop
                 }
                 return;
             }
-            if (returnPending && !Replaying && (watching == null || watching.SourceEnded))
+            if (returnPending && !Replaying && (watching == null || watching.SourceEnded || watching.OwnPace))
             {
                 returnPending = false;
                 watching = null;
                 stopAt = -1f;
                 ReturnViewer();
             }
-            if (!AskBeforeTeleport && HostSceneEnded(offer))
+            if (!AskBeforeTeleport && !CoopScenePreferences.OwnPace && HostSceneEnded(offer) && !offer.SingleLeader)
             {
                 RememberMissedHostScene(offer);
                 SetOffer(null);
@@ -1555,13 +1874,14 @@ namespace GK2Coop
                 {
                     Offer next = sceneQueue.Dequeue();
                     if (next.Superseded || next.SupersededByArena) continue;
-                    if (!AskBeforeTeleport && HostSceneEnded(next)) RememberMissedHostScene(next);
+                    if (!AskBeforeTeleport && !CoopScenePreferences.OwnPace && HostSceneEnded(next) && !next.SingleLeader) RememberMissedHostScene(next);
                     else SetOffer(next);
                 }
             }
             if (offer == null)
             {
-                if (missedHostScene?.SupersededByArena == true) missedHostScene = null;
+                FollowSceneEnding(netcode);
+                if (!CoopScenePreferences.Regroup || missedHostScene?.SupersededByArena == true) missedHostScene = null;
                 if (missedHostScene != null && netcode?.IsListening == true && !StoryOwnsScreen &&
                     !CoopPartyCombat.Participating && MainGame.PlayerData?.energySystem?.IsSleeping == false &&
                     MainGame.PlayerController?.IsControlsEnabled == true)
@@ -1586,28 +1906,45 @@ namespace GK2Coop
                 CoopScenePrompt.Withdraw();
                 return;
             }
-            if (!offerApproved && (AskBeforeTeleport || offer.Script == "Preview"))
+            bool headlessScene = offer.SingleLeader && CoopSession.IsServerAvatar(offer.From);
+            bool ownPace = CoopScenePreferences.OwnPace && offer.Script != "Preview";
+            bool inPlace = CoopScenePreferences.NeverTeleport && offer.Script != "Preview";
+            bool nearby = (offer.SingleLeader || inPlace) && CanWatchInPlace(offer) && (!offer.SourceEnded || ownPace);
+            if (inPlace && !nearby)
+            {
+                DeclineOffer(showAnswer: false);
+                return;
+            }
+            bool workshopHandoff = offer.SingleLeader && IsWorkshopArmourCompletion(offer.Script, offer.Event) &&
+                localNpcDialogue?.ScriptName == WorkshopForemanScript && sharedEvent == WorkshopArmourRequest;
+            if (headlessScene && offer.SourceEnded && !ownPace)
+            {
+                if (workshopHandoff) HandoffNpcDialogue(offer);
+                SetOffer(null);
+                CoopScenePrompt.Withdraw();
+                return;
+            }
+            if (!offerApproved && (AskBeforeTeleport && !nearby || offer.Script == "Preview"))
             {
                 if (float.IsPositiveInfinity(offerUntil)) offerUntil = Time.unscaledTime + PromptSeconds;
-                CoopScenePrompt.Ask(offer.Name, offerUntil - Time.unscaledTime);
+                bool stayOnTimeout = headlessScene || CoopScenePreferences.StayOnTimeout && offer.Script != "Preview";
+                bool followAfterScene = offer.SingleLeader && !ownPace && CoopScenePreferences.Regroup && !stayOnTimeout;
+                CoopScenePrompt.Ask(offer.Name, offerUntil - Time.unscaledTime, followAfterScene, stayOnTimeout);
                 if (CoopScenePrompt.TakeSkip())
                 {
-                    if (offer.From == NetworkManager.ServerClientId &&
-                        IsWorkshopArmourCompletion(offer.Script, offer.Event) &&
-                        localNpcDialogue?.ScriptName == WorkshopForemanScript && sharedEvent == WorkshopArmourRequest)
-                    {
-                        // Declining the follow-up still releases the dialogue that was waiting
-                        // for the completed work. This leaves the player where they are.
-                        HandoffNpcDialogue(offer);
-                    }
-                    log.LogInfo("Scene share: staying in place for " + offer.Script + ":" + offer.Event + ".");
-                    SetOffer(null);
-                    CoopScenePrompt.Answered(false);
+                    DeclineOffer(showAnswer: true);
                     return;
                 }
-                if (!CoopScenePrompt.TakeWatch() && Time.unscaledTime < offerUntil) return;
+                watchImmediately = CoopScenePrompt.TakeWatch();
+                if (!watchImmediately && Time.unscaledTime < offerUntil) return;
+                if (!watchImmediately && stayOnTimeout)
+                {
+                    DeclineOffer(showAnswer: true);
+                    return;
+                }
                 offerApproved = true;
-                CoopScenePrompt.Answered(true);
+                CoopScenePrompt.Answered(true, !ownPace && CoopScenePreferences.Regroup && offer.SingleLeader &&
+                    !headlessScene && (!watchImmediately || offer.SourceEnded));
             }
             if (offer.Script == "Preview")
             {
@@ -1616,8 +1953,22 @@ namespace GK2Coop
             }
             // A queued scene can be accepted while the party is already resting. Keep the
             // viewer's answer, but let sleep finish or be cancelled at the bed first.
-            if (CoopSleepSync.InPartyBed) return;
-            if (!offer.SourceEnded) HandoffNpcDialogue(offer);
+            bool inBed = CoopSleepSync.InPartyBed;
+            if (!inBed && (workshopHandoff || !offer.SourceEnded && (!headlessScene || watchImmediately)))
+                HandoffNpcDialogue(offer);
+            if (headlessScene && !watchImmediately)
+            {
+                SetOffer(null);
+                return;
+            }
+            if (offer.SingleLeader && !ownPace && CoopScenePreferences.Regroup && (offer.SourceEnded || !nearby && !watchImmediately))
+            {
+                // The next scene in a chain can replace this landing before anyone travels.
+                followEnding = offer;
+                SetOffer(null);
+                return;
+            }
+            if (inBed) return;
             // Publish the end of our own scene before a replay takes ByFlow again.
             // Simultaneous conversations can otherwise keep each other waiting for an end.
             if (sharedScript == null && MainGame.PlayerController != null &&
@@ -1627,9 +1978,10 @@ namespace GK2Coop
             {
                 Offer accepted = offer;
                 SetOffer(null);
-                if (AskBeforeTeleport && accepted.SourceEnded)
+                if (accepted.SingleLeader) followEnding = null;
+                if (accepted.SourceEnded && !ownPace && !inPlace)
                 {
-                    if (!accepted.End.Valid) return;
+                    if (!CoopScenePreferences.Regroup || !accepted.End.Valid) return;
                     CoopSleepSync.WakeForStory();
                     viewerScene = accepted;
                     ReturnViewer();
@@ -1639,8 +1991,41 @@ namespace GK2Coop
             }
         }
 
+        private static void DeclineOffer(bool showAnswer)
+        {
+            if (offer.From == NetworkManager.ServerClientId && IsWorkshopArmourCompletion(offer.Script, offer.Event) &&
+                localNpcDialogue?.ScriptName == WorkshopForemanScript && sharedEvent == WorkshopArmourRequest)
+                HandoffNpcDialogue(offer);
+            log.LogInfo("Scene share: staying in place for " + offer.Script + ":" + offer.Event + ".");
+            if (offer.SingleLeader) followEnding = null;
+            SetOffer(null);
+            if (showAnswer) CoopScenePrompt.Answered(false);
+            else CoopScenePrompt.Withdraw();
+        }
+
+        private static void FollowSceneEnding(NetworkManager net)
+        {
+            if (followEnding == null) return;
+            if (!CoopScenePreferences.Regroup || followEnding.Superseded || followEnding.SupersededByArena || net?.IsListening != true)
+            {
+                followEnding = null;
+                return;
+            }
+            if (!followEnding.SourceEnded || running.Any(scene => !CoopSession.IsServerAvatar(scene.From)) ||
+                Time.unscaledTime - lastSourceEndedAt < 1.25f ||
+                StoryOwnsScreen || CoopPartyCombat.Participating || CoopSleepSync.InPartyBed ||
+                MainGame.PlayerController?.IsControlsEnabled != true) return;
+            Offer finished = followEnding;
+            followEnding = null;
+            if (CoopSession.IsServerAvatar(finished.From) || !finished.Completed || !IsSceneLanding(finished.End) ||
+                NearLanding(finished.End.Scene, finished.End.Position)) return;
+            if (PlayerController.Teleport(new PositionTeleport(
+                MainGame.WorldData.GetGameSceneDataById(finished.End.Scene), finished.End.Position, finished.End.Preset, null)))
+                log.LogInfo("Scene share: followed " + finished.Name + " to the end of " + finished.Script + ".");
+        }
+
         // Use the same ground layers as the native player ground test.
-        private static bool HasGround(Vector3 position) => Physics.Raycast(position + Vector3.up * 0.7f,
+        internal static bool HasGround(Vector3 position) => Physics.Raycast(position + Vector3.up * 0.7f,
             Vector3.down, 1.45f, 6144, QueryTriggerInteraction.Ignore);
 
         internal static bool CanLeaveOwnedScene(PlayerController player) => sharedScript != null && player != null &&
@@ -1749,7 +2134,7 @@ namespace GK2Coop
 
         private static void RememberMissedHostScene(Offer scene)
         {
-            if (scene.End.Valid && (missedHostScene == null || scene.Sequence > missedHostScene.Sequence))
+            if (CoopScenePreferences.Regroup && scene.End.Valid && (missedHostScene == null || scene.Sequence > missedHostScene.Sequence))
                 missedHostScene = scene;
         }
 
@@ -1769,7 +2154,12 @@ namespace GK2Coop
                 }
                 CoopSleepSync.WakeForStory();
                 PlayerData player = MainGame.PlayerData;
-                if ((player.currentGameSceneId != start.SceneId || Vector3.Distance(MainGame.PlayerController.transform.position, start.Position) > 0.15f) &&
+                start.OwnPace = CoopScenePreferences.OwnPace;
+                start.StayInPlace = CoopScenePreferences.NeverTeleport;
+                bool needsTravel = start.SingleLeader ? !HasArrived(start) :
+                    player.currentGameSceneId != start.SceneId || Vector3.Distance(MainGame.PlayerController.transform.position, start.Position) > 0.15f;
+                if (start.StayInPlace && !CanWatchInPlace(start)) return;
+                if (needsTravel && !start.StayInPlace &&
                     !PlayerController.Teleport(new PositionTeleport(target, start.Position, start.EnvironmentPreset, null)))
                 {
                     AbandonArrival("the game could not start the teleport");
@@ -1790,12 +2180,14 @@ namespace GK2Coop
             }
         }
 
-        private static bool HasArrived(Offer start)
+        private static bool HasArrived(Offer start) => NearLanding(start.SceneId, start.Position);
+
+        private static bool NearLanding(string scene, Vector3 position)
         {
             Landing current = CurrentLanding();
             // Native collision can separate the two players by more than a body width.
-            Vector3 offset = current.Position - start.Position;
-            return current.Scene == start.SceneId && offset.x * offset.x + offset.z * offset.z <= 9f;
+            Vector3 offset = current.Position - position;
+            return current.Scene == scene && offset.x * offset.x + offset.z * offset.z <= 9f;
         }
 
         private static void AbandonArrival(string reason)
@@ -1815,6 +2207,7 @@ namespace GK2Coop
             returnPending = true;
             try
             {
+                CoopPlayerActions.InterruptFishing(MainGame.PlayerController);
                 ClearReplayAnswers();
                 // Watching later: the answers already given are followed when the copy gets there.
                 foreach (KeyValuePair<string, string> given in start.Answers)
@@ -1849,7 +2242,7 @@ namespace GK2Coop
                 Follow(start.Script);
                 replaysStarted++;
                 replayStartedAt = Time.unscaledTime;
-                if (start.SourceEnded) stopAt = replayStartedAt + start.Duration + 15f;
+                if (start.SourceEnded && !start.OwnPace) stopAt = replayStartedAt + start.Duration + 15f;
                 if (!string.IsNullOrEmpty(start.Event)) script.FireEvent(start.Event);
             }
             catch (Exception ex)
@@ -1883,7 +2276,7 @@ namespace GK2Coop
             replays.Clear();
             GiveSermonBack();
             replaysFinished++;
-            if (watching != null && !watching.SourceEnded && MainGame.PlayerController != null)
+            if (watching != null && !watching.SourceEnded && !watching.OwnPace && MainGame.PlayerController != null)
                 MainGame.PlayerController.SetControlTakenType(TakenControlType.ByFlow, false);
             log.LogInfo("Scene share: " + start.Name + "'s scene finished here.");
         }
@@ -1910,7 +2303,7 @@ namespace GK2Coop
         }
 
         private static bool HostSceneEnded(Offer scene) => scene != null &&
-            scene.From == NetworkManager.ServerClientId && scene.SourceEnded;
+            (scene.From == NetworkManager.ServerClientId || scene.SingleLeader) && scene.SourceEnded;
 
         /// <summary>The triggering player's side: tell the others once the offered scene is over.</summary>
         private static void UpdateShared(NetworkManager netcode)
@@ -1974,6 +2367,13 @@ namespace GK2Coop
                 }
             }
             bool free = controller != null && controller.IsControlEnabledByType(TakenControlType.ByFlow) && !GameUi.InCinematic;
+            if (free && (CoopDedicatedHost.Enabled || CoopPartyRules.LeaderOnly))
+            {
+                // Some native dialogue runs while the headless keeper can still move.
+                // A brief return of movement during the crossroads walk is not its ending.
+                free = (sharedObjectFound && sharedObject == null || !HasOpenSceneDialogue()) &&
+                    (!CoopDedicatedHost.Enabled || sharedEvent != GateFollowUp || CurrentQuestStatus(CrossroadsQuest) == QuestStatus.Completed);
+            }
             // A global story that starts with a fade can spend several seconds talking or
             // moving actors with its controls and screen clear. Its own control-release node
             // or termination confirms that it has finished. The existing time limit still
@@ -1992,7 +2392,12 @@ namespace GK2Coop
             float duration = Time.unscaledTime - sharedSince - (sharedFreeSince >= 0f ? Time.unscaledTime - sharedFreeSince : 0f);
             if (netcode != null && netcode.IsListening)
             {
-                SendEnd(netcode, netcode.LocalClientId, sharedSequence, duration, null, CurrentLanding());
+                Landing end = CurrentLanding();
+                bool completed = ownedOffer?.Superseded != true && free && controller.IsControlEnabledByType(TakenControlType.ByTeleport) &&
+                    LazyUI.Get<UIFade>()?.IsFadeShowing != true && IsSceneLanding(end) && HasGround(end.Position);
+                if (completed && netcode.IsHost) lastCompletedLanding = end;
+                RememberFinishedLeaderScene(ownedOffer);
+                SendEnd(netcode, netcode.LocalClientId, sharedSequence, duration, null, end, completed);
             }
             log.LogInfo("Scene share: " + sharedScript + " ended here after " + duration.ToString("F1") + " s.");
             sharedScript = null;
@@ -2108,6 +2513,11 @@ namespace GK2Coop
             fade.FadeOutInstant(FadeFlag.All);
         }
 
+        private static bool OpenNotesPrefix(object __instance) => __instance is not UINotesWindow ||
+            NetworkManager.Singleton?.IsListening != true ||
+            !(CoopDedicatedHost.Enabled && CoopPartyRules.LeaderOnly ||
+                CoopQuestSync.ApplyingRemote && CoopPartyRules.RestrictsGuestStory);
+
         private static void ReplayWindowOpened(LazyBearTechnology.LazyWidgetBase window)
         {
             if (Replaying && window && LazyBearTechnology.LazyWindowsStackController.HasAnyModalWindowOpened &&
@@ -2167,9 +2577,15 @@ namespace GK2Coop
                 // An old camp conversation can finish after the viewer has reached the
                 // arena. Keep the newer arrival even after its native teleport releases input.
                 bool supersededByArena = viewerScene?.SupersededByArena == true;
-                Landing end = canRegroup && !supersededByArena ? viewerScene?.End ?? default : default;
+                bool gather = canRegroup && !supersededByArena && viewerScene?.StayInPlace != true && CoopScenePreferences.Regroup &&
+                    (viewerScene?.OwnPace != true || viewerScene.SourceEnded);
+                if (gather && viewerScene?.SingleLeader == true && viewerScene.Completed)
+                    followEnding = viewerScene;
+                Landing end = gather && viewerScene?.SingleLeader != true
+                    ? viewerScene?.End ?? default : default;
                 GameSceneData destination = end.Valid ? MainGame.Instance.GameSave.worldData.GetGameSceneDataById(end.Scene) : null;
-                if (destination != null && (MainGame.PlayerData.currentGameSceneId != end.Scene || Vector3.Distance(MainGame.PlayerController.transform.position, end.Position) > 0.15f))
+                if (destination != null && (MainGame.PlayerData.currentGameSceneId != end.Scene ||
+                    Vector3.Distance(MainGame.PlayerController.transform.position, end.Position) > 0.15f))
                 {
                     regroupingAfterReplay = true;
                     if (!PlayerController.Teleport(new PositionTeleport(destination, end.Position, end.Preset, null)))
@@ -2234,8 +2650,14 @@ namespace GK2Coop
                 TrySendAnswer(asked, __instance);
             }
             bool special = false;
+            bool headlessRetreat = CoopDedicatedHost.Enabled && CoopPartyRules.LeaderOnly && sharedScript == RetreatScript;
             foreach (FlowNode node in nodes)
             {
+                if (headlessRetreat && node is Flow_MultiAnswer)
+                {
+                    special = true;
+                    break;
+                }
                 if (restrictStory && BlocksGuestStoryNode(node))
                 {
                     special = true;
@@ -2259,11 +2681,12 @@ namespace GK2Coop
             for (int i = 0; i < targets.Length; i++)
             {
                 FlowNode node = nodes[i];
+                if (headlessRetreat && node is Flow_MultiAnswer question && AdvanceHeadlessRetreatAnswer(question, f))
+                    continue;
                 if (restrictStory && BlocksGuestStoryNode(node))
                 {
                     if (CoopDiagnostics.Detailed)
                         log.LogInfo("Leader-only story: blocked " + node.GetType().Name + " in " + node.graph.agent.gameObject.name + ".");
-                    CoopPartyRules.AnnounceLeaderOnly();
                     continue;
                 }
                 if (node != null && InReplay(node))
@@ -2288,6 +2711,28 @@ namespace GK2Coop
                 ((FlowHandler)targets[i])(f);
             }
             return false;
+        }
+
+        private static bool AdvanceHeadlessRetreatAnswer(Flow_MultiAnswer question, Flow flow)
+        {
+            if (question.graph?.agent?.gameObject != sharedObject || CurrentQuestStatus(GateQuest) != QuestStatus.InProgress ||
+                CurrentQuestStatus(GateBattle) != QuestStatus.Completed) return false;
+            var options = question.AnswerOptions;
+            var answer = options.Count == 1 ? options.Find(option => option.id == "3_intro_defence_retreat_22") : null;
+            if (answer == null && options.Count == 2 && options.Exists(option => option.id == "3_intro_defence_retreat_26_b"))
+            {
+                bool hasSignet = CoopSession.PlayingIds.Any(id =>
+                    CoopDropSync.ResolvePlayerDataFor(id) is PlayerData player &&
+                    player.Inventory?.Data?.GetTotalCountInInventory(CoopTutorialGear.PrisonSignet) > 0);
+                if (hasSignet) answer = options.Find(option => option.id == "3_intro_defence_retreat_26_a");
+            }
+            if (answer == null) return false;
+            // These two acknowledgements have no payment. The signet unlocks the second
+            // answer, and the normal output keeps the authored dialogue and quest trigger.
+            GlobalEventsSystem.FireTrigger(GlobalEventsSystem.Event.Type.MultiAnswerSay, answer.id);
+            if (CoopDiagnostics.Detailed) log.LogInfo("Scene share: the headless retreat continued with " + answer.id + ".");
+            answer.output.Call(flow);
+            return true;
         }
 
         private static void ReplayContinuation(FlowNode node)
@@ -2373,8 +2818,8 @@ namespace GK2Coop
                 !string.IsNullOrEmpty(next.Target)) return false;
             // The preceding dialogue already started this continuation here. Follow the
             // owner's new sequence for its ending and destination without playing it twice.
-            watching = viewerScene = next;
-            stopAt = next.SourceEnded ? Mathf.Max(Time.unscaledTime, replayStartedAt + next.Duration) + 15f : -1f;
+            ReplaceWatchedOffer(next);
+            stopAt = next.SourceEnded && !next.OwnPace ? Mathf.Max(Time.unscaledTime, replayStartedAt + next.Duration) + 15f : -1f;
             embeddedReplayScript = embeddedReplayEvent = null;
             log.LogInfo("Scene share: matched the owner's follow-up to the running replay " + next.Script + ".");
             return true;
@@ -2423,11 +2868,15 @@ namespace GK2Coop
 
         private static bool BlocksGuestStoryNode(FlowNode node)
         {
-            if (node == null || !StartsStoryPresentation(node)) return false;
+            if (node == null || !(node is Flow_TeleportPlayer || StartsStoryPresentation(node))) return false;
             var agent = node.graph?.agent;
             if (agent == null || InReplay(node) || agent.gameObject == sharedObject) return false;
             var script = agent.GetComponent<CustomFlowScript>();
-            return script != null && !CoopPartyRules.IsEverydayScript(script.ScriptName);
+            if (script == null || CoopPartyRules.IsEverydayScript(script.ScriptName)) return false;
+            // Doors use attached scripts. Quest and zone graphs can send the keeper away
+            // before they reach a fade or a dialogue node.
+            return node is not Flow_TeleportPlayer || script is GlobalFlowScript &&
+                (CanQueueStoryEvent(script.ScriptName) || script.ScriptName?.StartsWith("GDZone_", StringComparison.Ordinal) == true);
         }
 
         private static bool StartsStoryPresentation(FlowNode node)
@@ -2629,7 +3078,8 @@ namespace GK2Coop
 
         // ---------------------------------------------------------------- sermons
 
-        private static bool sermonLent;
+        private static PlayerData sermonViewer;
+        private static PlayerView sermonView;
         private static SermonResultData sermonBefore;
 
         private static string SermonOf(PlayerData player)
@@ -2654,12 +3104,14 @@ namespace GK2Coop
             try
             {
                 var lent = new SermonResultData(parts[0], string.Empty, 0, parts[1] == "1", 0, 0);
+                GiveSermonBack();
+                sermonViewer = player;
+                sermonView = MainGame.PlayerController?.View;
                 sermonBefore = player.currentSermon;
                 player.currentSermon = lent;
-                sermonLent = true;
-                if (MainGame.PlayerController != null && lent.Definition != null)
+                if (sermonView && lent.Definition != null)
                 {
-                    MainGame.PlayerController.View.SetSermonIcon(lent.Definition.PrayIcon);
+                    sermonView.SetSermonIcon(lent.Definition.PrayIcon);
                 }
             }
             catch (Exception ex)
@@ -2670,15 +3122,12 @@ namespace GK2Coop
 
         private static void GiveSermonBack()
         {
-            if (!sermonLent)
-            {
-                return;
-            }
-            sermonLent = false;
-            if (MainGame.PlayerData != null)
-            {
-                MainGame.PlayerData.currentSermon = sermonBefore;
-            }
+            if (sermonViewer == null) return;
+            // Exiting a replay can skip the animation that normally hides the sermon icon.
+            CoopPlayerActions.HideSermon(sermonView);
+            sermonViewer.currentSermon = sermonBefore;
+            sermonViewer = null;
+            sermonView = null;
             sermonBefore = null;
         }
 

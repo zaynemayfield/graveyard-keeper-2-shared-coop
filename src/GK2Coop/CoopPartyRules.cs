@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
@@ -11,22 +12,51 @@ namespace GK2Coop
     /// <summary>The host owns the party rules, including for late joiners.</summary>
     internal static class CoopPartyRules
     {
-        internal const string RulesMessage = "GK2Coop.PartyRules.v1";
+        internal const string RulesMessage = "GK2Coop.PartyRules.v2";
         internal const string NoticeMessage = "GK2Coop.PartyNotice.v1";
         internal const int PlayerLimit = 8;
         internal static ConfigEntry<bool> LeaderOnlySetting;
         internal static ConfigEntry<int> PlayersSetting;
         private static bool remoteLeaderOnly;
+        private static ulong remoteLeader;
+        private static ulong? assignedLeader;
+        private static ulong announcedLeader;
         private static bool received;
         private static ManualLogSource log;
         private static float nextBroadcast;
         private static float nextNotice;
 
         internal static int MaxPlayers => Mathf.Clamp(PlayersSetting?.Value ?? PlayerLimit, 2, PlayerLimit);
-        internal static bool LeaderOnly => NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !NetworkManager.Singleton.IsHost
-            ? !received || remoteLeaderOnly : CoopWorldSettings.Rule(CoopWorldSettings.Option.LeaderOnly, LeaderOnlySetting?.Value ?? false);
+        internal static bool DefaultLeaderOnly => LeaderOnlySetting?.Value ?? true;
+        internal static bool LeaderOnly => IsJoiner ? !received || remoteLeaderOnly :
+            CoopWorldSettings.Rule(CoopWorldSettings.Option.LeaderOnly, DefaultLeaderOnly);
         internal static bool IsJoiner => NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && !NetworkManager.Singleton.IsHost;
-        internal static bool RestrictsGuestStory => IsJoiner && LeaderOnly;
+        internal static ulong StoryLeader
+        {
+            get
+            {
+                var net = NetworkManager.Singleton;
+                if (IsJoiner) return remoteLeader;
+                if (net?.IsHost != true || !CoopDedicatedHost.Enabled) return NetworkManager.ServerClientId;
+                if (assignedLeader.HasValue && CoopSession.IsKnownGuest(assignedLeader.Value) &&
+                    net.ConnectedClientsIds.Contains(assignedLeader.Value)) return assignedLeader.Value;
+                return CoopSession.PlayingIds.Where(net.ConnectedClientsIds.Contains).DefaultIfEmpty(NetworkManager.ServerClientId).Min();
+            }
+        }
+        internal static bool CanLeadStory(ulong player) =>
+            !LeaderOnly || player == NetworkManager.ServerClientId || player == StoryLeader;
+        internal static bool RestrictsGuestStory => IsJoiner && !CanLeadStory(NetworkManager.Singleton.LocalClientId);
+
+        internal static bool AssignStoryLeader(ulong player)
+        {
+            var net = NetworkManager.Singleton;
+            if (net?.IsHost != true || !CoopDedicatedHost.Enabled || !LeaderOnly ||
+                !CoopSession.IsKnownGuest(player) || !net.ConnectedClientsIds.Contains(player) ||
+                CoopSceneShare.ServerStoryActive || CoopPartyCombat.Participating || CoopQuestRecovery.Pending) return false;
+            assignedLeader = player;
+            BroadcastRules();
+            return true;
+        }
 
         internal static void Init(ManualLogSource source, Harmony harmony)
         {
@@ -88,29 +118,37 @@ namespace GK2Coop
         {
             var net = NetworkManager.Singleton;
             if (net == null || !net.IsListening) { Reset(); return; }
-            if (net.IsHost && Time.unscaledTime >= nextBroadcast)
+            if (net.IsHost && (Time.unscaledTime >= nextBroadcast || LeaderOnly && announcedLeader != StoryLeader))
             {
                 BroadcastRules();
             }
         }
 
-        private static void BroadcastRules()
+        internal static void BroadcastRules()
         {
             var net = NetworkManager.Singleton;
             if (net?.IsListening != true || !net.IsHost) return;
             nextBroadcast = Time.unscaledTime + 2f;
-            foreach (ulong id in net.ConnectedClientsIds) if (id != net.LocalClientId) SendTo(id);
+            announcedLeader = StoryLeader;
+            foreach (ulong id in net.ConnectedClientsIds) if (id != net.LocalClientId && CoopSession.IsKnownGuest(id)) SendTo(id);
         }
 
-        internal static void Reset() { received = false; remoteLeaderOnly = false; nextBroadcast = 0f; }
+        internal static void Reset()
+        {
+            received = remoteLeaderOnly = false;
+            assignedLeader = null;
+            remoteLeader = announcedLeader = NetworkManager.ServerClientId;
+            nextBroadcast = nextNotice = 0f;
+        }
 
         internal static void SendTo(ulong id)
         {
             var net = NetworkManager.Singleton;
             if (net == null || !net.IsHost) return;
-            using (var writer = new FastBufferWriter(8, Allocator.Temp))
+            using (var writer = new FastBufferWriter(16, Allocator.Temp))
             {
                 writer.WriteValueSafe(LeaderOnly);
+                writer.WriteValueSafe(StoryLeader);
                 net.CustomMessagingManager.SendNamedMessage(RulesMessage, id, writer, NetworkDelivery.ReliableSequenced);
             }
         }
@@ -119,7 +157,14 @@ namespace GK2Coop
         {
             var net = NetworkManager.Singleton;
             if (net == null || net.IsHost || sender != NetworkManager.ServerClientId) return;
-            try { reader.ReadValueSafe(out remoteLeaderOnly); received = true; }
+            try
+            {
+                reader.ReadValueSafe(out bool leaderOnly);
+                reader.ReadValueSafe(out ulong leader);
+                remoteLeaderOnly = leaderOnly;
+                remoteLeader = leader;
+                received = true;
+            }
             catch (Exception ex) { log.LogWarning("Party rules: " + ex.Message); }
         }
 

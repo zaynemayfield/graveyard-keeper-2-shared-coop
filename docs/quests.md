@@ -54,3 +54,66 @@ The [completion notes](quest-checklist.md#compatibility-objectives-in-10127) doc
 the replacement milestones and two-player retests for game version 1.012.7.
 
 Regression runs `knowledge`, `mix`.
+
+## Quest turn-in scaling audit
+
+Game 1.012.7 loaded **562 quest definitions** and **272 addressable visual scripts**
+in the private audit. There are **78 consumed item prices on 69 objectives** in the
+native quest dialogue data. All 69 have a matching native answer with no graph
+override of that price. The [quest-by-quest audit](verification/quest-turn-in-audit.tsv)
+records each objective's finish trigger, item prices, other dialogue requirements,
+linked graphs, and evaluation.
+
+| Dialogue item prices | Objectives | Treatment |
+| --- | ---: | --- |
+| Ordinary goods | 30 | Eligible for the optional party-size increase. |
+| Supply or inventory needs a closer check | 7 | Check early candle and bell availability, paint and factory-production unlocks, and the bag space needed for extra equipment. |
+| Story items or progression resources | 32 | Use the authored amounts for keys, documents, portal fragments, faith, and other special costs. The Sluice issues exactly three potatoes for Linda's hand-in. |
+
+The other **493 objectives** have no consumed item price in the quest dialogue
+table. Four have explicit custom answer data linked to their quest phrase or finish
+trigger. Mercenary upgrade payments are an example. Crafting, building,
+warehouse orders, showing an item, and bringing a corpse belong to separate game
+systems. Those paths require their own review if their costs are ever scaled.
+
+Eligible hand-ins include the village wheat and pottery,
+the blacksmith's boat planks, the Nun's paper and ink, Foreman steel and
+repair kits, Pardon ink, and the fisherman's fillets.
+
+### World setting
+
+Open **World settings → Party → Quest turn-in increase per extra player**.
+Choose **Off**, **25%**, **50%**, **75%**, or **100%**. The default is **Off**
+for new worlds and saves without a stored value. The amount for each eligible
+line is the base amount times `1 + increase × (players − 1)`, rounded up.
+The player count includes the connected keepers admitted to the world and
+excludes the headless server's internal player record.
+
+| Nun's writing supplies | Paper | Ink |
+| --- | ---: | ---: |
+| One player or Off | 5 | 2 |
+| Two players at +25% | 7 | 3 |
+| Two players at +50% | 8 | 3 |
+| Three players at +50% | 10 | 4 |
+| Four players at +100% | 20 | 8 |
+
+The dialogue uses one quote for the displayed quantity, availability, and
+deduction. If a settings or roster change makes that quote stale, reopen
+the dialogue before paying. Players can pool supplies by trading them to
+the player making the hand-in.
+
+The host authorizes one player to pay against an active quest, even with
+scaling Off. The game's normal answer handles the inventory debit and quest
+effects. When two players submit the same quest, the other player keeps their
+stock and receives the same shared quest progress. This applies to the 30
+eligible native prices when shared quest progress is enabled.
+
+### Reproduce the audit
+
+Build the mod and GameplayProbe in Release. Run against a private checkpoint
+with `Steam_1.dat` and `Steam_1.info`.
+
+```powershell
+.\tests\Export-QuestCosts.ps1 -Checkpoint path\to\checkpoint
+python tests/Build-QuestCostAudit.py path/to/audit/world docs/verification/quest-turn-in-audit.tsv
+```

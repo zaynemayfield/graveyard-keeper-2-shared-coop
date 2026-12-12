@@ -40,7 +40,15 @@ Start-Sleep -Milliseconds 400
 Check ((Probe 0 'world-ui|choose|World settings') -match 'chose World settings') 'Host opens World settings through Pause Co-op'
 Check ((Probe 1 'world-ui|choose|World settings') -match 'no World settings') 'Guest has no host settings button'
 Check ((Probe 1 'world-ui|choose|World rules') -match 'chose World rules') 'Guest opens the read-only world rules'
-Check ((Probe 0 'world-ui|inspect') -match '<Resources>.*<Pacing>.*<Party>.*<Player>.*<Back>.*Fish per species per spot.*<->.*<Default>.*<\+>') 'World Settings has its Back button in the tabs and a single row for fish stock'
+Check ((Probe 0 'world-ui|inspect') -match '<Resources>.*<Pacing>.*<Party>.*<Player>.*<Back>.*Fish per species per spot.*<->.*<Default \([1-9]\d*\)>.*<\+>') 'World Settings shows the numeric fish-stock default on the same row'
+Check ((Probe 0 'world-ui|inspect') -match 'Beehive refill interval \(minutes\).*<Default \(8\)>') 'The host Resources tab shows the eight-minute beehive default'
+Check ((Probe 1 'world-ui|inspect') -match 'Gathering yield \| Default \(100%\)(?: \|| pad=)') 'The guest sees the numeric gathering default in World Rules'
+Check ((Probe 0 'world-ui|choose|Player') -match 'chose Player') 'The host can open the Player tab'
+Check (Until 5 { (Probe 0 'world-ui|inspect') -match 'Inventory slots \(20\).*<Default \(20\)>' }) 'The backpack reset button names its native capacity'
+Check ((Probe 0 'world-ui|choose|Pacing') -match 'chose Pacing') 'The host can open the Pacing tab'
+Check (Until 5 { (Probe 0 'world-ui|inspect') -match 'Crop growth speed.*<Default \(100%\)>' }) 'The pacing row shows the native percentage'
+Check ((Probe 0 'world-ui|choose|Resources') -match 'chose Resources') 'The host returns to Resources'
+Check (Until 5 { (Probe 0 'world-ui|inspect') -match 'Fish per species per spot' }) 'The resource rows return'
 Check ((Probe 0 'world-ui|choose|+') -match 'chose \+') 'The host can increment fish stock from Default'
 Check (Until 5 { (Probe 1 'world-option|FishStock') -match 'FishStock=[1-9]\d*\b' }) 'The guest receives the new fish stock override'
 Check ((Probe 0 'world-ui|choose|-') -match 'chose -') 'The host can decrement fish stock toward Default'
@@ -58,6 +66,7 @@ Set-WorldOption HerbDays 1
 Set-WorldOption TreeDays 1
 Set-WorldOption StoneDays 1
 Set-WorldOption ClayDays 1
+Set-WorldOption BeehiveMinutes 2
 Set-WorldOption IronDays 1
 Set-WorldOption IronYield 6
 Set-WorldOption Yield 200

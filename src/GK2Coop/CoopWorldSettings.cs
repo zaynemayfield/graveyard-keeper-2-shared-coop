@@ -14,7 +14,8 @@ namespace GK2Coop
 {
     internal static class CoopWorldSettings
     {
-        internal const string Message = "GK2Coop.WorldSettings.v2";
+        internal const string Message = "GK2Coop.WorldSettings.v8";
+        private const int DefaultBeehiveMinutes = 8;
         internal enum Option
         {
             FishStock, FishHours, FishRefill, MushroomDays, BerryDays, HerbDays,
@@ -22,7 +23,12 @@ namespace GK2Coop
             CropSpeed, CraftSpeed, ManualSpeed, WorkEnergy,
             // Keep the old rest and story indexes so existing settings files and messages still load.
             HostRest, LeaderOnly, Teleport, SharedEconomy,
-            InventorySlots, SprintSpeed
+            InventorySlots, SprintSpeed, QuestTurnInIncrease,
+            HelpWithWork, CrewOrders, ShopStockIncrease, PartyBattleDifficulty, CrewMorgue, CrewMeals,
+            CrewAchievements, CrewAchievementRewards,
+            ProductionMilestones, ProductionSpeedBonuses, ZombieProductionBonuses,
+            ProductionTier1, ProductionTier2, ProductionTier3, ProductionTier4, ProductionTier5,
+            BeehiveMinutes
         }
 
         private static readonly int Count = Enum.GetValues(typeof(Option)).Length;
@@ -39,13 +45,30 @@ namespace GK2Coop
 
         internal static bool Hosting => enabled && NetworkManager.Singleton?.IsListening == true && NetworkManager.Singleton.IsHost;
         private static bool Online => enabled && NetworkManager.Singleton?.IsListening == true;
-        internal static string SaveFolder => CoopSaveBootstrap.TestSaveFolder ?? Application.persistentDataPath;
+        internal static string SaveFolder => CoopSaveBootstrap.SessionSaveFolder ?? Application.persistentDataPath;
         internal static string SlotName => ValidSlot(MainGame.Instance?.SaveSlotData?.slotName);
         private static string ValidSlot(string name) =>
             !string.IsNullOrEmpty(name) && name.All(c => char.IsLetterOrDigit(c) || c == '_' || c == '-') ? name : null;
         internal static string RulesPath(string slot, string extension) =>
             slot == null ? null : Path.Combine(SaveFolder, "GK2Coop", "world-rules", slot + extension);
         private static string SettingsPath => RulesPath(SlotName, ".txt");
+        internal static bool IsValidValue(Option option, int value) => value == Normalize(option, value);
+
+        internal static void ApplyServerOverrides(IReadOnlyDictionary<Option, int> settings)
+        {
+            if (settings.Count == 0) return;
+            if (!enabled || SettingsPath == null) throw new InvalidOperationException("World settings are unavailable for this save.");
+            Load();
+            var changed = (int[])local.Clone();
+            foreach (var entry in settings) changed[(int)entry.Key] = entry.Value;
+            Store(SettingsPath, changed);
+        }
+
+        private static void Store(string path, int[] changed)
+        {
+            WriteAtomic(path, string.Join(",", changed.Select(n => n.ToString(CultureInfo.InvariantCulture))));
+            local = changed;
+        }
 
         internal static void Install(Harmony harmony, ConfigFile config, ManualLogSource source)
         {
@@ -54,8 +77,8 @@ namespace GK2Coop
             for (int i = 0; i < Count; i++)
             {
                 Option option = (Option)i;
-                defaults[i] = config.Bind("World defaults", option.ToString(), 0,
-                    new ConfigDescription("0 uses the game's or co-op's default.", new AcceptableValueRange<int>(0, Limit(option))));
+                defaults[i] = config.Bind("World defaults", option.ToString(), Default(option),
+                    new ConfigDescription("Default value for worlds without saved settings.", new AcceptableValueRange<int>(0, Limit(option))));
             }
             try
             {
@@ -102,15 +125,24 @@ namespace GK2Coop
             {
                 case Option.FishStock: case Option.FishRefill: case Option.IronYield: return 40;
                 case Option.FishHours: return 168;
+                case Option.BeehiveMinutes: return 60;
                 case Option.MushroomDays: case Option.BerryDays: case Option.HerbDays:
                 case Option.IronDays: case Option.TreeDays: case Option.StoneDays: case Option.ClayDays: return 30;
                 case Option.Yield: case Option.CropSpeed: case Option.CraftSpeed: case Option.ManualSpeed: return 400;
                 case Option.WorkEnergy: return 200;
                 case Option.InventorySlots: return 80;
                 case Option.SprintSpeed: return 300;
+                case Option.QuestTurnInIncrease: case Option.ShopStockIncrease: return 100;
+                case Option.ProductionTier1: case Option.ProductionTier2: case Option.ProductionTier3:
+                case Option.ProductionTier4: case Option.ProductionTier5: return 500;
+                case Option.HelpWithWork: case Option.CrewOrders: case Option.PartyBattleDifficulty:
+                case Option.CrewMorgue: case Option.CrewMeals: case Option.CrewAchievements: case Option.CrewAchievementRewards:
+                case Option.ProductionMilestones: case Option.ProductionSpeedBonuses: case Option.ZombieProductionBonuses: return 1;
                 default: return 2;
             }
         }
+
+        internal static int Default(Option option) => CoopProductionMilestones.Tiers.FirstOrDefault(tier => tier.Setting == option).Default;
 
         private static void Load()
         {
@@ -119,22 +151,31 @@ namespace GK2Coop
             if (loaded == null || loaded == world && local != null && loadedSlot == slot) return;
             world = loaded;
             loadedSlot = slot;
-            local = defaults.Select(entry => entry.Value).ToArray();
             try
             {
-                string path = SettingsPath;
-                if (path == null || !File.Exists(path)) return;
-                var parts = File.ReadAllText(path).Split(',');
-                for (int i = 0; i < Math.Min(Count, parts.Length); i++)
-                    if (int.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out int n))
-                        local[i] = Normalize((Option)i, n);
+                local = ReadRules(SettingsPath);
             }
-            catch (Exception ex) { log.LogWarning("Could not load world settings: " + Plugin.Unwrap(ex).Message); }
+            catch (Exception ex)
+            {
+                local = ReadRules(null);
+                log.LogWarning("Could not load world settings: " + Plugin.Unwrap(ex).Message);
+            }
+        }
+
+        internal static int[] ReadRules(string path)
+        {
+            var values = defaults.Select((entry, index) => Normalize((Option)index, entry.Value)).ToArray();
+            if (path == null || !File.Exists(path)) return values;
+            var parts = File.ReadAllText(path).Split(',');
+            for (int i = 0; i < Math.Min(Count, parts.Length); i++)
+                if (int.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out int n))
+                    values[i] = Normalize((Option)i, n);
+            return values;
         }
 
         internal static int Value(Option option, bool lobby = false)
         {
-            if (lobby) return defaults?[(int)option].Value ?? 0;
+            if (lobby) return Normalize(option, defaults?[(int)option].Value ?? 0);
             if (Hosting)
             {
                 Load();
@@ -143,12 +184,13 @@ namespace GK2Coop
             return Online ? remote?[(int)option] ?? 0 : 0;
         }
 
-        internal static int ResourceBaseline(Option option, bool lobby)
+        internal static int ResourceBaseline(Option option, bool lobby, int[] serverRules = null)
         {
             // Zero restores native behavior. A category without a fixed game-wide timer starts
             // at zero for editing, so the first increment sets a one-day co-op timer.
             switch (option)
             {
+                case Option.BeehiveMinutes: return DefaultBeehiveMinutes;
                 case Option.Yield: return 100;
                 case Option.FishStock:
                 case Option.FishHours:
@@ -158,14 +200,15 @@ namespace GK2Coop
                     break;
                 default: return 0;
             }
-            int capacity = Value(Option.FishStock, lobby);
+            int Read(Option key) => serverRules != null ? serverRules[(int)key] : Value(key, lobby);
+            int capacity = Read(Option.FishStock);
             switch (option)
             {
                 case Option.FishStock: return nativeFishStock;
-                case Option.FishHours: return capacity > 0 || Value(Option.FishRefill, lobby) > 0 ? customFishHours : nativeFishHours;
+                case Option.FishHours: return capacity > 0 || Read(Option.FishRefill) > 0 ? customFishHours : nativeFishHours;
                 case Option.FishRefill:
                     if (capacity > 0) return capacity;
-                    return Value(Option.FishHours, lobby) > 0 ? nativeFishStock : 1;
+                    return Read(Option.FishHours) > 0 ? nativeFishStock : 1;
                 default: return nativeIronYield;
             }
         }
@@ -248,8 +291,7 @@ namespace GK2Coop
             changed[(int)option] = value;
             try
             {
-                WriteAtomic(path, string.Join(",", changed.Select(n => n.ToString(CultureInfo.InvariantCulture))));
-                local = changed;
+                Store(path, changed);
             }
             catch (Exception ex)
             {
@@ -258,6 +300,7 @@ namespace GK2Coop
                 return false;
             }
             Broadcast();
+            if (option == Option.LeaderOnly) CoopPartyRules.BroadcastRules();
             return true;
         }
 
@@ -314,8 +357,13 @@ namespace GK2Coop
         private static int Normalize(Option option, int value)
         {
             if (option == Option.SprintSpeed && value > 0 && value < 100) return 0;
+            if ((option == Option.QuestTurnInIncrease || option == Option.ShopStockIncrease) &&
+                (value < 0 || value > 100 || value % 25 != 0)) return 0;
             return Mathf.Clamp(value, 0, Limit(option));
         }
+
+        internal static int IncreasePerExtraPlayer(Option option) =>
+            Value(option) * Math.Max(0, CoopSession.PlayingIds.Length - 1);
 
         internal static float Factor(Option option)
         {
@@ -330,20 +378,30 @@ namespace GK2Coop
 
         private static void TimedWork(CraftComponent __instance, ref float deltaTime)
         {
-            if (!Online || !__instance.IsAutoCraftable) return;
+            if (!Online || !__instance.IsAutoCraftable || __instance.CurrentCraftElement == null) return;
+            if (__instance.CurrentCraftElement.CraftId == "honey_home_respawn")
+            {
+                // Both new and existing hives already have a native refill job. Scale its clock
+                // in place so a setting change keeps the progress the hive has already made.
+                int minutes = Value(Option.BeehiveMinutes);
+                if (minutes > 0) deltaTime *= (float)DefaultBeehiveMinutes / minutes;
+                return;
+            }
             if (__instance.CurrentCraftElement.ParamsData.craftParamsType == CraftParamsData.CraftParamsType.GardenGrowing)
                 deltaTime *= Factor(Option.CropSpeed);
             else if (IsProductionRecipe(__instance))
                 deltaTime *= Factor(Option.CraftSpeed);
+            deltaTime *= CoopProductionMilestones.TimedFactor(__instance);
         }
 
         private static void ManualWork(CraftComponent __instance, ref int deltaTicks)
         {
             if (Online && deltaTicks > 0 && __instance.IsManualActualCraftable && IsProductionRecipe(__instance))
                 deltaTicks = Math.Max(1, Mathf.RoundToInt(deltaTicks * Factor(Option.ManualSpeed)));
+            deltaTicks = CoopProductionMilestones.ManualTicks(__instance, deltaTicks);
         }
 
-        private static bool IsProductionRecipe(CraftComponent component) =>
+        internal static bool IsProductionRecipe(CraftComponent component) =>
             component.CurrentCraftElement?.Def is CraftDef recipe &&
             !recipe.isStarCraft && !recipe.isAutopsyCraft && !recipe.isObjDestroyCraft &&
             string.IsNullOrEmpty(recipe.replaceWgoId) && recipe.outputItems?.HasOutputItems == true;

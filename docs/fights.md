@@ -59,6 +59,11 @@ battle, and the host runs its enemies and accepts the shared result.
   The host advances the result and controls the party's exit, including the
   final stage and the victory return point. Guest target copies are cleared
   before cleanup.
+- **Optional arena scaling.** With **Battle difficulty by participants** on,
+  selected later Sewer Arena rounds let guests choose **Join battle** or
+  **Stay here** in the Co-op menu. The host locks the list of arrived fighters
+  when the waves start. Each fighter after the first adds 25% to enemy health.
+  A keeper who stays behind can continue outside the arena.
 - **Battle unit removal.** The host reliably sends the identities of the combat
   units it removes. A guest ignores older movement updates for those units.
   This covers enemy waves and allied fighters. Permanent defenses follow the
@@ -69,7 +74,7 @@ battle, and the host runs its enemies and accepts the shared result.
 
 ## Files and messages
 
-- [CoopPartyCombat.cs](../src/GK2Coop/CoopPartyCombat.cs) runs party combat and [squad banners](../src/GK2Coop/CoopBattleRallies.cs) through `GK2Coop.PartyCombat.v9`.
+- [CoopPartyCombat.cs](../src/GK2Coop/CoopPartyCombat.cs) runs party combat and [squad banners](../src/GK2Coop/CoopBattleRallies.cs) through `GK2Coop.PartyCombat.v10`.
 - [CoopFightSync.cs](../src/GK2Coop/CoopFightSync.cs) sends arena stage changes through `GK2Coop.FightLevel.v1`.
 - [CoopFightWatch.cs](../src/GK2Coop/CoopFightWatch.cs) publishes host battle notices through `GK2Coop.FightWatch.v1`.
 - [CoopMercenarySync.cs](../src/GK2Coop/CoopMercenarySync.cs) shares contracts and barracks slots through `GK2Coop.Mercenary.v2`. [CoopZombieSync.cs](../src/GK2Coop/CoopZombieSync.cs) shares the deployed roster's original fighters.

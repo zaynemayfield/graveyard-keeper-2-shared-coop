@@ -15,14 +15,33 @@ namespace GK2Coop
     internal static class CoopPartyTools
     {
         internal const string Message = "GK2Coop.PartyTools.v1";
-        private const byte Presence = 0, Travel = 1, Land = 2, Denied = 3;
+        private const byte Presence = 0, Travel = 1, Land = 2, Denied = 3, Regroup = 4;
+        private const float RegroupWaitSeconds = 60f;
         private sealed class Spot { internal string Scene, Preset, Zone; internal Vector3 Position; internal bool Busy; internal float At; }
         private static ManualLogSource log;
         private static float nextPresence;
+        private static Spot pendingRegroup;
         private static readonly Dictionary<ulong, Spot> spots = new Dictionary<ulong, Spot>();
         private static readonly Dictionary<MapPageWidget, Dictionary<ulong, RectTransform>> maps = new Dictionary<MapPageWidget, Dictionary<ulong, RectTransform>>();
         internal static bool AllowPlayerTeleport = true;
         internal static bool HasPresence(ulong id) => spots.TryGetValue(id, out Spot spot) && Time.unscaledTime - spot.At < 5f;
+        internal static bool TryRecoveryLocation(ulong id, out string scene, out Vector3 position, out string preset)
+        {
+            if (id == NetworkManager.Singleton?.LocalClientId)
+            {
+                Spot here = Here();
+                scene = here?.Scene;
+                position = here?.Position ?? default;
+                preset = here?.Preset;
+                return here != null && !here.Busy && position.sqrMagnitude <= 1e12f;
+            }
+            preset = null;
+            if (!CoopSceneSync.TryGetLocation(id, out scene, out position) ||
+                !spots.TryGetValue(id, out var spot) || spot.Scene != scene || spot.Busy ||
+                Time.unscaledTime - spot.At >= 5f || !(position.sqrMagnitude <= 1e12f)) return false;
+            preset = spot.Preset;
+            return true;
+        }
         internal static void Init(ManualLogSource source) { log = source; }
         internal static void Install(Harmony harmony)
         {
@@ -31,7 +50,7 @@ namespace GK2Coop
         }
         internal static void Reset()
         {
-            spots.Clear(); nextPresence = 0;
+            spots.Clear(); nextPresence = 0; pendingRegroup = null;
             foreach (var group in maps.Values) foreach (var icon in group.Values) if (icon != null) UnityEngine.Object.Destroy(icon.gameObject);
             maps.Clear();
         }
@@ -54,7 +73,9 @@ namespace GK2Coop
         internal static void Tick()
         {
             var net = NetworkManager.Singleton;
-            if (net?.IsListening != true || (!net.IsHost && !net.IsConnectedClient) || Time.unscaledTime < nextPresence) return;
+            if (net?.IsListening != true || (!net.IsHost && !net.IsConnectedClient)) return;
+            if (pendingRegroup != null) TryRegroup();
+            if (Time.unscaledTime < nextPresence) return;
             Spot here = Here();
             if (here == null) return;
             nextPresence = Time.unscaledTime + 1f;
@@ -91,7 +112,7 @@ namespace GK2Coop
         private static void ApproveTravel(ulong sender, ulong mover, ulong target)
         {
             var net = NetworkManager.Singleton;
-            if ((sender != net.LocalClientId && (mover != sender || !CoopWorldSettings.Rule(CoopWorldSettings.Option.Teleport, AllowPlayerTeleport))) || !CoopSession.MemberIds.Contains(mover) || !CoopSession.MemberIds.Contains(target)) { RejectTravel(sender); return; }
+            if ((sender != net.LocalClientId && (mover != sender || !CoopWorldSettings.Rule(CoopWorldSettings.Option.Teleport, AllowPlayerTeleport))) || !CoopSession.PlayingIds.Contains(mover) || !CoopSession.PlayingIds.Contains(target)) { RejectTravel(sender); return; }
             Spot destination = target == net.LocalClientId ? Here() : spots.TryGetValue(target, out Spot found) ? found : null;
             Spot origin = mover == net.LocalClientId ? Here() : spots.TryGetValue(mover, out Spot current) ? current : null;
             if (origin == null || destination == null || origin.Busy || destination.Busy || Time.unscaledTime - destination.At > 5f) { RejectTravel(sender); return; }
@@ -111,6 +132,56 @@ namespace GK2Coop
             if (here == null || here.Busy) return;
             GameSceneData scene = MainGame.Instance.GameSave.worldData.GetGameSceneDataById(spot.Scene);
             if (scene != null) PlayerController.Teleport(new CoopSceneShare.PositionTeleport(scene, spot.Position + new Vector3(0.5f, 0, 0), spot.Preset, null));
+        }
+        internal static bool RegroupAt(string scene, string preset, Vector3 position)
+        {
+            var net = NetworkManager.Singleton;
+            if (net?.IsHost != true || !net.IsListening) return false;
+            ulong[] guests = CoopSession.PlayingIds.Where(id => id != net.LocalClientId && net.ConnectedClientsIds.Contains(id)).ToArray();
+            var destination = new Spot { Scene = scene, Preset = preset ?? "indoor", Zone = string.Empty, Position = position };
+            foreach (ulong guest in guests)
+            {
+                using (var writer = new FastBufferWriter(512, Allocator.Temp))
+                {
+                    WriteSpot(writer, Regroup, guest, destination);
+                    net.CustomMessagingManager.SendNamedMessage(Message, guest, writer, NetworkDelivery.ReliableSequenced);
+                }
+            }
+            if (!CoopDedicatedHost.Enabled && guests.Length > 0)
+            {
+                destination.At = Time.unscaledTime;
+                pendingRegroup = destination;
+            }
+            return guests.Length > 0;
+        }
+
+        private static void TryRegroup()
+        {
+            Spot destination = pendingRegroup;
+            if (Time.unscaledTime - destination.At > RegroupWaitSeconds)
+            {
+                pendingRegroup = null;
+                CoopStatus.Announce(L.T("Regroup expired while you were busy."));
+                return;
+            }
+            Spot here = Here();
+            var player = MainGame.PlayerController;
+            if (here == null || here.Busy || CoopSleepSync.InPartyBed || CoopSceneShare.ReplayTransitionPending ||
+                MainGame.Instance?.gameState != MainGame.GameState.InGame ||
+                !player.IsControlEnabledByType(TakenControlType.ByFlow) ||
+                !player.IsControlEnabledByType(TakenControlType.ByTeleport)) return;
+
+            var scene = MainGame.Instance.GameSave.worldData.GetGameSceneDataById(destination.Scene);
+            if (scene == null || here.Scene == destination.Scene && (here.Position - destination.Position).sqrMagnitude < 0.25f)
+            {
+                pendingRegroup = null;
+                return;
+            }
+            if (PlayerController.Teleport(new CoopSceneShare.PositionTeleport(scene, destination.Position, destination.Preset, null)))
+            {
+                pendingRegroup = null;
+                CoopStatus.Announce(L.T("Regrouping at the end of the scene."));
+            }
         }
         internal static void Unstuck()
         {
@@ -132,6 +203,16 @@ namespace GK2Coop
                 if (float.IsNaN(position.sqrMagnitude) || float.IsInfinity(position.sqrMagnitude) || position.sqrMagnitude > 1e12f) return;
                 var spot = new Spot { Scene = scene.ToString(), Preset = preset.ToString(), Zone = zone.ToString(), Position = position, Busy = busy, At = Time.unscaledTime };
                 if (kind == Land) { if (!net.IsHost && id == net.LocalClientId) LandAt(spot); return; }
+                if (kind == Regroup)
+                {
+                    if (!net.IsHost && id == net.LocalClientId)
+                    {
+                        pendingRegroup = spot;
+                        TryRegroup();
+                        if (pendingRegroup != null) CoopStatus.Announce(L.T("You’ll regroup when your current scene, fight or rest ends."));
+                    }
+                    return;
+                }
                 if (kind != Presence) return;
                 if (net.IsHost) id = sender;
                 if (!CoopSession.MemberIds.Contains(id)) return;
@@ -148,9 +229,10 @@ namespace GK2Coop
             var map = CoopDiagnostics.GetMember(__instance, "mapRect") as RectTransform;
             if (template == null || map == null) return;
             if (!maps.TryGetValue(__instance, out var icons)) maps[__instance] = icons = new Dictionary<ulong, RectTransform>();
-            foreach (ulong id in icons.Keys.Where(id => !CoopSession.MemberIds.Contains(id)).ToArray()) { if (icons[id] != null) UnityEngine.Object.Destroy(icons[id].gameObject); icons.Remove(id); }
+            var players = CoopSession.PlayingIds;
+            foreach (ulong id in icons.Keys.Where(id => !players.Contains(id)).ToArray()) { if (icons[id] != null) UnityEngine.Object.Destroy(icons[id].gameObject); icons.Remove(id); }
             var nameBounds = new List<Rect>();
-            foreach (ulong id in CoopSession.MemberIds.Where(id => id != net.LocalClientId))
+            foreach (ulong id in players.Where(id => id != net.LocalClientId))
             {
                 if (!spots.TryGetValue(id, out Spot spot)) continue;
                 if (!icons.TryGetValue(id, out RectTransform icon) || icon == null)

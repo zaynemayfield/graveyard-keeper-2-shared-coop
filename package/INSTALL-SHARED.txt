@@ -23,12 +23,16 @@ ready, use F10 to invite a Steam friend. For LAN, share the IP address and
 port shown on the Host tab. Guests open Join a game > Join by LAN, enter
 those values, and choose Join to copy the host's world.
 
+To host a Windows headless world, open Co-op and select Dedicated server.
+See docs/headless-server.md for the menu, operator access, and unattended startup.
+
 SAVE, UPDATE, AND UNINSTALL
 
 Pause > Co-op > World on the host includes Save world and Save and quit. Save files
 are in AppData/LocalLow/Lazy Bear Games/Graveyard Keeper 2 under your Windows
 user profile. Back up important saves before an update. Close the game and
-extract the updated ZIP into the same folder. Update all players together.
+extract the updated ZIP into the game folder. Keep your existing GK2Server.cfg
+if you customized it. Update the host or dedicated server and all guests together.
 To uninstall, close the game and remove BepInEx/plugins/GK2SharedCoop.
 
 SUPPORT

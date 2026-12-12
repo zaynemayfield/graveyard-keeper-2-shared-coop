@@ -14,6 +14,9 @@ function Get-TechBalance([int]$peer) {
 }
 
 $initial = @(Get-TechBalance 0)
+if ($env:GK2COOP_TEST_TRACE_HUD -eq '1') {
+    foreach ($peer in 0,1) { Probe $peer 'notification-hud|reset' | Out-Null }
+}
 Probe 1 'tech-drop-spawn|2|3|4' | Out-Null
 Start-Sleep -Seconds 3
 $spawned = @(Get-TechDrops 0)
@@ -38,6 +41,26 @@ Start-Sleep -Seconds 5
 $expected = @($initial[0] + 2; $initial[1] + 3; $initial[2] + 4) -join ','
 Check (((Get-TechBalance 0) -join ',') -eq $expected -and ((Get-TechBalance 1) -join ',') -eq $expected) 'Host, guest and contested pickups credit the shared balance exactly once'
 Check (@(Get-TechDrops 0).Count -eq 0 -and @(Get-TechDrops 1).Count -eq 0) 'Collected orbs disappear for both players'
+if ($env:GK2COOP_TEST_TRACE_HUD -eq '1') {
+    foreach ($peer in 0,1) {
+        Check ((Probe $peer 'notification-hud|trace') -notmatch '(?m)^NOTICE UIMoneyChangedNotification money=0\b') "Peer $peer has no zero-coin notice when the colored points are collected"
+    }
+    Probe 1 'notification-hud|coins|0' | Out-Null
+    Check ((Probe 1 'notification-hud|trace') -notmatch '(?m)^NOTICE UIMoneyChangedNotification money=0\b') 'A native zero-coin update is ignored'
+    Probe 1 'notification-hud|coins|5' | Out-Null
+    Check ((Probe 1 'notification-hud|state') -match '(?m)^NOTICE UIMoneyChangedNotification money=5 .*blankText=False') 'A real coin update still renders its amount'
+    Start-Sleep -Seconds 5
+    foreach ($item in 'flitch','nails_bronze','bronze_scrap') {
+        $drop = [regex]::Match((Probe 0 "spawn|$item|2"), 'SPAWN ([0-9a-f-]+)').Groups[1].Value
+        Start-Sleep -Milliseconds 650
+        Probe 1 "collect|$drop" | Out-Null
+    }
+    $notices = Probe 1 'notification-hud|state'
+    foreach ($item in 'flitch','nails_bronze','bronze_scrap') {
+        Check ($notices -match "(?m)^NOTICE UIItemAddNotification item=$item count=2 .*blankText=False") "$item still has a named pickup row and quantity"
+    }
+    Probe 1 "screenshot|$(Join-Path $evidence 'notification-hud.png')" | Out-Null
+}
 
 $fixture = Probe 0 'repair-fixture|mushroom_brown_01'
 $mushroom = [regex]::Match($fixture, 'REPAIR ([0-9a-f-]+)').Groups[1].Value

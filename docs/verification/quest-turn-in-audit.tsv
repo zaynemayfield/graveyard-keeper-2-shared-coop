@@ -1,0 +1,563 @@
+Quest ID	Native finish	Dialogue item price	Other dialogue requirements	Dialogue sources	Status	Reason
+0_fairy_find_out	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+0_tut_craft_start	FirstCloseCraftWindow:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+0_tut_farm_start	BuildBuilding:garden_empty_place				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+0_tut_resurrect_start	CraftFinish:repair_power_switch_table_broken				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+0_tut_squads_start	PlayerTeleportAfterFadeOut:tp_RT_town_guard_barracks_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+0_tut_take_wood_start	AddOverhead:wood				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+100_village_swamp_faith	MultiAnswerSay:100_village_swamp_faith_1	faith ×100		WGODataScripts/npc_head_of_the_village_mask.asset	Keep original price	Faith is a progression resource even though it is stored as an item.
+100_village_swamp_goddess	CustomInteraction:npc_goddess_statue:100_village_swamp_red_eye_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+100_village_swamp_leave	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+100_village_swamp_ritual	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+101_workshop_calculations_ask	MultiAnswerSay:101_workshop_calculations_1		Lock GameResAtom npc_workshop_foreman_REP ×60	WGODataScripts/npc_workshop_foreman.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+102_town_captain_beer	MultiAnswerSay:102_town_captain_beer_1	beer ×2		WGODataScripts/npc_captain.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+102_town_captain_faith	SpeechSaid:102_town_captain_faith_4				No native item price	No consumed item is declared on this objective's native quest dialogue.
+102_town_captain_meet	CustomInteraction:npc_captain:102_town_captain_meet_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+103_workshop_steel_give	MultiAnswerSay:103_workshop_steel_1	ingot_steel ×3		WGODataScripts/npc_workshop_foreman.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+104_workshop_industrial_show	MultiAnswerSay:104_workshop_industrial_1		Lock GameResAtom wz_conveyor ×20	WGODataScripts/npc_workshop_foreman.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+105_guards_armor_give	MultiAnswerSay:105_guards_armor_1	armor_3 ×5		WGODataScripts/npc_head_of_the_guards.asset	Review supply or capacity	Crafted equipment in separate slots. Check gear progression and the eight-player inventory burden.
+106_foundry_meeting_enter	FightWon:fight_C0_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+106_foundry_meeting_portal	MultiAnswerSay:106_foundry_meeting_portal_1			GlobalScripts/Event_106_Foundry_Meeting.asset, WGODataScripts/npc_bishop.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+106_foundry_meeting_steel	MultiAnswerSay:106_foundry_meeting_steel_1			GlobalScripts/Event_106_Foundry_Meeting.asset, WGODataScripts/npc_bishop.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+107_astrologer_likes_give	MultiAnswerSay:107_astrologer_likes_1		Lock GameResAtom happiness ×100	WGODataScripts/npc_astrologer.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+108_astrologer_pieces_second	MultiAnswerSay:108_astrologer_pieces_1			WGODataScripts/npc_astrologer.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+108_astrologer_pieces_second_get	SpeechSaid:108_astrologer_pieces_7				No native item price	No consumed item is declared on this objective's native quest dialogue.
+109_crossroad_magnificent_church	MultiAnswerSay:109_crossroad_magnificent_1		Lock GameResAtom wz_church ×50	WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+10_village_food_samples	MultiAnswerSay:10_village_food_samples_0	wheat ×5		WGODataScripts/npc_herm.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+110_town_cheese_drop	SpeechSaid:110_town_cheese_find_18				No native item price	No consumed item is declared on this objective's native quest dialogue.
+110_town_cheese_end	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+110_town_cheese_find	PlayerEnterGDZone:GDZone_Town_Cheese				No native item price	No consumed item is declared on this objective's native quest dialogue.
+110_town_cheese_look	PlayerTeleport:tp_RT_port_tavern_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+111_base_dig_red_eye	CustomFlowTrigger:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+111_base_dig_sleep	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+112_linda_wealth_orders	MultiAnswerSay:112_linda_wealth_1		Lock GameResAtom wz_town ×100	WGODataScripts/npc_tavern_owner.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+113_sewers_god_enter	MultiAnswerSay:113_sewers_god_red_eye		Lock Item red_eye ×1	WGODataScripts/cheese_cellar_door.asset	Other item requirement	The native answer checks possession. It has no item charge.
+113_sewers_god_eye_give	MultiAnswerSay:113_sewers_god_give_eye_1	red_eye ×1		GlobalScripts/Event_113_Sewers_God.asset	Keep original price	At least one consumed item is marked as a quest item.
+113_sewers_god_eye_keep	MultiAnswerSay:113_sewers_god_keep_eye_1			GlobalScripts/Event_113_Sewers_God.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+114_base_god_ceremony	CloseUIWindow:UIPrayReportWindow				No native item price	No consumed item is declared on this objective's native quest dialogue.
+115_linda_dawn_ask	PlayerEnterGDZone:GDZone_Port_Tavern				No native item price	No consumed item is declared on this objective's native quest dialogue.
+115_linda_dawn_exit	PlayerTeleportAfterFadeOut:tp_RT_port_tavern_enter				No native item price	No consumed item is declared on this objective's native quest dialogue.
+116_base_attic_build	BuildBuilding:home_attic				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+116_base_attic_exit	PlayerTeleportAfterFadeOut:ladder_home_first_floor				No native item price	No consumed item is declared on this objective's native quest dialogue.
+117_crossroad_calm_ask	PlayerTeleportAfterFadeOut:tp_RT_nun_home_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+118_astrologer_project_ask	PlayerEnterGDZone:GDZone_Astrologer_Project				No native item price	No consumed item is declared on this objective's native quest dialogue.
+119_pre_B1_fights_before	MultiAnswerSay:119_pre-B1-fights_pre_1			WGODataScripts/battle_camp_multifight.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+119_pre_B1_fights_herbert	MultiAnswerSay:119_pre-B1-fights_herbert_1			WGODataScripts/npc_head_of_the_guards.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+119_pre_B1_fights_win	FightWon:fight_B1_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+11_guards_morale_graveyard	MultiAnswerSay:11_guards_morale_graveyard_1		Lock GameResAtom wz_graveyard ×10	WGODataScripts/npc_head_of_the_guards.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+120_pre_B2_2_fights_win	FightWon:fight_B2_2				No native item price	No consumed item is declared on this objective's native quest dialogue.
+120_pre_B2_fights_before	CustomInteraction:battle_camp_town_4:120_pre-B2-fights_pre_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+120_pre_B2_fights_herbert	MultiAnswerSay:120_pre-B2-fights_herbert_1			WGODataScripts/npc_head_of_the_guards.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+120_pre_B2_fights_win	FightWon:fight_B2_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+120_pre_C0_fights_before	CustomInteraction:battle_camp_multifight_sewer:120_pre-C0-fights_pre_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+120_pre_C0_fights_win	FightWon:fight_C0_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+121_pre_B3_2_fights_win	FightWon:fight_B3_2				No native item price	No consumed item is declared on this objective's native quest dialogue.
+121_pre_B3_fights_before	MultiAnswerSay:121_pre-B3-fights_pre_1			WGODataScripts/battle_camp_multifight.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+121_pre_B3_fights_herbert	MultiAnswerSay:121_pre-B3-fights_herbert_1			WGODataScripts/npc_head_of_the_guards.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+121_pre_B3_fights_win	FightWon:fight_B3_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+122_pre_B5_fights_before	MultiAnswerSay:122_pre-B5-fights_pre_1			WGODataScripts/battle_camp_multifight.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+122_pre_B5_fights_win	FightWon:fight_B5_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+123_basement_factory_clean	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+123_basement_factory_clean_1	CraftFinish:basement_blockage_home_01				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+123_basement_factory_clean_2	CraftFinish:basement_blockage_home_02				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+123_basement_factory_clean_3	CraftFinish:basement_blockage_vineyard_02				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+123_basement_factory_clean_4	CraftFinish:basement_blockage_well_02				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+123_basement_factory_clean_5	CraftFinish:basement_blockage_mine				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+123_basement_factory_find	PlayerEnterGDZone:GDZone_Basement_Factory				No native item price	No consumed item is declared on this objective's native quest dialogue.
+123_basement_factory_finish	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+123_basement_factory_mine	PlayerEnterGDZone:GDZone_Basement_Factory_Mine				No native item price	No consumed item is declared on this objective's native quest dialogue.
+123_basement_factory_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+124_village_money_chest	SpeechSaid:124_village_money_chest_4				No native item price	No consumed item is declared on this objective's native quest dialogue.
+124_village_money_januarius	MultiAnswerSay:124_village_money_januarius_1			WGODataScripts/npc_head_of_the_village.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+124_village_money_money	MultiAnswerSay:124_village_money_stamp_1	printed_money ×20		WGODataScripts/npc_head_of_the_village.asset	Keep original price	At least one consumed item is marked as a quest item.
+124_village_money_money_stamp	SpeechSaid:124_village_money_stamp_3				No native item price	No consumed item is declared on this objective's native quest dialogue.
+124_village_money_printed	MultiAnswerSay:124_village_money_chest_1	printed_money_signed ×10		WGODataScripts/npc_heffry.asset, WGODataScripts/npc_jeffry.asset	Keep original price	At least one consumed item is marked as a quest item.
+124_village_money_twin	MultiAnswerSay:124_village_money_twins_1			WGODataScripts/npc_heffry.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+125_astrologer_third_ask	MultiAnswerSay:125_astrologer_third_1			WGODataScripts/npc_warehouse_manager.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+125_astrologer_third_buy	MultiAnswerSay:125_astrologer_third_buy_1		Day Day day_lust, Price GameResAtom money ×10000	WGODataScripts/npc_warehouse_manager.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+125_astrologer_third_fourth_install	MultiAnswerSay:insert_portal_stone_envy	portal_stone_envy ×1		WGODataScripts/portal_builder.asset	Keep original price	At least one consumed item is marked as a quest item.
+125_astrologer_third_fourth_sluise	WgoDead:debris_fragment_sluise				No native item price	No consumed item is declared on this objective's native quest dialogue.
+125_astrologer_third_install	MultiAnswerSay:insert_portal_stone_lust	portal_stone_lust ×1		WGODataScripts/portal_builder.asset	Keep original price	At least one consumed item is marked as a quest item.
+126_pre-C1-fights_approach	PlayerEnterGDZone:GDZone_Pre_C1_Fight				No native item price	No consumed item is declared on this objective's native quest dialogue.
+127_palace_battle_lose	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+127_palace_battle_retreat	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+127_palace_battle_start	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+127_palace_battle_win	FightWon:fight_C1_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+128_foundry_wine_bring	MultiAnswerSay:128_foundry_wine_give_1	grape_wine:3 ×2		WGODataScripts/npc_bathhouse_monk.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+128_foundry_wine_meet	CustomInteraction:npc_bathhouse_monk_01:128_foundry_wine_monk_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+129_palace_keeper_meet	SpeechSaid:129_palace_keeper_15				No native item price	No consumed item is declared on this objective's native quest dialogue.
+12_village_boat_brothers	MultiAnswerSay:12_village_boat_brothers_1		Lock GameResAtom village_REP ×10	WGODataScripts/npc_heffry.asset, WGODataScripts/npc_jeffry.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+12_village_boat_left	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+12_village_boat_ready	MultiAnswerSay:12_village_boat_finally_1			WGODataScripts/npc_workshop_foreman.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+12_village_boat_tools	MultiAnswerSay:12_village_boat_tools_1	axe_1 ×1, hammer_1 ×1		WGODataScripts/npc_workshop_foreman.asset	Review supply or capacity	Starter equipment gate. Verify when duplicate tools become obtainable.
+12_village_boat_wood	MultiAnswerSay:12_village_boat_wood_1	wooden_plank ×5		WGODataScripts/npc_workshop_foreman.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+130_town_wishes_exit	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+130_town_wishes_portal	MultiAnswerSay:insert_portal_stone_greed	portal_stone_greed ×1		WGODataScripts/portal_builder.asset	Keep original price	At least one consumed item is marked as a quest item.
+130_town_wishes_tower	CustomFlowTrigger:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+132_history_apocalypsis_larry	PlayerTeleportAfterFadeOut:tp_RT_home_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+132_history_apocalypsis_sleep	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+133_history_god_larry	PlayerTeleportAfterFadeOut:tp_RT_home_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+133_history_god_sleep	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+133_history_god_sleep_2	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+133_history_god_sleep_3	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+133_history_god_sleep_4	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+134_history_keeper_beer	MultiAnswerSay:134_history_keeper_donkey_1	beer ×2		WGODataScripts/npc_larry.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+134_history_keeper_beer_sleep	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+134_history_keeper_larry	PlayerTeleportAfterFadeOut:tp_RT_home_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+134_history_keeper_sleep	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+134_history_keeper_sleep_2	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+134_history_keeper_sleep_3	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+134_history_keeper_sleep_4	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+134_history_keeper_story	PlayerTeleportAfterFadeOut:tp_RT_home_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+135_town_fisher_fish_good	MultiAnswerSay:135_town_fisher_good_decent_1	fillet_fish_river ×5		WGODataScripts/npc_fisherman.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+135_town_fisher_fish_myst	MultiAnswerSay:135_town_fisher_good_myst_1	fillet_fish_myst ×5		WGODataScripts/npc_fisherman.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+135_town_fisher_fish_sea	MultiAnswerSay:135_town_fisher_good_sea_1	fillet_fish_sea ×5		WGODataScripts/npc_fisherman.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+135_town_fisher_meet	MultiAnswerSay:135_town_fisher_good_meet_1			WGODataScripts/npc_fisherman.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+136_guards_discount_ask	MultiAnswerSay:136_guards_discount_ask_1			WGODataScripts/npc_mercenary.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+136_guards_discount_discount	MultiAnswerSay:136_guards_discount_discount_1			WGODataScripts/npc_mercenary.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+136_guards_discount_wine	MultiAnswerSay:136_guards_discount_wine_1	grape_wine:3 ×3		WGODataScripts/npc_mercenary.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+137_base_resurrection_donkey	DonkeyMorgue:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+137_base_resurrection_donkey_complete	WgoGoToFinished:npc_donkey				No native item price	No consumed item is declared on this objective's native quest dialogue.
+137_base_resurrection_home	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+137_base_resurrection_lab	CraftFinish:open_basement_resurrection_door				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+137_base_resurrection_lab_after	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+137_base_resurrection_lab_chest	CloseUIWindow:UIChestWindow				No native item price	No consumed item is declared on this objective's native quest dialogue.
+137_base_resurrection_lab_leave	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+138_base_garden_dungeon	PlayerTeleportAfterFadeOut:tp_RT_home_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+138_base_garden_garden	PlayerEnterGDZone:GDZone_Base_Garden				No native item price	No consumed item is declared on this objective's native quest dialogue.
+138_base_garden_pottery	CloseUIWindow:UIBuildingWindow				No native item price	No consumed item is declared on this objective's native quest dialogue.
+138_base_garden_sand	CloseUIWindow:UIBuildingWindow				No native item price	No consumed item is declared on this objective's native quest dialogue.
+139_town_homobonus_bottle	MultiAnswerSay:139_town_homobonus_16	bottle_empty ×10		WGODataScripts/npc_homobonus.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+139_town_homobonus_meet	CustomInteraction:npc_homobonus:139_town_homobonus_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+13_village_fairy_ask	MultiAnswerSay:13_village_fairy_jully_1		Lock GameResAtom village_REP ×10	WGODataScripts/npc_head_of_the_village_mask.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+140_town_homobonusus_faith	MultiAnswerSay:140_town_homobonusus_14			WGODataScripts/npc_homobonus.asset (Flow_AnswerData)	Scripted answer	The graph supplies answer data. Review this route independently of the quest price table.
+140_town_homobonusus_speak	CustomInteraction:npc_homobonus:140_town_homobonusus_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+141_town_porters_order	PlayerEnterGDZone:GDZone_Town_Porters				No native item price	No consumed item is declared on this objective's native quest dialogue.
+142_foundry_zombie_power	MultiAnswerSay:142_foundry_zombie_1	zombie_power ×3		GlobalScripts/Event_106_Foundry_Meeting.asset, WGODataScripts/npc_bishop.asset	Review supply or capacity	Factory-produced power. Verify production is unlocked before this specific objective.
+143_workshop_piece_ask	MultiAnswerSay:143_workshop_piece_1		Lock GameResAtom npc_workshop_foreman_REP ×60	WGODataScripts/npc_workshop_foreman.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+143_workshop_piece_convince	MultiAnswerSay:143_workshop_piece_get_1		Lock GameResAtom npc_workshop_foreman_REP ×80	WGODataScripts/npc_workshop_foreman.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+143_workshop_piece_exit	PlayerTeleportAfterFadeOut:tp_RT_workshop_enter				No native item price	No consumed item is declared on this objective's native quest dialogue.
+143_workshop_piece_get	SpeechSaid:143_workshop_piece_get_17				No native item price	No consumed item is declared on this objective's native quest dialogue.
+143_workshop_piece_install	MultiAnswerSay:insert_portal_stone_pride	portal_stone_pride ×1		WGODataScripts/portal_builder.asset	Keep original price	At least one consumed item is marked as a quest item.
+144_crossroad_home_ask	MultiAnswerSay:144_crossroad_home_1			WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+144_crossroad_home_improve	MultiAnswerSay:144_crossroad_home_complete_1	wooden_kit_2 ×2, furniture_kit_2 ×2		WGODataScripts/npc_nun.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+145_base_organ_ceremony	CloseUIWindow:UIPrayReportWindow				No native item price	No consumed item is declared on this objective's native quest dialogue.
+146_stilt_master_materials	MultiAnswerSay:146_stilt_master_materials_1	building_kit_1 ×2, iron_kit_2 ×1		WGODataScripts/npc_woodcarver.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+146_stilt_master_meet	MultiAnswerSay:146_stilt_master_ask_1			WGODataScripts/npc_woodcarver.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+147_sewers_looters_approach	PlayerTeleport:tp_RT_town_sewer_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+148_doctor_cough_ask	MultiAnswerSay:148_doctor_cough_1			WGODataScripts/npc_plague_doctor.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+149_sluice_tools_land	MultiAnswerSay:149_sluice_tools_land_1			WGODataScripts/npc_irishperson.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+149_sluice_tools_land_after	PlayerTeleportAfterFadeOut:milestone_teleport_point				No native item price	No consumed item is declared on this objective's native quest dialogue.
+149_sluice_tools_potato	SpeechSaid:149_sluice_tools_tools_8				No native item price	No consumed item is declared on this objective's native quest dialogue.
+149_sluice_tools_potato_after	PlayerTeleportAfterFadeOut:milestone_teleport_point				No native item price	No consumed item is declared on this objective's native quest dialogue.
+149_sluice_tools_tools	MultiAnswerSay:149_sluice_tools_tools_1	shovel_3 ×3		WGODataScripts/npc_irishperson.asset	Review supply or capacity	Crafted equipment in separate slots. Check gear progression and the eight-player inventory burden.
+14_guard_faith_baracs	PlayerTeleportAfterFadeOut:tp_RT_town_guard_barracks_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+14_guard_faith_battle_prep_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+14_guard_faith_bell	MultiAnswerSay:14_guard_faith_bell_1	quest_bell ×1		WGODataScripts/npc_head_of_the_guards.asset	Review supply or capacity	The bell has recipes and a quest-item flag. Verify the intended early supply before increasing it.
+14_guard_faith_bring	MultiAnswerSay:14_guard_faith_head_1	faith ×3		WGODataScripts/npc_head_of_the_guards.asset	Keep original price	Faith is a progression resource even though it is stored as an item.
+14_guard_faith_swords	MultiAnswerSay:14_guard_faith_sword_1		Lock GameResAtom wz_town_guard_barracks ×12	WGODataScripts/npc_head_of_the_guards.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+150_base_90not_god	MultiAnswerSay:150_base_90not_1			WGODataScripts/npc_red_eye.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+150_base_90not_god_give_eye	MultiAnswerSay:150_base_90not_give_eye_1	red_eye ×1		WGODataScripts/npc_red_eye.asset	Keep original price	At least one consumed item is marked as a quest item.
+150_base_90not_god_keep_eye	MultiAnswerSay:150_base_90not_keep_eye_1			WGODataScripts/npc_red_eye.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+151_base_90yes_god	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+152_astrologer_dark_come	PlayerEnterGDZone:GDZone_Astrologer_Project				No native item price	No consumed item is declared on this objective's native quest dialogue.
+152_astrologer_dark_dream	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+152_astrologer_dark_hand	MultiAnswerSay:152_astrologer_dark_hand_1	hand_prothesis_elegant ×1		WGODataScripts/npc_workshop_foreman.asset	Keep original price	At least one consumed item is marked as a quest item.
+153_crossroad_dark_chair	MultiAnswerSay:153_crossroad_dark_chair_1	chair_comfortable ×1		WGODataScripts/npc_head_of_the_guards.asset	Keep original price	At least one consumed item is marked as a quest item.
+153_crossroad_dark_come	PlayerTeleportAfterFadeOut:tp_RT_nun_home_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+153_crossroad_dark_dream	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+154_linda_dark_come	PlayerEnterGDZone:GDZone_Port_Tavern				No native item price	No consumed item is declared on this objective's native quest dialogue.
+154_linda_dark_drape	MultiAnswerSay:154_linda_dark_drape_1	drape_luxury ×1		WGODataScripts/npc_plague_doctor.asset	Keep original price	At least one consumed item is marked as a quest item.
+154_linda_dark_dream	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+155_guards_bridge_ask	MultiAnswerSay:155_guards_bridge_1			WGODataScripts/npc_head_of_the_guards.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+156_base_pieces_five_installed	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+156_base_pieces_gluttony	MultiAnswerSay:insert_portal_stone_gluttony	portal_stone_gluttony ×1		WGODataScripts/portal_builder.asset	Keep original price	At least one consumed item is marked as a quest item.
+156_base_pieces_sixth	WgoDead:debris_fragment_inquisitors_base				No native item price	No consumed item is declared on this objective's native quest dialogue.
+156_base_pieces_sixth_install	MultiAnswerSay:insert_portal_stone_wrath	portal_stone_wrath ×1		WGODataScripts/portal_builder.asset	Keep original price	At least one consumed item is marked as a quest item.
+156_base_pieces_sloth	MultiAnswerSay:insert_portal_stone_sloth	portal_stone_sloth ×1		WGODataScripts/portal_builder.asset	Keep original price	At least one consumed item is marked as a quest item.
+157_base_palace_ask	MultiAnswerSay:157_base_palace_1			WGODataScripts/npc_young_count.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+157_base_palace_home	PlayerTeleportAfterFadeOut:tp_RT_home_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+157_base_palace_pay	MultiAnswerSay:157_base_palace_pay_1		Price GameResAtom money ×5000	WGODataScripts/npc_young_count.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+158_astrologer_palace_help	MultiAnswerSay:158_astrologer_palace_help_1		Lock GameResAtom npc_workshop_foreman_REP ×90, Lock GameResAtom npc_astrologer_REP ×90	WGODataScripts/npc_astrologer.asset, WGODataScripts/npc_workshop_foreman.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+158_astrologer_palace_help_dark	MultiAnswerSay:158_astrologer_palace_help_dark_1		Lock GameResAtom npc_workshop_foreman_REP ×100, Lock GameResAtom npc_astrologer_REP ×100	WGODataScripts/npc_astrologer.asset, WGODataScripts/npc_workshop_foreman.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+158_astrologer_palace_press	MultiAnswerSay:158_astrologer_palace_press_1	small_printing_press ×1		WGODataScripts/npc_astrologer.asset	Keep original price	At least one consumed item is marked as a quest item.
+158_astrologer_palace_prothesis	MultiAnswerSay:158_astrologer_palace_prothesis_1	hand_prothesis ×1		WGODataScripts/npc_workshop_foreman.asset	Keep original price	At least one consumed item is marked as a quest item.
+159_crossroad_palace_device	MultiAnswerSay:159_crossroad_palace_device_1	speech_writing_device ×1		WGODataScripts/npc_nun.asset	Keep original price	At least one consumed item is marked as a quest item.
+159_crossroad_palace_help	MultiAnswerSay:159_crossroad_palace_help_1		Lock GameResAtom nun_REP ×90, Lock GameResAtom npc_head_of_the_guards_REP ×90	WGODataScripts/npc_head_of_the_guards.asset, WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+159_crossroad_palace_help_dark	MultiAnswerSay:159_crossroad_palace_help_dark_1		Lock GameResAtom nun_REP ×100, Lock GameResAtom npc_head_of_the_guards_REP ×100	WGODataScripts/npc_head_of_the_guards.asset, WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+159_crossroad_palace_trilogy	MultiAnswerSay:159_crossroad_palace_trilogy_1	trilogy ×1		WGODataScripts/npc_head_of_the_guards.asset	Keep original price	At least one consumed item is marked as a quest item.
+15_guards_battle_1_tutorial	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+15_guards_fightback_lose	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+15_guards_fightback_prepare_1	CustomInteraction:npc_head_of_the_guards:14_guard_faith_battle_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+15_guards_fightback_win	FightWon:fight_A1_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+15_guards_fightback_win_demo	FightWon:fight_A1_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+15_guards_fightback_win_demo_finish	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+160_linda_palace_bottles	MultiAnswerSay:160_linda_palace_bottles_1	alchemy_bottle_2 ×10		WGODataScripts/npc_plague_doctor.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+160_linda_palace_chocolate	MultiAnswerSay:160_linda_palace_chocolate_1	chocolate ×1		WGODataScripts/npc_tavern_owner.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+160_linda_palace_help	MultiAnswerSay:160_linda_palace_help_1		Lock GameResAtom npc_plague_doctor_REP ×90, Lock GameResAtom npc_tavern_owner_REP ×90	WGODataScripts/npc_plague_doctor.asset, WGODataScripts/npc_tavern_owner.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+160_linda_palace_help_dark	MultiAnswerSay:160_linda_palace_help_dark_1		Lock GameResAtom npc_plague_doctor_REP ×100, Lock GameResAtom npc_tavern_owner_REP ×100	WGODataScripts/npc_plague_doctor.asset, WGODataScripts/npc_tavern_owner.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+161_base_survey_ask	MultiAnswerSay:161_base_survey_1			WGODataScripts/npc_plague_doctor.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+162_village_pardon_ask	MultiAnswerSay:162_village_pardon_get_1			WGODataScripts/royal_mailbox.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+162_village_pardon_ink	MultiAnswerSay:162_village_pardon_ink_1	ink ×3		WGODataScripts/royal_mailbox.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+162_village_pardon_pay	MultiAnswerSay:162_village_pardon_pay_1		Price GameResAtom money ×500	WGODataScripts/royal_mailbox.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+163_village_fish_bring	MultiAnswerSay:163_village_fish_1	fish_roach ×1, fish_gudgeon ×1		WGODataScripts/npc_herm.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+163_village_fish_rod	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+164_base_alchemy_chest	CloseUIWindow:UIChestWindow				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+164_base_alchemy_insanity	PlayerTeleportAfterFadeOut:tp_RT_home_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+164_base_alchemy_insanity_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+164_base_alchemy_lab	SpeechSaid:164_base_alchemy_intro_5				No native item price	No consumed item is declared on this objective's native quest dialogue.
+165_base_donkey1_complete	WgoGoToFinished:npc_donkey				No native item price	No consumed item is declared on this objective's native quest dialogue.
+165_base_donkey1_speak	DonkeyMorgue:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+166_base_donkey2_complete	WgoGoToFinished:npc_donkey				No native item price	No consumed item is declared on this objective's native quest dialogue.
+166_base_donkey2_speak	DonkeyMorgue:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+167_base_donkey3_complete	WgoGoToFinished:npc_donkey				No native item price	No consumed item is declared on this objective's native quest dialogue.
+167_base_donkey3_speak	DonkeyMorgue:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+16_foreman_letter_wake	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+17_village_nun_leave	PlayerEnterGDZone:GDZone_Village_Nun_Tavern				No native item price	No consumed item is declared on this objective's native quest dialogue.
+17_village_nun_meet	CustomInteraction:npc_nun:17_village_nun_meeting_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+17_village_nun_tavern	PlayerTeleportAfterFadeOut:tp_RT_tavern_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+18_base_doctor_awaiting	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+18_base_doctor_closed	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+18_base_doctor_encounter	PlayerTeleportAfterFadeOut:tp_RT_home_basement_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+18_base_doctor_talk	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+19_base_ceremony_church	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+19_base_ceremony_church_first	PlayerTeleport:tp_RT_church_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+19_base_ceremony_quality	MultiAnswerSay:19_base_ceremony_ready_1		Lock GameResAtom wz_church ×10	WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+19_base_ceremony_sermon	CloseUIWindow:UIPrayReportWindow				No native item price	No consumed item is declared on this objective's native quest dialogue.
+19_base_ceremony_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_blockage_removed	WgoDead:intro_prison_blockage				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_chain_second_1	Interaction:intro_prison_chain_player				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_chain_second_2	Interaction:intro_prison_chain_player				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_chain_second_3	SpeechSaid:1_intro_prison_brake_11				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_eat_mushrooms	PlayerUseItem:mushroom_brown_quest:3				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+1_intro_prison_find_key	SpeechSaid:1_intro_prison_new_zone_10				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_find_note	CloseUIWindow:UINotesWindow				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_find_pickaxe	CustomInteraction:intro_prison_pickaxe:take_pickaxe				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_leave	PlayerChangeControlByFlow:True				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+1_intro_prison_leave_without_key	SpeechSaid:1_intro_prison_new_zone_3				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_sarchphage_no_energy	SpeechSaid:1_intro_prison_sarcophage_7				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_sarchphage_no_energy_no_eat	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_sarchphage_pickaxe_with	None:				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+1_intro_prison_sarchphage_pickaxe_without	CustomInteraction:intro_prison_sarcophagus:1_intro_prison_sarcophage_2				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_sarchphage_removed	WgoDead:intro_prison_sarcophagus_work				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_start	SpeechSaid:1_intro_prison_wake_6				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_try_walk	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+1_intro_prison_zone_unlocked	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+201_factory_storage_bigger_order	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+201_factory_storage_clean	PlayerEnterGDZone:GDZone_Factory_Storage				No native item price	No consumed item is declared on this objective's native quest dialogue.
+201_factory_storage_get_key	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+201_factory_storage_porter	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+201_factory_storage_visit	PlayerEnterGDZone:GDZone_Factory_Storage				No native item price	No consumed item is declared on this objective's native quest dialogue.
+202_factory_conveyor_enter	PlayerEnterGDZone:фактория				No native item price	No consumed item is declared on this objective's native quest dialogue.
+202_factory_conveyor_gear	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+202_factory_conveyor_gear_work	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+202_factory_conveyor_porter	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+202_factory_conveyor_work	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+203_factory_mine_enter	PlayerEnterGDZone:шахта				No native item price	No consumed item is declared on this objective's native quest dialogue.
+203_factory_mine_forest	PlayerEnterGDZone:лес				No native item price	No consumed item is declared on this objective's native quest dialogue.
+203_factory_mine_miner	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+203_factory_mine_pass	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+203_factory_mine_porter	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+204_crossroad_resurrection_graveyard_1	MultiAnswerSay:some_ma		Lock GameResAtom wz_graveyard ×40		No native item price	No consumed item is declared on this objective's native quest dialogue.
+204_crossroad_resurrection_graveyard_2	MultiAnswerSay:some_ma		Lock GameResAtom wz_graveyard ×80		No native item price	No consumed item is declared on this objective's native quest dialogue.
+204_crossroad_resurrection_third_larry	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+20_doctor_meeting_blockage	CraftFinish:quest_base_blockage_1				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+20_doctor_meeting_code	SpeechSaid:20_doctor_meeting_door_open_26				No native item price	No consumed item is declared on this objective's native quest dialogue.
+20_doctor_meeting_tower	PlayerTeleportAfterFadeOut:tp_RT_home_enter				No native item price	No consumed item is declared on this objective's native quest dialogue.
+21_base_donkey_complete	WgoGoToFinished:npc_donkey				No native item price	No consumed item is declared on this objective's native quest dialogue.
+21_base_donkey_nun	PlayerEnterGDZone:GDZone_Intro_Graveyard_Morgue				No native item price	No consumed item is declared on this objective's native quest dialogue.
+21_base_donkey_nun_event	CustomInteraction:npc_donkey:21_base_donkey_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+21_base_donkey_start	DonkeyStart:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+22_doctor_tower_alchemy_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+22_doctor_tower_door	CraftFinish:quest_base_locked_door_tower				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+22_doctor_tower_enter	PlayerTeleportAfterFadeOut:tp_RT_basement_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+22_doctor_tower_enter_0	PlayerTeleport:tp_RT_basement_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+22_doctor_tower_hatch	WgoDead:base_locked_tower_hatch				No native item price	No consumed item is declared on this objective's native quest dialogue.
+22_doctor_tower_leave	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+22_doctor_tower_powder	MultiAnswerSay:22_doctor_tower_asking_1			WGODataScripts/npc_plague_doctor.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+23_guards_mercenaries_hire	MultiAnswerSay:23_guards_mercenaries_pay_1			WGODataScripts/npc_mercenary.asset (Flow_MercenariesPrice)	Scripted answer	The graph supplies answer data. Review this route independently of the quest price table.
+23_guards_mercenaries_meet	CustomInteraction:npc_town_barracks_mercenary_1:23_guards_mercenaries_meeting_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+23_guards_mercenaries_upgrade_1	MultiAnswerSay:upgrade_mercenary_equipment_1			WGODataScripts/npc_mercenary.asset (Flow_AnswerData)	Scripted answer	The graph supplies answer data. Review this route independently of the quest price table.
+23_guards_mercenaries_upgrade_2	MultiAnswerSay:upgrade_mercenary_equipment_2			WGODataScripts/npc_mercenary.asset (Flow_AnswerData)	Scripted answer	The graph supplies answer data. Review this route independently of the quest price table.
+24_doctor_zombies_lab	PlayerTeleportAfterFadeOut:tp_RT_lab_to_basement				No native item price	No consumed item is declared on this objective's native quest dialogue.
+24_doctor_zombies_lab_0	PlayerTeleport:tp_RT_lab_to_basement				No native item price	No consumed item is declared on this objective's native quest dialogue.
+24_doctor_zombies_powder	MultiAnswerSay:24_doctor_zombies_showing_1		Lock Item powder_dreams ×1	WGODataScripts/npc_plague_doctor.asset	Other item requirement	The native answer checks possession. It has no item charge.
+24_doctor_zombies_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+25_village_watchmen_1	PlayerEnterGDZone:GDZone_Intro_Base_Village				No native item price	No consumed item is declared on this objective's native quest dialogue.
+25_village_watchmen_2	PlayerEnterGDZone:GDZone_Intro_Base_Village				No native item price	No consumed item is declared on this objective's native quest dialogue.
+25_village_watchmen_3	PlayerEnterGDZone:GDZone_Intro_Base_Village				No native item price	No consumed item is declared on this objective's native quest dialogue.
+25_village_watchmen_4	PlayerEnterGDZone:GDZone_Intro_Base_Village				No native item price	No consumed item is declared on this objective's native quest dialogue.
+25_village_watchmen_after_10	PlayerEnterGDZone:GDZone_Intro_Base_Village				No native item price	No consumed item is declared on this objective's native quest dialogue.
+25_village_watchmen_after_16	PlayerEnterGDZone:GDZone_Intro_Base_Village				No native item price	No consumed item is declared on this objective's native quest dialogue.
+26_port_foreman_get_away	PlayerEnterGDZone:GDZone_Get_Away_Warehouse				No native item price	No consumed item is declared on this objective's native quest dialogue.
+26_port_foreman_reunite	PlayerEnterGDZone:GDZone_Bridge_To_Port				No native item price	No consumed item is declared on this objective's native quest dialogue.
+26_port_foreman_reunite_demo	PlayerEnterGDZone:GDZone_Bridge_To_Port				No native item price	No consumed item is declared on this objective's native quest dialogue.
+26_port_foreman_reunite_if_demo_version_not_finished	PlayerEnterGDZone:GDZone_Bridge_To_Port				No native item price	No consumed item is declared on this objective's native quest dialogue.
+26_port_foreman_warehouse	WgoGoToFinished:npc_workshop_foreman				No native item price	No consumed item is declared on this objective's native quest dialogue.
+27_port_astrologer_cards	MultiAnswerSay:27_port_astrologer_cards_1	card_deck ×1		WGODataScripts/npc_astrologer.asset	Keep original price	At least one consumed item is marked as a quest item.
+27_port_astrologer_favor	MultiAnswerSay:27_port_astrologer_meeting_9_c			GlobalScripts/Event_27_Port_Astrologer.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+27_port_astrologer_meet	PlayerTeleportAfterFadeOut:tp_RT_astrologer_tower_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+27_port_astrologer_tail	MultiAnswerSay:27_port_astrologer_meeting_9_a			GlobalScripts/Event_27_Port_Astrologer.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+27_port_astrologer_wait	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+27_port_astrologer_zombie_ask	MultiAnswerSay:27_port_astrologer_meeting_9_b			GlobalScripts/Event_27_Port_Astrologer.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+27_port_astrologer_zombie_get	MultiAnswerSay:27_port_astrologer_zombie_1		Lock GameResAtom npc_astrologer_REP ×10	WGODataScripts/npc_astrologer.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+27_port_astrologer_zombie_home	PlayerTeleportAfterFadeOut:tp_RT_home_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+27_port_astrologer_zombie_leave	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+28_base_fairy_summon	CraftFinish:quest_summon_fairy				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+28_base_fairy_swamp_map	SpeechSaid:28_base_fairy_25				No native item price	No consumed item is declared on this objective's native quest dialogue.
+29_port_linda_meet	MultiAnswerSay:29_port_linda_cards_1			WGODataScripts/npc_tavern_owner.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+29_port_linda_meet_complete	PlayerTeleportAfterFadeOut:tp_RT_port_tavern_enter				No native item price	No consumed item is declared on this objective's native quest dialogue.
+29_port_linda_tavern	PlayerTeleportAfterFadeOut:tp_RT_port_tavern_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_axe	CustomInteraction:intro_scout_axe:take_axe				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_barricade_remove	WgoDead:intro_scout_barricade_weak				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_barricade_with_axe	PlayerEnterGDZone:GDZone_Intro_Scout_Road_Barricade				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_barricade_without_axe	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_bridge	PlayerEnterGDZone:GDZone_Intro_Scout_Bridge				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_chees	Interaction:intro_scout_chees				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_cross_the_corner	SpeechSaid:2_intro_scout_cross_the_corner_6				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_gate	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_go_outside	PlayerTeleportAfterFadeOut:tp_RT_scout_building_enter_side				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_into_the_house	PlayerTeleportAfterFadeOut:tp_RT_scout_building_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_living_area	PlayerEnterGDZone:GDZone_Intro_Scout_Living_Area				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_new_zone	PlayerTeleportAfterFadeOut:tp_RT_prison_enter				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_road_to_bridge	PlayerEnterGDZone:GDZone_Intro_Scout_Road_To_Bridge				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_sewers	PlayerTeleportAfterFadeOut:tp_RT_scout_sewer_01_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_sewers_out	PlayerTeleport:tp_RT_scout_sewer_02_enter				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_squer	PlayerEnterGDZone:GDZone_Intro_Scout_Squer				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_toilet	WgoDead:intro_scout_toilet				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_unbreakable_barricade	CustomInteraction:intro_scout_barricade_strong:2_intro_scout_zombie_baricade_3				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_unbreakable_barricade_look	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+2_intro_scout_wake_up	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+30_port_warehouse_find_out	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+30_port_warehouse_foreman	CustomInteraction:npc_workshop_foreman:30_port_warehouse_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+30_port_warehouse_inside	PlayerTeleport:tp_RT_warehouse_front_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+31_forest_guards_block	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+31_forest_guards_pass	PlayerEnterGDZone:GDZone_Forest_Guards				No native item price	No consumed item is declared on this objective's native quest dialogue.
+31_forest_guards_without_pass	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+32_guards_book_bring	CustomInteraction:npc_head_of_the_guards:32_guards_book_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+33_base_complain_go	DonkeyStart:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+33_base_complain_morgue	PlayerEnterGDZone:GDZone_Intro_Graveyard_Morgue				No native item price	No consumed item is declared on this objective's native quest dialogue.
+33_base_complain_morgue_event	CustomInteraction:npc_donkey:33_base_complain_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+34_port_looters_book	MultiAnswerSay:34_port_looters_keys_1	keys_looters ×1		WGODataScripts/npc_young_count.asset	Keep original price	Progression keys. Extra key drops before this gate are unverified.
+34_port_looters_first	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+34_port_looters_meet	CustomInteraction:npc_young_count:34_port_looters_meeting_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+35_port_pop_cards	SpeechSaid:35_port_pop_shop_6				No native item price	No consumed item is declared on this objective's native quest dialogue.
+35_port_pop_new_people	MultiAnswerSay:35_port_pop_new_people_1			WGODataScripts/npc_tavern_owner.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+35_port_pop_repair	RepairTownCluster:				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+35_port_pop_shop	MultiAnswerSay:35_port_pop_shop_1			WGODataScripts/npc_tavern_owner.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+35_port_pop_town_building_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+36_port_trademaster_beam	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+36_port_trademaster_lenses	MultiAnswerSay:36_port_trademaster_lenses_1	lence ×3		WGODataScripts/npc_warehouse_manager.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+37_village_forest_pass	MultiAnswerSay:37_village_forest_pass_1			WGODataScripts/npc_head_of_the_village.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+38_village_mailbox_certificate	MultiAnswerSay:38_village_mailbox_certificate			WGODataScripts/royal_mailbox.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+38_village_mailbox_cleric_application	MultiAnswerSay:38_village_mailbox_application_b			WGODataScripts/royal_mailbox.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+38_village_mailbox_pay_taxes	MultiAnswerSay:38_village_mailbox_pay_taxes_b		Price GameResAtom money ×250	WGODataScripts/royal_mailbox.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+38_village_mailbox_repair	MultiAnswerSay:38_village_mailbox_1			WGODataScripts/royal_mailbox.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+38_village_mailbox_request_deed	MultiAnswerSay:38_village_mailbox_request_deed_b			WGODataScripts/royal_mailbox.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+39_village_frill_bring	MultiAnswerSay:39_village_frill_lace_1	frill ×1		WGODataScripts/npc_herm.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+39_village_frill_talk	MultiAnswerSay:39_village_frill_asking_1			WGODataScripts/npc_herm.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+3_intro_base_town_gate	SpeechSaid:3_intro_defence_retreat_27				No native item price	No consumed item is declared on this objective's native quest dialogue.
+3_intro_defence_armour	ConveyorChestItemAdded:conveyor_chest:armor_0				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+3_intro_defence_barricade_destroyed	WgoDead:barricade_ev_3_2				No native item price	No consumed item is declared on this objective's native quest dialogue.
+3_intro_defence_battle	PlayerTeleportAfterFadeOut:tp_RT_workshop_enter				No native item price	No consumed item is declared on this objective's native quest dialogue.
+3_intro_defence_battle_lose	WgoCustomTagHpValueReached:barricade_ev_3_2:6				No native item price	No consumed item is declared on this objective's native quest dialogue.
+3_intro_defence_battle_start	Interaction:flag_stand				No native item price	No consumed item is declared on this objective's native quest dialogue.
+3_intro_defence_head	SpeechSaid:3_intro_defence_after_sewer_17				No native item price	No consumed item is declared on this objective's native quest dialogue.
+3_intro_defence_no_armour	None:				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+3_intro_defence_p_hp_reached	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+40_village_fishing_bring	MultiAnswerSay:40_village_fishing_line_1	thread_flax ×3		WGODataScripts/npc_heffry.asset, WGODataScripts/npc_jeffry.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+40_village_fishing_talk	MultiAnswerSay:40_village_fishing_catfish_1			WGODataScripts/npc_heffry.asset, WGODataScripts/npc_jeffry.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+41_forest_bonfire_food	MultiAnswerSay:41_forest_bonfire_food_1	berry_pie ×1, beer ×2		WGODataScripts/npc_bonfire_guard_01.asset, WGODataScripts/npc_bonfire_guard_02.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+41_forest_bonfire_talk	MultiAnswerSay:41_forest_bonfire_guards_1			WGODataScripts/npc_bonfire_guard_01.asset, WGODataScripts/npc_bonfire_guard_02.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+42_crossroad_nun_donkey	MultiAnswerSay:42_crossroad_nun_donkey_1		Lock GameResAtom nun_REP ×10	WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+42_crossroad_nun_writing	MultiAnswerSay:42_crossroad_nun_supplies_1	clean_paper ×5, ink ×2		WGODataScripts/npc_nun.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+43_astrologer_pr_after_ceremony	CloseUIWindow:UIPrayReportWindow				No native item price	No consumed item is declared on this objective's native quest dialogue.
+43_astrologer_pr_tower	MultiAnswerSay:43_astrologer_pr_tower_1			WGODataScripts/npc_astrologer.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+43_astrologer_pr_tower_exit	PlayerTeleportAfterFadeOut:tp_RT_astrologer_tower_enter				No native item price	No consumed item is declared on this objective's native quest dialogue.
+44_port_violine_paint	MultiAnswerSay:44_port_violine_1	quest_paint ×1		WGODataScripts/npc_tavern_owner.asset	Review supply or capacity	The quest unlocks paint technology. Confirm a repeatable source before this hand-in.
+45_guards_reading_book	MultiAnswerSay:45_guards_reading_1	book_love ×1		WGODataScripts/npc_head_of_the_guards.asset	Keep original price	At least one consumed item is marked as a quest item.
+46_pre_A_fights_clean	MultiAnswerSay:46_pre_A_fights_1			WGODataScripts/npc_head_of_the_guards.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+47_pre_A2_fights_before_1	CustomInteraction:battle_camp_town_2:47_pre_A2_fights_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+47_pre_A2_fights_before_2	CustomInteraction:battle_camp_town_2:47_pre_A2_2_fights_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+47_pre_A2_fights_before_win_1	FightWon:fight_A2_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+47_pre_A2_fights_before_win_2	FightWon:fight_A2_2				No native item price	No consumed item is declared on this objective's native quest dialogue.
+47_pre_A2_fights_clean	CustomFlowTrigger:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+48_pre_A3_fights_before	CustomInteraction:battle_camp_town_3:48_pre_A3_fights_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+48_pre_A3_fights_clean	CustomFlowTrigger:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+48_pre_A3_fights_win	FightWon:fight_A3_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+49_pre_A4_fights_before_1	CustomInteraction:battle_camp_town_4:49_pre_A4_fights_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+49_pre_A4_fights_before_2	CustomInteraction:battle_camp_town_4:49_pre_A4_2_fights_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+49_pre_A4_fights_clean	CustomFlowTrigger:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+49_pre_A4_fights_win_1	FightWon:fight_A4_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+49_pre_A4_fights_win_2	FightWon:fight_A4_2				No native item price	No consumed item is declared on this objective's native quest dialogue.
+4_intro_base_church	PlayerEnterGDZone:GDZone_Intro_Base_Church				No native item price	No consumed item is declared on this objective's native quest dialogue.
+4_intro_base_crossroad	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+4_intro_base_crossroad_after	CustomFlowTrigger:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+4_intro_base_find	PlayerEnterGDZone:GDZone_Intro_Base_Find				No native item price	No consumed item is declared on this objective's native quest dialogue.
+4_intro_base_home	SpeechSaid:4_intro_base_home_10				No native item price	No consumed item is declared on this objective's native quest dialogue.
+4_intro_base_techtree_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+4_intro_base_village	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+4_intro_base_waking_up	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+50_pre_S1_fights_before	CustomInteraction:battle_camp_sewer_1:50_pre_S1_fights_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+50_pre_S1_fights_win	FightWon:fight_S1_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+50_pre_S2_fights_win	FightWon:fight_S2_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+51_crossroad_fixed_better_corpses	MultiAnswerSay:51_crossroad_fixed_better_corpse_1		Lock GameResAtom nun_REP ×30	WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+51_crossroad_fixed_corpse_delivery	MultiAnswerSay:51_crossroad_fixed_delivery_1			WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+51_crossroad_fixed_graveyard	MultiAnswerSay:51_crossroad_fixed_graveyard_1		Lock GameResAtom wz_graveyard ×20	WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+51_crossroad_fixed_path_cleared	CraftFinish:repair_base_well_nun				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+51_crossroad_fixed_path_completed	MultiAnswerSay:51_crossroad_fixed_path_1			WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+52_village_pass_ask	MultiAnswerSay:52_village_pass_forest_1			WGODataScripts/npc_head_of_the_village.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+52_village_pass_get	SpeechSaid:52_village_pass_forest_3				No native item price	No consumed item is declared on this objective's native quest dialogue.
+52_village_pass_papers	MultiAnswerSay:52_village_pass_papers_1	temp_village_head_paper ×1		WGODataScripts/npc_head_of_the_village.asset	Keep original price	At least one consumed item is marked as a quest item.
+53_forest_pass_return	MultiAnswerSay:53_forest_pass_1	forest_pass ×1		WGODataScripts/npc_forest_guard_01.asset, WGODataScripts/npc_forest_guard_02.asset	Keep original price	At least one consumed item is marked as a quest item.
+54_forest_bandits_bridge_try	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+54_forest_bandits_meet	CustomInteraction:npc_old_bandit_01:54_forest_bandits_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+55_base_strike_donkey	PlayerEnterGDZone:GDZone_Intro_Graveyard_Morgue				No native item price	No consumed item is declared on this objective's native quest dialogue.
+55_base_strike_donkey_corpses	WgoGoToFinished:npc_donkey				No native item price	No consumed item is declared on this objective's native quest dialogue.
+56_forest_pardon_cheese	SpeechSaid:56_forest_pardon_14				No native item price	No consumed item is declared on this objective's native quest dialogue.
+56_forest_pardon_give	MultiAnswerSay:56_forest_pardon_1	royal_pardon ×1, fairy_swamp_map ×1		GlobalScripts/Event_56_Forest_Pardon.asset, WGODataScripts/npc_old_bandit_01.asset, WGODataScripts/npc_old_bandit_02.asset	Keep original price	At least one consumed item is marked as a quest item.
+57_forest_mine_candle	MultiAnswerSay:57_forest_mine_larry_robert_1	candle_basic ×1		WGODataScripts/npc_larry.asset	Review supply or capacity	Early mine gate. Verify another candle is obtainable before the mine opens.
+57_forest_mine_complete	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+57_forest_mine_convince	MultiAnswerSay:57_forest_mine_larry_1			WGODataScripts/npc_larry.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+57_forest_mine_try	CustomInteraction:quarry_cave_blocked:57_forest_mine_before_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+58_port_supplies_bigger_order	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+58_port_supplies_leaving	Interaction:tp_RT_warehouse_front_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+58_port_supplies_leaving_again	Interaction:tp_RT_warehouse_front_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+58_port_supplies_leaving_again_side	Interaction:tp_RT_warehouse_side_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+58_port_supplies_leaving_side	Interaction:tp_RT_warehouse_side_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+58_port_supplies_order	MultiAnswerSay:58_port_supplies_1		Order Order quest_order_iron	WGODataScripts/npc_workshop_foreman.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+59_town_sewrena_AR1	FightWon:fight_AR1_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+59_town_sewrena_AR10	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+59_town_sewrena_AR2	FightWon:fight_AR2_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+59_town_sewrena_AR4	FightWon:fight_AR4_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+59_town_sewrena_AR5	FightWon:fight_AR5_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+59_town_sewrena_AR6	FightWon:fight_AR6_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+59_town_sewrena_AR7	FightWon:fight_AR7_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+59_town_sewrena_unlock	MultiAnswerSay:59_town_sewrena_1			WGODataScripts/npc_young_count.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+5_intro_graveyard_after_morgue	PlayerTeleportAfterFadeOut:tp_RT_morgue_enter				No native item price	No consumed item is declared on this objective's native quest dialogue.
+5_intro_graveyard_autopsy_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+5_intro_graveyard_build_grave	BuildBuilding:grave_empty_place				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+5_intro_graveyard_bury_body	WgoDead:grave_body				No native item price	No consumed item is declared on this objective's native quest dialogue.
+5_intro_graveyard_come	SpeechSaid:5_intro_graveyard_donkey_10				No native item price	No consumed item is declared on this objective's native quest dialogue.
+5_intro_graveyard_enter_graveyard_with_body	SpeechSaid:5_intro_graveyard_burial_7				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+5_intro_graveyard_enter_morgue_with_body	SpeechSaid:5_intro_graveyard_autopsy_4				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+5_intro_graveyard_graveyard_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+5_intro_graveyard_place_body	PlayerInsertBodyToAutopsy:autopsy_table_1:body_corpse				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+5_intro_graveyard_put_sign	CraftFinish:set_grave_top_wd_0				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+5_intro_graveyard_put_sign_leave	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+5_intro_graveyard_search_pockets	CloseUIWindow:UIAutopsyWindow				No native item price	No consumed item is declared on this objective's native quest dialogue.
+5_intro_graveyard_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+60_port_workshop_free	PlayerTeleport:tp_RT_workshop_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+61_after_clearing_A_complete	CustomFlowTrigger:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+61_after_clearing_A_complete_visual	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+62_swamp_fairy_find	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+62_swamp_fairy_speak	PlayerEnterGDZone:GDZone_Swamp_Fairy				No native item price	No consumed item is declared on this objective's native quest dialogue.
+63_swamp_goddess_speak	PlayerEnterGDZone:GDZone_Swamp_Goddess				No native item price	No consumed item is declared on this objective's native quest dialogue.
+64_doctor_violine_ask	MultiAnswerSay:64_doctor_violine_1		Lock GameResAtom npc_plague_doctor_REP ×20	WGODataScripts/npc_plague_doctor.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+65_doctor_lacquer_give	MultiAnswerSay:65_doctor_lacquer_1	lacquer ×1		WGODataScripts/npc_plague_doctor.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+66_port_smell_violine	MultiAnswerSay:66_port_smell_1	violine ×1		WGODataScripts/npc_tavern_owner.asset	Keep original price	At least one consumed item is marked as a quest item.
+67_port_incense_give	MultiAnswerSay:67_port_incense_1	incense_basic ×1		WGODataScripts/npc_tavern_owner.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+68_port_concert_end	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+68_port_concert_start	MultiAnswerSay:68_port_concert_1		Day Day day_lust	WGODataScripts/npc_tavern_owner.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+69_doctor_project_ask	MultiAnswerSay:69_doctor-project_1			WGODataScripts/npc_plague_doctor.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+6_intro_guards_burial	MultiAnswerSay:6_intro_guards_head_1		Lock Item body_certificate:1 ×1	WGODataScripts/npc_head_of_the_guards.asset	Other item requirement	The native answer checks possession. It has no item charge.
+6_intro_guards_foreman	MultiAnswerSay:6_intro_guards_foreman_1			WGODataScripts/npc_workshop_foreman.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+70_guards_bells_ask	MultiAnswerSay:70_guards_bells_1			WGODataScripts/battle_camp.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+71_doctor_sister_corpse	PlayerInsertBodyWithSkulls:autopsy_table_quest:body_zombie				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+72_crossroad_reader_convence	MultiAnswerSay:72_crossroad_reader_1		Lock GameResAtom nun_REP ×20	WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+73_crossroad_better_corpses	MultiAnswerSay:73_crossroad_bigger_better_corpses_1		Lock GameResAtom nun_REP ×40	WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+73_crossroad_better_upgraded	MultiAnswerSay:73_crossroad_bigger_crossroad_1	wooden_kit_1 ×2, stone_kit_1 ×2		WGODataScripts/npc_nun.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+73_crossroad_better_upgraded_t2	MultiAnswerSay:73_crossroad_bigger_crossroad_t2	furniture_kit_1 ×2, building_kit_1 ×2		WGODataScripts/npc_nun.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+74_crossroad_chore_build	BuildBuilding:zmb_choir_unlock				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+74_crossroad_chore_ceremony	CloseUIWindow:UIPrayReportWindow				No native item price	No consumed item is declared on this objective's native quest dialogue.
+74_crossroad_chore_ready	MultiAnswerSay:74_crossroad_chore_1			WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+75_forest_explosives_drop	SpeechSaid:75_forest_explosives_5				No native item price	No consumed item is declared on this objective's native quest dialogue.
+75_forest_explosives_mine	CraftFinish:quarry_cave_blocked_work				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+75_forest_explosives_take	PlayerEnterGDZone:GDZone_Forest_Explosives				No native item price	No consumed item is declared on this objective's native quest dialogue.
+76_astrologer_press_ceremony	CloseUIWindow:UIPrayReportWindow				No native item price	No consumed item is declared on this objective's native quest dialogue.
+76_astrologer_press_hidden_debuff	OpenUIWindow:UIPrayReportWindow				No native item price	No consumed item is declared on this objective's native quest dialogue.
+76_astrologer_press_hypno	MultiAnswerSay:76_astrologer_press_device_1	hypno_device_charged ×1		WGODataScripts/npc_astrologer.asset	Keep original price	The charge recipe unlocks here. The supply of extra base devices is unverified.
+76_astrologer_press_pr_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+77_astrologer_printing_agreement	SpeechSaid:77_ astrologer_printing_18				No native item price	No consumed item is declared on this objective's native quest dialogue.
+77_astrologer_printing_book	MultiAnswerSay:77_ astrologer_printing_1	book_poetry ×1		WGODataScripts/npc_astrologer.asset	Keep original price	At least one consumed item is marked as a quest item.
+78_astrologer_jack_signed	MultiAnswerSay:78_astrologer_jack_1	agreement_frontman_signed ×1		WGODataScripts/npc_astrologer.asset	Keep original price	At least one consumed item is marked as a quest item.
+79_village_goddess_near	PlayerEnterGDZone:GDZone_Village_Goddess				No native item price	No consumed item is declared on this objective's native quest dialogue.
+79_village_goddess_speak	CustomInteraction:npc_head_of_the_village_mask:79_village_goddess_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+79_village_goddess_tavern	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+7_village_head_foreman	PlayerTeleportAfterFadeOut:tp_RT_tavern_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+7_village_head_meet	PlayerTeleport:tp_RT_tavern_exit				No native item price	No consumed item is declared on this objective's native quest dialogue.
+7_village_head_talk	CustomInteraction:npc_head_of_the_village:7_intro_village_januarius_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+7_village_head_trading_tutorial	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+8.5_base_foreman_wake	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+80_village_candidates_plan	MultiAnswerSay:80_village_candidates_1			WGODataScripts/npc_head_of_the_village.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+81_guards_elections_ask	MultiAnswerSay:81_guards_elections_ask_1		Lock GameResAtom npc_head_of_the_guards_REP ×55	WGODataScripts/npc_head_of_the_guards.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+81_guards_elections_convince	MultiAnswerSay:81_guards_elections_convince_1		Lock GameResAtom npc_head_of_the_guards_REP ×60	WGODataScripts/npc_head_of_the_guards.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+82_port_elections_ask	MultiAnswerSay:82_port_elections_ask_1		Lock GameResAtom npc_tavern_owner_REP ×55	WGODataScripts/npc_tavern_owner.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+82_port_elections_convince	MultiAnswerSay:82_port_elections_convince_1		Lock GameResAtom npc_tavern_owner_REP ×60	WGODataScripts/npc_tavern_owner.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+83_astrologer_elections_ask	MultiAnswerSay:83_astrologer_elections_ask_1		Lock GameResAtom npc_astrologer_REP ×45	WGODataScripts/npc_astrologer.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+83_astrologer_elections_convince	MultiAnswerSay:83_astrologer_elections_convince_1		Lock GameResAtom npc_astrologer_REP ×50	WGODataScripts/npc_astrologer.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+84_astrologer_necronomicon_ask	MultiAnswerSay:84_astrologer_necronomicon_1		Lock GameResAtom npc_astrologer_REP ×20	WGODataScripts/npc_astrologer.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+84_astrologer_necronomicon_drop	SpeechSaid:84_astrologer_necronomicon_rep_7				No native item price	No consumed item is declared on this objective's native quest dialogue.
+84_astrologer_necronomicon_get	MultiAnswerSay:84_astrologer_necronomicon_rep_1		Lock GameResAtom npc_astrologer_REP ×30	WGODataScripts/npc_astrologer.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+85_guards_reader_tell	MultiAnswerSay:85_guards_reader_1			WGODataScripts/npc_head_of_the_guards.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+86_port_notebook_speak	CustomInteraction:npc_tavern_owner:86_port_notebook_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+87_doctor_linda_ask_albert	CustomInteraction:npc_plague_doctor:87_doctor_linda_after_albert_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+87_doctor_linda_ask_albert_leave_1	PlayerTeleport:tp_RT_basement_to_lab				No native item price	No consumed item is declared on this objective's native quest dialogue.
+87_doctor_linda_ask_albert_leave_2	PlayerEnterGDZone:GDZone_Doctor_Linda				No native item price	No consumed item is declared on this objective's native quest dialogue.
+87_doctor_linda_ask_linda	CustomInteraction:npc_tavern_owner:87_doctor_linda_after_linda_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+87_doctor_linda_get_out	PlayerChangeControlByFlow:True				No native item price	No consumed item is declared on this objective's native quest dialogue.
+87_doctor_linda_intervene	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+87_doctor_linda_notebook	MultiAnswerSay:87_doctor_linda_notebook_1	notebook ×1		WGODataScripts/npc_tavern_owner.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+87_doctor_linda_sleep	AfterSleep:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+87_doctor_linda_visit_tell	MultiAnswerSay:87_doctor_linda_asking_second_1		Lock GameResAtom npc_plague_doctor_REP ×50	WGODataScripts/npc_plague_doctor.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+87_doctor_linda_visit_try	MultiAnswerSay:87_doctor_linda_asking_1			WGODataScripts/npc_plague_doctor.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+88_larry_portal_ask	MultiAnswerSay:88_larry_portal_1			WGODataScripts/npc_larry.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+89_astrologer_portal_ask	MultiAnswerSay:89_astrologer_portal_1			WGODataScripts/npc_astrologer.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+8_village_trader_meet	PlayerEnterGDZone:GDZone_Village_Trader_Meet				No native item price	No consumed item is declared on this objective's native quest dialogue.
+8_village_trader_talk	SpeechSaid:8_village_trader_meeting_22				No native item price	No consumed item is declared on this objective's native quest dialogue.
+90_village_elections_jack	CustomInteraction:npc_workshop_foreman:90_village_elections_after_jack_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+90_village_elections_leave_no	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+90_village_elections_leave_yes	CustomInteraction:tp_RT_tavern_exit:90_village_elections_after_linda_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+90_village_elections_nun	CustomInteraction:npc_nun:90_village_elections_after_nun_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+90_village_elections_ready	MultiAnswerSay:90_village_elections_ready_1			WGODataScripts/npc_head_of_the_village.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+91_linda_cough_ask	MultiAnswerSay:91_linda_cough_1			WGODataScripts/npc_tavern_owner.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+92_doctor_cure_exit	PlayerTeleportAfterFadeOut:tp_RT_port_tavern_enter				No native item price	No consumed item is declared on this objective's native quest dialogue.
+92_doctor_cure_tell	MultiAnswerSay:92_doctor_cure_1			WGODataScripts/npc_plague_doctor.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+93_linda_potato_give	MultiAnswerSay:93_linda_potato_1	potato ×3		WGODataScripts/npc_tavern_owner.asset	Keep original price	The preceding Sluice dialogue supplies exactly three potatoes.
+94_crossroad_reputation_ask	MultiAnswerSay:94_crossroad_repitation_1			WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+95_guards_organ_tell	MultiAnswerSay:95_guards_organ_built_1			WGODataScripts/npc_head_of_the_guards.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+96_crossroad_organ_build	BuildBuilding:zmb_organ_unlock				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+96_crossroad_organ_tell	MultiAnswerSay:96_crossroad_organ_built_1			WGODataScripts/npc_nun.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+98_workshop_tunnel_ask_portal	MultiAnswerSay:98_workshop_tunnel_1			WGODataScripts/npc_workshop_foreman.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+999_fight_start_test_test	MultiAnswerSay:999_fight_start_test_finish		Lock GameResAtom wz_town_guard_barracks ×0	WGODataScripts/fight_point_starter_test.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+99_workshop_repair_contract	MultiAnswerSay:99_workshop_repair_pr_1	agreement_frontman ×1		WGODataScripts/npc_workshop_foreman.asset	Keep original price	At least one consumed item is marked as a quest item.
+99_workshop_repair_material_1	MultiAnswerSay:99_workshop_repair_material_1	building_kit_1 ×5		WGODataScripts/npc_workshop_foreman.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+99_workshop_repair_material_2	MultiAnswerSay:99_workshop_repair_material_2	wooden_kit_1 ×5		WGODataScripts/npc_workshop_foreman.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+99_workshop_repair_material_complete	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+99_workshop_repair_signed	MultiAnswerSay:99_workshop_repair_pr_get_1		Lock GameResAtom npc_workshop_foreman_REP ×60	WGODataScripts/npc_workshop_foreman.asset	No native item price	No consumed item is declared on this objective's native quest dialogue.
+9_village_brothers_discussion	PlayerEnterGDZone:GDZone_Village_Brothers				No native item price	No consumed item is declared on this objective's native quest dialogue.
+9_village_brothers_discussion_end	WgoGoToFinished:npc_jeffry				No native item price	No consumed item is declared on this objective's native quest dialogue.
+9_village_brothers_heffry	CustomInteraction:npc_heffry:9_village_brothers_heffry_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+9_village_brothers_jeffry	CustomInteraction:npc_jeffry:9_village_brothers_jeffry_1				No native item price	No consumed item is declared on this objective's native quest dialogue.
+9_village_brothers_pottery	MultiAnswerSay:9_village_brothers_pottery_1	ceramic_1 ×6		WGODataScripts/npc_heffry.asset, WGODataScripts/npc_jeffry.asset	Candidate	Ordinary goods on the native quest dialogue price path. Check supply at the active quest stage.
+insp_bridge_crossroad	PlayerEnterGDZone:GDZone_Bridge_Crossroad				No native item price	No consumed item is declared on this objective's native quest dialogue.
+insp_bridge_forest	PlayerEnterGDZone:GDZone_Bridge_Forest				No native item price	No consumed item is declared on this objective's native quest dialogue.
+insp_bridge_port	PlayerEnterGDZone:GDZone_Bridge_Port				No native item price	No consumed item is declared on this objective's native quest dialogue.
+insp_bridge_swamp	PlayerEnterGDZone:GDZone_Bridge_Swamp				No native item price	No consumed item is declared on this objective's native quest dialogue.
+insp_bridge_village	PlayerEnterGDZone:GDZone_Bridge_Village				No native item price	No consumed item is declared on this objective's native quest dialogue.
+insp_bridge_vineyard	PlayerEnterGDZone:GDZone_Bridge_Vineyard				No native item price	No consumed item is declared on this objective's native quest dialogue.
+insp_bridges	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+new_game	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+repair_1104	RemoveWgoDataFromScene:repair_sign_1104				No native item price	No consumed item is declared on this objective's native quest dialogue.
+repair_1106	RemoveWgoDataFromScene:repair_sign_1106				No native item price	No consumed item is declared on this objective's native quest dialogue.
+repair_1201	RemoveWgoDataFromScene:repair_sign_1201				No native item price	No consumed item is declared on this objective's native quest dialogue.
+repair_1206	RemoveWgoDataFromScene:repair_sign_1206				No native item price	No consumed item is declared on this objective's native quest dialogue.
+repair_1208	RemoveWgoDataFromScene:repair_sign_1208				No native item price	No consumed item is declared on this objective's native quest dialogue.
+repair_1402	RemoveWgoDataFromScene:repair_sign_1402				No native item price	No consumed item is declared on this objective's native quest dialogue.
+repair_1403	RemoveWgoDataFromScene:repair_sign_1403				No native item price	No consumed item is declared on this objective's native quest dialogue.
+repair_1405	RemoveWgoDataFromScene:repair_sign_1405				No native item price	No consumed item is declared on this objective's native quest dialogue.
+repair_1407	RemoveWgoDataFromScene:repair_sign_1407				No native item price	No consumed item is declared on this objective's native quest dialogue.
+repair_stores	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.
+unlock_basement_blockage_mine	CraftFinish:basement_blockage_mine				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+unlock_quarry_cave	CraftFinish:quarry_cave_blocked_work				Other item requirement	A work, inventory, or world trigger handles the item outside the native dialogue price.
+unlock_zombie_porters	None:				No native item price	No consumed item is declared on this objective's native quest dialogue.

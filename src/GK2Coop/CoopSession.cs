@@ -20,13 +20,14 @@ namespace GK2Coop
         /// Bumped whenever the wire format of any GK2Coop message changes. Two builds with
         /// different values must not play together, even if the plugin version happens to match.
         /// </summary>
-        internal const int ProtocolVersion = 91;
+        internal const int ProtocolVersion = 108;
 
         /// <summary>Tells a client that another client exists, so it can create a body for it.</summary>
         internal const string PeerMessage = "GK2Coop.Peer.v1";
         internal const string PeerLeftMessage = "GK2Coop.PeerLeft.v1";
 
         private const string HelloMessage = "GK2Coop.Hello.v2";
+        // Older builds must still receive a readable rejection.
         private const string WelcomeMessage = "GK2Coop.Welcome.v1";
         private const string ClockMessage = "GK2Coop.Clock.v1";
 
@@ -39,6 +40,10 @@ namespace GK2Coop
         internal static bool IsKnownGuest(ulong id) => peerNames.ContainsKey(id);
 
         internal static ulong[] MemberIds => peerNames.Keys.Where(id => NetworkManager.Singleton != null && (!NetworkManager.Singleton.IsHost || NetworkManager.Singleton.ConnectedClientsIds.Contains(id))).Concat(new[] { NetworkManager.ServerClientId, NetworkManager.Singleton?.LocalClientId ?? NetworkManager.ServerClientId }).Distinct().ToArray();
+        internal static ulong[] PlayingIds => MemberIds.Where(id => !IsServerAvatar(id)).ToArray();
+        internal static bool IsServerAvatar(ulong id) => id == NetworkManager.ServerClientId &&
+            (NetworkManager.Singleton?.IsHost == true ? CoopDedicatedHost.Enabled : dedicatedServer);
+        private static bool dedicatedServer;
 
         private static bool handlersRegistered;
         private static object registeredMessaging;
@@ -128,6 +133,7 @@ namespace GK2Coop
             peerNames.Clear();
             helloSent = false;
             welcomeReceived = false;
+            dedicatedServer = false;
             clientWasConnected = false;
             nextHelloRetry = 0f;
             Rejected = false;
@@ -150,6 +156,7 @@ namespace GK2Coop
         {
             peerNames.Remove(clientId);
             CoopAppearanceSync.Forget(clientId);
+            CoopServerOperators.Forget(clientId);
         }
 
         internal static bool KnowsName(ulong clientId)
@@ -197,6 +204,11 @@ namespace GK2Coop
             messaging.RegisterNamedMessageHandler(CoopToolSync.ToolUseMessage, CoopToolSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopWorldSync.DeathMessage, CoopWorldSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopQuestSync.QuestMessage, CoopQuestSync.Receive);
+            messaging.RegisterNamedMessageHandler(CoopQuestCosts.Message, CoopQuestCosts.Receive);
+            messaging.RegisterNamedMessageHandler(CoopCrewActivities.Message, CoopCrewActivities.Receive);
+            messaging.RegisterNamedMessageHandler(CoopCrewAchievements.Message, CoopCrewAchievements.Receive);
+            messaging.RegisterNamedMessageHandler(CoopContributionStats.Message, CoopContributionStats.Receive);
+            messaging.RegisterNamedMessageHandler(CoopProductionMilestones.Message, CoopProductionMilestones.Receive);
             messaging.RegisterNamedMessageHandler(CoopDropSync.SpawnMessage, CoopDropSync.ReceiveSpawn);
             messaging.RegisterNamedMessageHandler(CoopDropSync.PickupRequestMessage, CoopDropSync.ReceivePickupRequest);
             messaging.RegisterNamedMessageHandler(CoopDropSync.PickupResultMessage, CoopDropSync.ReceivePickupResult);
@@ -210,6 +222,8 @@ namespace GK2Coop
             messaging.RegisterNamedMessageHandler(CoopSaveBootstrap.RequestMessage, CoopSaveBootstrap.ReceiveRequest);
             messaging.RegisterNamedMessageHandler(CoopSaveBootstrap.QueuedMessage, CoopSaveBootstrap.ReceiveQueued);
             messaging.RegisterNamedMessageHandler(CoopSaveBootstrap.LastSaveMessage, CoopSaveBootstrap.ReceiveLastSave);
+            messaging.RegisterNamedMessageHandler(CoopServerOperators.RequestMessage, CoopServerOperators.ReceiveRequest);
+            messaging.RegisterNamedMessageHandler(CoopServerOperators.StateMessage, CoopServerOperators.ReceiveState);
             messaging.RegisterNamedMessageHandler(CoopSaveBootstrap.MetaMessage, CoopSaveBootstrap.ReceiveMeta);
             messaging.RegisterNamedMessageHandler(CoopSaveBootstrap.ChunkMessage, CoopSaveBootstrap.ReceiveChunk);
             messaging.RegisterNamedMessageHandler(CoopSaveBootstrap.AckMessage, CoopSaveBootstrap.ReceiveAck);
@@ -235,6 +249,7 @@ namespace GK2Coop
             messaging.RegisterNamedMessageHandler(CoopSleepSync.StatusMessage, CoopSleepSync.ReceiveStatus);
             messaging.RegisterNamedMessageHandler(CoopAppearanceSync.AppearanceMessage, CoopAppearanceSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopTutorialHints.Message, CoopTutorialHints.Receive);
+            messaging.RegisterNamedMessageHandler(CoopStoryMarkers.Message, CoopStoryMarkers.Receive);
             messaging.RegisterNamedMessageHandler(CoopDonkeyDeparture.Message, CoopDonkeyDeparture.Receive);
             messaging.RegisterNamedMessageHandler(CoopVendorSync.VendorMessage, CoopVendorSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopVendorOrders.Message, CoopVendorOrders.Receive);
@@ -283,6 +298,11 @@ namespace GK2Coop
                 messaging.UnregisterNamedMessageHandler(CoopToolSync.ToolUseMessage);
                 messaging.UnregisterNamedMessageHandler(CoopWorldSync.DeathMessage);
                 messaging.UnregisterNamedMessageHandler(CoopQuestSync.QuestMessage);
+                messaging.UnregisterNamedMessageHandler(CoopQuestCosts.Message);
+                messaging.UnregisterNamedMessageHandler(CoopCrewActivities.Message);
+                messaging.UnregisterNamedMessageHandler(CoopCrewAchievements.Message);
+                messaging.UnregisterNamedMessageHandler(CoopContributionStats.Message);
+                messaging.UnregisterNamedMessageHandler(CoopProductionMilestones.Message);
                 messaging.UnregisterNamedMessageHandler(CoopDropSync.SpawnMessage);
                 messaging.UnregisterNamedMessageHandler(CoopDropSync.PickupRequestMessage);
                 messaging.UnregisterNamedMessageHandler(CoopDropSync.PickupResultMessage);
@@ -296,6 +316,8 @@ namespace GK2Coop
                 messaging.UnregisterNamedMessageHandler(CoopSaveBootstrap.RequestMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSaveBootstrap.QueuedMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSaveBootstrap.LastSaveMessage);
+                messaging.UnregisterNamedMessageHandler(CoopServerOperators.RequestMessage);
+                messaging.UnregisterNamedMessageHandler(CoopServerOperators.StateMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSaveBootstrap.MetaMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSaveBootstrap.ChunkMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSaveBootstrap.AckMessage);
@@ -321,6 +343,7 @@ namespace GK2Coop
                 messaging.UnregisterNamedMessageHandler(CoopSleepSync.StatusMessage);
                 messaging.UnregisterNamedMessageHandler(CoopAppearanceSync.AppearanceMessage);
                 messaging.UnregisterNamedMessageHandler(CoopTutorialHints.Message);
+                messaging.UnregisterNamedMessageHandler(CoopStoryMarkers.Message);
                 messaging.UnregisterNamedMessageHandler(CoopDonkeyDeparture.Message);
                 messaging.UnregisterNamedMessageHandler(CoopVendorSync.VendorMessage);
                 messaging.UnregisterNamedMessageHandler(CoopVendorOrders.Message);
@@ -447,14 +470,18 @@ namespace GK2Coop
                     // Before the world snapshot: the peers exist regardless of what the world
                     // looks like, and a client that does not know a peer cannot place its body.
                     CoopWorldSettings.SendTo(senderClientId);
+                    CoopCrewActivities.SendTo(senderClientId);
+                    CoopProductionMilestones.SendTo(senderClientId);
                     CoopInventoryRules.SendTo(senderClientId);
                     CoopSaveBootstrap.SendLastSaveTo(senderClientId);
+                    if (CoopDedicatedHost.Enabled) CoopServerOperators.Offer(senderClientId);
                     CoopFishingStock.SendTo(senderClientId);
                     CoopPartyRules.SendTo(senderClientId);
                     ExchangePeerRoster(senderClientId);
                     CoopSceneSync.SendToNewPeer(senderClientId);
                     CoopAppearanceSync.SendToNewPeer(senderClientId);
                     CoopTutorialHints.SendToNewPeer(senderClientId);
+                    CoopStoryMarkers.SendToNewPeer(NetworkManager.Singleton, senderClientId);
 
                     // After the welcome, so the client has registered its handlers and knows it
                     // was accepted before world state starts arriving.
@@ -620,6 +647,7 @@ namespace GK2Coop
                 writer.WriteValueSafe(accepted);
                 writer.WriteValueSafe(new FixedString64Bytes(LocalName));
                 writer.WriteValueSafe(new FixedString128Bytes(reason ?? string.Empty));
+                writer.WriteValueSafe(CoopDedicatedHost.Enabled);
                 NetworkManager.Singleton.CustomMessagingManager.SendNamedMessage(
                     WelcomeMessage, recipient, writer, NetworkDelivery.Reliable);
             }
@@ -641,8 +669,12 @@ namespace GK2Coop
                 reader.ReadValueSafe(out accepted);
                 reader.ReadValueSafe(out hostName);
                 reader.ReadValueSafe(out reason);
+                accepted &= hostProtocol == ProtocolVersion;
+                bool isDedicated = false;
+                if (accepted) reader.ReadValueSafe(out isDedicated);
 
                 welcomeReceived = true;
+                dedicatedServer = accepted && isDedicated;
                 peerNames[NetworkManager.ServerClientId] = hostName.ToString();
                 if (accepted)
                 {

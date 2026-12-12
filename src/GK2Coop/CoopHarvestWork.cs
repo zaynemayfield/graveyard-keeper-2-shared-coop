@@ -41,8 +41,10 @@ namespace GK2Coop
 
         internal static void Reset() => partial.Clear();
 
-        private static bool IsHarvest(WgoData wgo) => wgo != null && !wgo.Definition.hasInfiniteHp &&
-            wgo.Definition.playerHpActivityMod > 0 && wgo.HpComponent?.MaxHpValue > 0 &&
+        internal static bool IsHarvestDefinition(WGODef definition) => definition != null &&
+            !definition.hasInfiniteHp && definition.playerHpActivityMod > 0;
+
+        private static bool IsHarvest(WgoData wgo) => IsHarvestDefinition(wgo?.Definition) && wgo.HpComponent?.MaxHpValue > 0 &&
             !wgo.CraftComponent.HasCraftsInQueue;
 
         private static bool IsWorldBarricade(WgoData wgo) => wgo != null && !wgo.isTempObject &&
@@ -51,11 +53,33 @@ namespace GK2Coop
         private static bool CanReach(ulong sender, WgoData wgo, PlayerData player)
         {
             if (CoopCraftSync.CanReach(sender, wgo)) return true;
+            if (player == null || (player.position.Value - wgo.Position).sqrMagnitude > 64f) return false;
+            string scene = CoopSceneSync.SceneOf(sender);
+            // These two outdoor layers stream together. Town props can be assigned to
+            // the base layer even though their native work dock is in the north layer.
+            if ((scene == "NorthRuinedTemple" && wgo.WorldId == "RuinedTemple") ||
+                (scene == "RuinedTemple" && wgo.WorldId == "NorthRuinedTemple")) return true;
             // The prison script spawns this work object in its outdoor data layer and
             // moves it into the prison. A nearby guest can see and work on the same coffin.
-            return wgo.id == "intro_prison_sarcophagus_work" && wgo.WorldId == "RuinedTemple" &&
-                CoopSceneSync.SceneOf(sender) == "Prison" && player != null &&
-                (player.position.Value - wgo.Position).sqrMagnitude <= 64f;
+            if (wgo.WorldId != "RuinedTemple") return false;
+            if (scene == "Prison" && wgo.id == "intro_prison_sarcophagus_work") return true;
+            // The Scout's wake-up graph stores the house debris in the outdoor data layer.
+            // Match the authored points as well so saved debris with old IDs can still be worked.
+            return scene == "IntroScoutBuilding" && IsScoutHouseDebris(wgo);
+        }
+
+        private static bool IsScoutHouseDebris(WgoData wgo)
+        {
+            string pointId = wgo.id switch
+            {
+                "broken_trash_03" => "intro_scout_bed_trash_01",
+                "broken_trash_04" => "intro_scout_bed_trash_02",
+                "broken_trash_01" => "intro_scout_bed_trash_03",
+                _ => null,
+            };
+            if (pointId == null) return false;
+            var point = MainGame.WorldData.gdPointsData.GetGDPointDataById(pointId);
+            return point != null && (point.Position - wgo.Position).sqrMagnitude < 0.0625f;
         }
 
         private static bool BeforeHit(PlayerHPActivity __instance)

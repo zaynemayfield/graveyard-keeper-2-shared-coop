@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Fixture,[switch]$Verify,[switch]$ScoutSleep,[switch]$NpcHandoff,[switch]$Gear,[switch]$Medallion,[switch]$Escape,[switch]$SaveAndEnd,[switch]$Hold,[string]$BaselineDll)
+param([Parameter(Mandatory)][string]$Fixture,[switch]$Verify,[switch]$ScoutSleep,[switch]$ListenHost,[switch]$HostTools,[switch]$NpcHandoff,[switch]$Gear,[switch]$Medallion,[switch]$Escape,[switch]$SaveAndEnd,[switch]$Hold,[string]$BaselineDll)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 . "$PSScriptRoot\GameplayProbe\TestSafety.ps1"
@@ -41,6 +41,7 @@ try {
     $env:GK2COOP_TEST_HOST_PATH = $paths[0]
     $env:GK2COOP_TEST_CLIENT_PATH = $paths[1]
     $env:GK2COOP_TEST_MENU_CONNECT = '1'
+    if ($ListenHost) { $env:GK2COOP_TEST_TRACE_HUD = '1' }
     for ($i=0; $i -lt 2; $i++) {
         $path = $paths[$i]
         $modDll = if ($BaselineDll) { (Resolve-Path -LiteralPath $BaselineDll).Path } else { "$root\src\GK2Coop\bin\Release\net472\GK2Coop.dll" }
@@ -76,6 +77,14 @@ try {
     Probe Host 'script-graph|Event_01_Intro-Prison' | Set-Content -LiteralPath (Join-Path $evidence 'intro-graph.txt')
     Write-Output ('PRISON READY: ' + $evidence)
     New-Item -ItemType File -Path (Join-Path $evidence ready) | Out-Null
+    if ($HostTools) {
+        . "$PSScriptRoot\Check-HostTools.ps1"
+        return
+    }
+    if ($ListenHost) {
+        . "$PSScriptRoot\Check-ListenHost.ps1"
+        return
+    }
     if ($SaveAndEnd) {
         Probe Host 'party-clear-intro' | Out-Null
         Probe Client 'party-clear-intro' | Out-Null

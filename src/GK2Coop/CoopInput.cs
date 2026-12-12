@@ -231,6 +231,7 @@ namespace GK2Coop
         /// </summary>
         internal static void EditText(TMPro.TMP_InputField field, Action<string> onTyped)
         {
+            bool password = field.contentType == TMPro.TMP_InputField.ContentType.Password;
             try
             {
                 if (dismissed == null)
@@ -239,7 +240,9 @@ namespace GK2Coop
                 }
                 editing = field;
                 typed = onTyped;
-                if (Steamworks.SteamUtils.ShowGamepadTextInput(Steamworks.EGamepadTextInputMode.k_EGamepadTextInputModeNormal,
+                var mode = password ? Steamworks.EGamepadTextInputMode.k_EGamepadTextInputModePassword :
+                    Steamworks.EGamepadTextInputMode.k_EGamepadTextInputModeNormal;
+                if (Steamworks.SteamUtils.ShowGamepadTextInput(mode,
                         Steamworks.EGamepadTextInputLineMode.k_EGamepadTextInputLineModeSingleLine, string.Empty,
                         (uint)Math.Max(1, field.characterLimit > 0 ? field.characterLimit : 64), field.text ?? string.Empty))
                 {
@@ -252,7 +255,7 @@ namespace GK2Coop
             }
             editing = null;
             typed = null;
-            if (PadActive)
+            if (PadActive && !password)
             {
                 // No Steam keyboard here: the mod's own, on the game's buttons.
                 CoopKeyboard.Open(string.Empty, field.text, field.characterLimit, onTyped);

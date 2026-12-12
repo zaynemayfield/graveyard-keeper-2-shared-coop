@@ -1,6 +1,257 @@
 # Changelog
 
-Versions below record the Shared Co-op development builds. GitHub release assets are available on the [Releases page](https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/releases).
+Versions below record the Shared Co-op development builds. Version 0.66.165 includes the changes since the previous public release, 0.66.127. [Download the release](https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/releases/tag/v0.66.165)
+
+## 0.66.165
+
+- Added **Co-op → Cutscenes** on the main and pause menus. Each player can stay in place, watch at their own pace, choose whether to see the travel prompt, stay when it expires, and turn off regrouping at the end.
+- Independent replays let the viewer advance dialogue after the story leader has skipped ahead. The leader's choices and quest progress remain shared.
+
+## 0.66.164
+
+- End an active fishing cast when a player teleports or joins a shared cutscene. The old fishing pose, window, and control lock clear so the player can move and fish again.
+
+## 0.66.163
+
+- Clear the faith icon when a shared sermon finishes or a viewer stops watching.
+- Clear selected seed and fertilizer icons when a player switches to workshop activity. Refresh the held icon after the host deducts gardening supplies.
+
+## 0.66.162
+
+- Added **Co-op → Crew → Contributions** with per-player stats, one row for zombies, and a crew total. The player who finishes shared work earns the output credit. Each helper earns one assist when the work finishes. Switch between the current hosting session and all-time counts saved with the world.
+
+## 0.66.161
+
+- Share the morgue crematorium when it is built or upgraded, so guests can see the station and use it as soon as the purchase completes.
+
+## 0.66.160
+
+- Send each catch and craft pickup to the player who caught the fish, finished the manual work, or collected a timed craft. Excess items stay on the ground when the player's backpack is full.
+
+## 0.66.159
+
+- Let the first guard battle's ending continue and return control if an escort guard is missing at the Barracks.
+
+## 0.66.158
+
+- Set how often built Beehives refill under **World Settings → Resources**. The default is eight minutes at normal game speed, and the setting applies to existing hives.
+
+## 0.66.157
+
+- Route Herbert's alternate walks to his Barracks entrance so he reaches his indoor post.
+- Move Herbert inside when hosting a save where he is already stuck at the doorway during **Swords and Bell**.
+
+## 0.66.156
+
+- Let zombie gardeners plant their assigned crops using seeds from their own cargo.
+- Restore missing planting orders for empty garden and vineyard beds with crop tablets when the host loads an existing world.
+
+## 0.66.155
+
+- Put the Inquisitor’s Medallion in each player’s backpack when starting with the tutorial skipped.
+- Let hosts and authorized server operators restore one medallion through **Give items** for a player who is missing it.
+
+## 0.66.154
+
+- Apply a 2×–10× multiplier to the default stack limit of every editable item at once. The bulk edit caps overrides at 9,999 and skips items pinned in the server config.
+- Send large stack-limit updates in batches so guests receive the complete catalog change.
+- Include all current operator permissions when the headless server script receives `-Permissions All`.
+
+## 0.66.153
+
+- Select a numeric World Settings value to type it directly. The editor keeps the existing limits and shows the default, and **−** and **+** still adjust by preset steps.
+
+## 0.66.152
+
+- In-game hosts can give an item and quantity directly to a selected player's backpack from **Co-op → World → Give items**.
+- **F4** opens Story recovery for in-game hosts. Hosts can retry an eligible quest step and regroup the party at the recorded scene ending.
+
+## 0.66.151
+
+- In-game hosts can check quest markers under **Co-op → World**. The check hides completed magnifying glasses on the host and guests and keeps current markers visible.
+
+## 0.66.150
+
+- Give harvestable debris spawned by story scenes a shared identity. Guests can clear the Abandoned House piles and see each other's work progress on a headless server.
+- Keep completed leader scenes in the duplicate check so a delayed headless quest event cannot offer the same scene again.
+- Suppress blank coin notifications when the shared tech-point balance is synchronized.
+
+## 0.66.149
+
+- Restored native pickup notices with the item name, icon and quantity for the
+  host or guest who collected the items.
+- Guests can break town barrels and clear other harvestable objects across the
+  boundary between the two connected outdoor map layers. Both screens show the
+  same work progress. Tool belt changes are sent promptly so the server checks
+  work against the equipped tools.
+
+## 0.66.148
+
+- Added **Quest markers** in dedicated server Story recovery. Operators can
+  hide stale magnifying glasses across the party and see a count on their
+  screen. Active and unrecognized prompts stay visible.
+
+## 0.66.147
+
+- Completed prison inspection prompts no longer appear at the outdoor door.
+
+## 0.66.146
+
+- World Settings shows the default number on numeric values and reset buttons,
+  including backpack slots, item stack limits, pacing, and production bonuses.
+
+## 0.66.145
+
+- Single-leader groups follow the playable leader at the end of a scene. Scenes
+  run by the headless server offer an optional view while players stay where
+  they are by default.
+- A scene offered by the playable leader takes precedence over the same native
+  scene on the headless server. Shared quest updates continue.
+- The leader can use the prison key even when another player picks it up.
+  Shared note objectives keep the note window with the playing keeper.
+- The headless retreat uses the game's gate dialogue after the party earns the
+  royal signet.
+- Headless servers dismiss local tutorial and character windows so they cannot
+  stall shared work. The morgue tutorial also recognizes a corpse placed by a
+  guest while the server has a local UI lock.
+
+## 0.66.144
+
+- **Leader Only** lets one player start story scenes and make dialogue choices for the
+  party. The regular host leads. A dedicated server starts with its first guest,
+  and operators with **Manage players** can pass the role between scenes.
+- Nearby followers watch the same scene in place. Distant followers can watch
+  immediately, meet the leader once the scene finishes, or decline travel. Shared
+  progress reaches the party in all three cases.
+
+## 0.66.143
+
+- **F4 → Advance quest step** lets dedicated-server operators find a current
+  objective and retry a missed game trigger. The server rechecks the objective
+  and applies the game's own quest effects to the shared world.
+- Morgue recovery checks the tutorial body and table. It can advance **Search
+  Pockets** and the **Autopsy Tutorial**. The party can regroup at the actual
+  end of a recovered scene.
+
+## 0.66.142
+
+- Dedicated server owners can grant a **Story recovery** permission. Press **F4**
+  during a scene or open Story recovery from **Co-op → Server administration**.
+- Operators can continue server-owned dialogue and recover the town-gate quest
+  after the first battle through the game's own crossroads sequence.
+- **Regroup at scene end** brings the party to the recorded ending position.
+  Players in a scene, fight or rest travel after they regain control.
+
+## 0.66.141
+
+- Dedicated server operators with **Give items** can select a connected player,
+  search for an item, and send a quantity directly to that player's backpack.
+- The server confirms delivery, reports insufficient backpack space, and saves
+  items delivered through the operator menu with the recipient's profile.
+
+## 0.66.140
+
+- Cancel a pending connection or world copy and return to the join form with
+  the address and port still filled in.
+- A Windows dedicated server checks whether the save reached the first playable
+  prison spawn before opening its listener. A save taken too early now reports
+  how to prepare a playable world.
+
+## 0.66.139
+
+- Production now has milestones at 500 and 1,000 units, with default speed
+  bonuses of +20% and +25%. Each of the five rates can be set from 0% to +500%.
+- Boosted manual work is capped at the progress remaining on its current job.
+- Harvesting bonuses now apply when the native tool hit advances a resource node.
+
+## 0.66.138
+
+- The Crew menu shows production milestones for sand, clay, boards, logging,
+  mining, foraging, crops, and workshop output.
+- Hosts can enable milestone tracking, speed bonuses, and zombie participation
+  independently. Each of the three milestones has an editable percentage.
+
+## 0.66.137
+
+- The Crew menu tracks **Many Hands**, **Everybody Pitched In**, and
+  **The Crew’s Table**, with personal credit for participating keepers.
+- Hosts can enable crew achievements and gameplay rewards independently.
+  An enabled reward grants one point of town happiness on the crew's first
+  unlock of an achievement.
+
+## 0.66.136
+
+- The Windows Co-op main menu can copy a save, set world rules, and launch a
+  graphics-free dedicated server. The regular game can join it from the same menu.
+- The owner can save, back up, grant and change operator permissions, and
+  save and stop the server from the dedicated server menu.
+
+## 0.66.135
+
+- Dedicated server owners can grant saving, world settings, player management,
+  and shutdown independently. Live permission changes keep the same pairing.
+- Operators with shutdown access can confirm **Save and stop server** from
+  the Co-op menu. The server exits after saving successfully.
+- Existing operator records keep their original access. Protocol 96 requires
+  updating the host and guests together.
+
+## 0.66.134
+
+- Moved the six crew options to the top of the Party tab and aligned the
+  On and Off choices. Guests see the current value for each rule.
+- Shop stock and quest pricing controls show when they reach a limit.
+  Select the displayed percentage to turn scaling off.
+
+## 0.66.133
+
+- Added six opt-in Party world settings for simultaneous manual work, shared
+  town orders, common shop stock, arena difficulty, extra morgue deliveries,
+  and crew meals. Each starts Off.
+- The Crew menu shows shared contributions and servings. A keeper can join
+  selected arena battles or stay where they are.
+
+## 0.66.132
+
+- Hosts can increase 30 quest hand-in prices by 25%, 50%, 75%, or 100% per
+  extra player from **World settings → Party**. The new setting defaults to Off.
+- The host authorizes one payment for those quests. When two players try to
+  hand in the same quest, one pays and quest progress goes to the whole party.
+
+## 0.66.131
+
+- Server administration puts saving, world settings, and player management
+  in one menu. Pairing and save requests show their status in place.
+- Back returns from the operator's world settings to server administration.
+  Removing a player shows who will be disconnected and offers Cancel.
+
+## 0.66.130
+
+- The Windows headless server supports in-game operators. The owner grants access
+  with a one-time code and can revoke it while the server is running.
+- Operators can inspect the last save, queue a save, change live world settings,
+  and disconnect a player. Settings pinned in the server config stay read-only.
+- The server rotates backups of the world, saved rules, and guest profiles.
+  The Windows launcher can take an extra backup and restore a selected archive.
+  [Server guide](docs/headless-server.md)
+
+## 0.66.129
+
+- The headless server recognizes guest-owned story scenes when it processes
+  shared quests, so mirroring a quest cannot replay that guest's scene as host.
+- The headless server completes the native battle result. Guests can read their
+  result windows, and the server's hidden character stays out of loot pickups.
+- Invalid server settings and startup failures show a reason in the launcher.
+  The launcher detects an already-running server using the same config and
+  checks that BepInEx and the co-op mod are installed.
+
+## 0.66.128
+
+- The Windows headless server preview loads an existing world and listens for
+  direct-IP guests. The graphics-free host stays out of sleep votes and sharing
+  of scenes, and guests can advance shared story progress.
+- The server can pause an empty world, autosave, and save before stopping. World
+  settings can be changed before launch in `GK2Server.cfg`.
+  [Server guide](docs/headless-server.md)
 
 ## 0.66.127
 

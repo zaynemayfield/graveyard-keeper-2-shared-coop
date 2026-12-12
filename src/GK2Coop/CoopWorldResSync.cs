@@ -125,7 +125,8 @@ namespace GK2Coop
         {
             if (type == TownQualityKey) return SharesTownQuality;
             if (string.IsNullOrEmpty(type) || type.StartsWith("wz_", StringComparison.Ordinal) || type == "stamina" ||
-                type == CoopSaveBootstrap.SavedOutsideRest || CoopSharedGems.IsGem(type))
+                type == CoopSaveBootstrap.SavedOutsideRest || CoopCrewAchievements.IsLedgerValue(type) ||
+                CoopProductionMilestones.IsLedgerValue(type) || CoopSharedGems.IsGem(type))
             {
                 return false;
             }

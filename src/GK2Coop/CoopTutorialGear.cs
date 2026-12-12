@@ -15,8 +15,11 @@ namespace GK2Coop
         internal const string PickaxeMarker = "gk2coop_tutorial_pickaxe_v1";
         internal const string AxeMarker = "gk2coop_tutorial_axe_v1";
         internal const string MedallionMarker = "gk2coop_story_medallion_v1";
+        internal const string MedallionId = "intro_prison_medallion";
         internal const string HammerMarker = "gk2coop_tutorial_hammer_v1";
         internal const string ShovelMarker = "gk2coop_tutorial_shovel_v1";
+        private const string PrisonKey = "intro_prison_key";
+        internal const string PrisonSignet = "intro_prison_kings_signet";
         private sealed class Reward
         {
             internal readonly string Id, Claim;
@@ -25,10 +28,13 @@ namespace GK2Coop
             internal bool FromWorkshop => Id == "pickaxe_0" || Id == "axe_0" || Id == "sword_0" || Id == "armor_0";
             internal Reward(string id, string claim, params ItemType[] kinds) { Id = id; Claim = claim; Kinds = kinds; }
         }
+        private static readonly Reward Medallion = new Reward(MedallionId, MedallionMarker);
         private static readonly Reward[] Rewards = {
             new Reward("pickaxe_0", PickaxeMarker, ItemType.Pickaxe), new Reward("axe_0", AxeMarker, ItemType.Axe),
             new Reward("sword_0", WeaponMarker, ItemType.Sword, ItemType.Bow, ItemType.Pike), new Reward("armor_0", ArmorMarker, ItemType.BodyArmor),
-            new Reward("intro_prison_medallion", MedallionMarker),
+            Medallion,
+            new Reward(PrisonKey, "gk2coop_story_prison_key_v1"),
+            new Reward(PrisonSignet, "gk2coop_story_prison_signet_v1"),
             new Reward("hammer_0", HammerMarker, ItemType.Hammer), new Reward("shovel_0", ShovelMarker, ItemType.Shovel)
         };
         private static float nextGrantAttempt;
@@ -37,6 +43,16 @@ namespace GK2Coop
         private static ManualLogSource log;
         internal static void Init(ManualLogSource source) { log = source; }
         internal static void ResetSession() { nextGrantAttempt = 0f; checkedRecordedItems = false; }
+        internal static void GrantStartingMedallion(PlayerData player, GameRes resources) => Grant(player, resources, Medallion);
+
+        internal static bool HasMedallion(PlayerData player) => HasExact(player, MedallionId) ||
+            player?.inventory?.Data?.Inventory.Any(item => item.IsBag && item.GetTotalCountInInventory(MedallionId) > 0) == true;
+
+        internal static void MarkMedallionClaimed(PlayerData player)
+        {
+            if (CoopDiagnostics.GetMember(player, "res") is GameRes resources)
+                resources.SetWithoutSystemsCheck(MedallionMarker, 1f);
+        }
 
         internal static void Tick()
         {
@@ -83,7 +99,15 @@ namespace GK2Coop
                 if (Time.unscaledTime < nextGrantAttempt) return;
                 bool changed = false;
                 foreach (var reward in Rewards)
+                {
+                    // The party earns these from the prison wall. Only its story leader
+                    // needs a personal copy while the corresponding gate is still closed.
+                    string gate = reward.Id == PrisonKey ? "1_intro_prison_leave" :
+                        reward.Id == PrisonSignet ? "3_intro_base_town_gate" : null;
+                    if (gate != null && (!CoopPartyRules.LeaderOnly ||
+                        CoopPartyRules.StoryLeader != net.LocalClientId || Completed(gate))) continue;
                     if (resources.GetWithoutSystemsCheck(reward.Earned, 0f) >= 1f) changed |= Grant(player, resources, reward);
+                }
                 if (changed) CoopPlayerProfiles.UploadNow("tutorial equipment");
             }
             catch (Exception ex)
@@ -100,7 +124,8 @@ namespace GK2Coop
         private static bool Grant(PlayerData player, GameRes resources, Reward reward)
         {
             if (resources.GetWithoutSystemsCheck(reward.Claim, 0f) >= 1f) return false;
-            bool owned = HasExact(player, reward.Id) || reward.Kinds.Any(kind => !player.inventory.GetItemByType(kind).IsEmpty || !player.toolBeltInventory.GetItemByType(kind).IsEmpty);
+            bool owned = (reward == Medallion ? HasMedallion(player) : HasExact(player, reward.Id)) ||
+                reward.Kinds.Any(kind => !player.inventory.GetItemByType(kind).IsEmpty || !player.toolBeltInventory.GetItemByType(kind).IsEmpty);
             if (!owned)
             {
                 // A personal backpack copy, using the ordinary inventory path. Shared chests

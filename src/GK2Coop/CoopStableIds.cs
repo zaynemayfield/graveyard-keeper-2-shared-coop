@@ -61,6 +61,33 @@ namespace GK2Coop
             finally { pending = previous; }
         }
 
+        internal static WgoData AddStoryHarvest(string definition, string scene, Vector3 position)
+        {
+            var world = MainGame.WorldData;
+            var id = StoryHarvestId(definition, scene, position);
+            var existing = world.GetWgoData(id);
+            if (existing != null) return existing;
+            if (CoopWorldSync.WasDestroyed(id.Id)) return null;
+            var previous = pending;
+            pending = (definition, id);
+            try
+            {
+                world.AddWgoData(definition, position, scene, string.Empty, out WgoData data, true);
+                return data;
+            }
+            finally { pending = previous; }
+        }
+
+        internal static bool IsStoryHarvestDefinition(WGODef definition) => CoopHarvestWork.IsHarvestDefinition(definition) &&
+            definition.interactionType == WGODef.InteractionType.Work && !definition.reviveOnDie;
+
+        internal static bool IsStoryHarvest(WgoData data) => data != null && !data.isTempObject &&
+            string.IsNullOrEmpty(data.CustomTag) && IsStoryHarvestDefinition(data.Definition) &&
+            data.UniqueId.Equals(StoryHarvestId(data.id, data.WorldId, data.Position));
+
+        private static SGuid StoryHarvestId(string definition, string scene, Vector3 position) => new SGuid(DeriveKey(
+            FormattableString.Invariant($"GK2Coop.story-harvest|{scene}|{definition}|{position.x:R}|{position.y:R}|{position.z:R}")));
+
         internal static string Describe()
         {
             return $"stable ids: assigned={assigned}";

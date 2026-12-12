@@ -1,4 +1,4 @@
-﻿Graveyard Keeper 2 Co-op 0.66.127
+﻿Graveyard Keeper 2 Co-op 0.66.165
 
 INSTALACJA
 1. Każdy, kto gra razem, potrzebuje tego moda w tej samej wersji.

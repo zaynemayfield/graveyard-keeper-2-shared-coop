@@ -16,6 +16,8 @@ all; the host decides who picks it up, so an item is never credited twice and ne
   and can retry if the reply times out. The host checks the drop,
   uses the room reported by the player's bag, credits at most the remaining count, and sends
   `DropPickupResult` to everyone in order with spawns and merges. Any overflow goes back on the ground.
+  The player who receives ordinary items sees the game's pickup notice with the actual quantity
+  added to their bag.
 - **Merges.** The host reports the new counts when drops touch or when placement adds to a nearby
   stack. Guest placement preserves each new drop's ID. Queued drops keep their IDs until the
   area loads and the host can merge visible stacks.
@@ -34,6 +36,10 @@ all; the host decides who picks it up, so an item is never credited twice and ne
   rewards. Other players receive the drops and apply the quest update without
   issuing a second set. The starter gear system still grants each eligible player
   their own equipment.
+- **Crafting and fishing.** A new catch or a craft collected from a station is
+  reserved for the player who caught it, finished the manual work, or collected
+  the timed job. A guest's bag claims what fits. Excess items stay near the
+  station or fishing spot and become shared after 15 seconds.
 
 ## Files
 

@@ -45,6 +45,22 @@ $hostGain = (Player-Count 0 'stick') - $hostSticks
 $guestGain = (Player-Count 1 'stick') - $guestSticks
 Check (($hostGain -eq 4 -and $guestGain -eq 0) -or ($guestGain -eq 4 -and $hostGain -eq 0)) 'Exactly one inventory receives all four contested sticks'
 
+function Verify-PickupNotice([int]$collector, [string]$itemId, [int]$quantity) {
+    $observer = 1 - $collector
+    $beforePickup = Player-Count $collector $itemId
+    $dropId = [regex]::Match((Probe 0 "spawn|$itemId|$quantity"), 'SPAWN ([0-9a-f-]+)').Groups[1].Value
+    Check ($dropId -and (Wait-Gather 8 { Has-Ground $collector $itemId $dropId })) "Player $collector can see the $itemId pickup"
+    Probe $collector "collect|$dropId" | Out-Null
+    Check (Wait-Gather 8 { (Player-Count $collector $itemId) -eq ($beforePickup + $quantity) }) "Player $collector receives $quantity $itemId"
+    $notice = Probe $collector "pickup-hud|$itemId"
+    $otherScreen = Probe $observer "pickup-hud|$itemId"
+    Probe $collector "screenshot|$(Join-Path $evidence "pickup-$collector.png")" | Out-Null
+    Check (($notice -match "(?m)^PICKUP $itemId qty=$quantity name=.+ count=\+$quantity visible=True icon=(?!none)\S+" -and
+        @([regex]::Matches($notice, '(?m)^PICKUP ')).Count -eq 1 -and $otherScreen -notmatch '(?m)^PICKUP ')) "Only player $collector sees one native pickup notice with a name, icon and quantity"
+}
+Verify-PickupNotice 0 '1h_stone' 2
+Verify-PickupNotice 1 'clay' 3
+
 $tree = Fixture tree_linden_clr1_xs_v4_onetime
 for ($peer = 0; $peer -lt 2; $peer++) { Probe $peer "work-progress|equip|$tree" | Out-Null }
 $treeSticks = Total-Item 'stick'

@@ -4,7 +4,9 @@ Players connect, the host checks that both run the same wire format, everyone le
 others' names, and the joiners' clocks follow the host's. When a session ends, every part of the
 mod is reset in one place.
 
-The current release is **0.66.64**, protocol **68**, verified on game **1.012.7**.
+The development build is **0.66.155**, protocol **106**, for game **1.012.7**.
+The server uses the same direct-IP handshake and save-copy join. It tells guests to
+exclude its internal player record from the visible party. [Server setup](headless-server.md)
 
 ## How it works
 
@@ -58,10 +60,16 @@ The current release is **0.66.64**, protocol **68**, verified on game **1.012.7*
 | Name | Direction | Content |
 | --- | --- | --- |
 | `GK2Coop.Hello.v2` | joiner → host | protocol, mod version, game version, name |
-| `GK2Coop.Welcome.v1` | host → joiner | protocol, accepted, host name, reason |
+| `GK2Coop.Welcome.v1` | host → joiner | protocol, accepted, host name, reason, and headless role from protocol 92 |
+| `GK2Coop.OperatorRequest.v3` | joiner → headless host | operator credential ID and proof over a session challenge, request number, and action |
+| `GK2Coop.OperatorState.v4` | headless host → joiner | challenge and config locks on join, then operator request results |
+| `GK2Coop.StoryMarkerCheck.v1` | headless host → joiners | request to evaluate marker visibility against the synced quest journal |
 | `GK2Coop.Peer.v1` | host → joiner | another player's client id and name |
 | `GK2Coop.PeerLeft.v1` | host → joiner | client id of a player who left |
 | `GK2Coop.Clock.v1` | host → joiners | day, time of day |
+| `GK2Coop.WorldSettings.v4` | host → joiners | ordered world rules including the six crew options |
+| `GK2Coop.QuestHandIn.v1` | both | quest ID, request number and quoted multiplier, then host authorization or refusal |
+| `GK2Coop.CrewActivities.v1` | both | order start or meal request, board state, and receipt for a serving |
 
 ## Settings
 

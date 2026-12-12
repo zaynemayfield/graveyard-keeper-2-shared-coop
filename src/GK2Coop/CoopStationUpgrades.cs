@@ -53,7 +53,7 @@ namespace GK2Coop
         private sealed class Upgrade
         {
             internal BuildingDef Def;
-            internal string Before, After, Point, Scene;
+            internal string Before, After, Point, Scene, SupersededBy;
             internal string Script, Event;
             internal string OldPoint, NewPoint, QualityZone;
             internal Dictionary<string, bool> AreaPoints;
@@ -127,7 +127,14 @@ namespace GK2Coop
                     {
                         string script = events[0].Groups[1].Value;
                         string storyEvent = events[0].Groups[2].Value;
-                        if (flowReplacements.TryGetValue((script, storyEvent), out var pair))
+                        // These two flows finish synchronously. Run the original purchase on the
+                        // host and publish its fixed-position spawn or same-ID upgrade.
+                        if (script == "Building_CrematoriumPlace" && storyEvent == "crematorium_1_place")
+                            definitions[def.id] = new Upgrade { Def = def, After = "crematorium_1",
+                                Point = "crematorium_point", Scene = "RuinedTemple", SupersededBy = "crematorium_2" };
+                        else if (script == "Building_CrematoriumPlace" && storyEvent == "crematorium_2_place")
+                            definitions[def.id] = new Upgrade { Def = def, Before = "crematorium_1", After = "crematorium_2" };
+                        else if (flowReplacements.TryGetValue((script, storyEvent), out var pair))
                             definitions[def.id] = new Upgrade { Def = def, Before = pair.Before, After = pair.After, Script = script, Event = storyEvent };
                         continue;
                     }
@@ -331,7 +338,7 @@ namespace GK2Coop
             GlobalFlowScript flow = null;
             if (upgrade.Script != null)
             {
-                if (target == null || sender != NetworkManager.ServerClientId && CoopPartyRules.LeaderOnly) return false;
+                if (target == null || !CoopPartyRules.CanLeadStory(sender)) return false;
                 var net = NetworkManager.Singleton;
                 var sourceId = target.UniqueId.Id;
                 flow = GlobalScriptsManager.RunFlowScript(upgrade.Script, () =>
@@ -388,7 +395,7 @@ namespace GK2Coop
             }
             if (flow != null) flow.FireEvent(upgrade.Event);
             else CoopBuildSync.PublishUpgrade(result, defId, upgrade.Spawns);
-            if (sender == NetworkManager.ServerClientId || !CoopPartyRules.LeaderOnly)
+            if (CoopPartyRules.CanLeadStory(sender))
                 GlobalEventsSystem.FireTrigger(GlobalEventsSystem.Event.Type.BuildBuilding, upgrade.Def.wgoId);
             log.LogInfo("Station upgrade: applied " + defId + " at " + (result ?? target).WorldId + " for " + CoopSession.NameFor(sender) + ".");
             return true;
@@ -402,7 +409,7 @@ namespace GK2Coop
                 return RejectTownPurchase(definition, "the lot is unavailable");
             if ((sender == NetworkManager.ServerClientId ? actor.currentGameSceneId : CoopSceneSync.SceneOf(sender)) != lot.WorldId ||
                 (actor.position.Value - lot.Position).sqrMagnitude > 12f * 12f ||
-                (sender != NetworkManager.ServerClientId && CoopPartyRules.LeaderOnly))
+                (!CoopPartyRules.CanLeadStory(sender)))
                 return RejectTownPurchase(definition, "the keeper cannot use this lot from their current position or role");
 
             TownBuildingDef building = lot.TownBuildingWgoComponent.GetAvailableBuildings(lot).Find(def => def.id == definition);
@@ -472,11 +479,12 @@ namespace GK2Coop
             return costs;
         }
 
-        private static WgoData FindSpawn(WorldData world, Upgrade upgrade)
+        private static WgoData FindSpawn(WorldData world, Upgrade upgrade, bool includeSuccessor = false)
         {
             var point = world.gdPointsData.GetGDPointDataById(upgrade.Point);
             return point == null ? null : world.GetGameSceneDataById(upgrade.Scene)?.wgoDataList.FirstOrDefault(item =>
-                item.id == upgrade.After && (item.Position - point.Position).sqrMagnitude < 1f);
+                (item.id == upgrade.After || includeSuccessor && item.id == upgrade.SupersededBy) &&
+                (item.Position - point.Position).sqrMagnitude < 1f);
         }
 
         private static bool CanRestore(WorldData world, Upgrade upgrade)
@@ -489,7 +497,7 @@ namespace GK2Coop
             }
             if (upgrade.Spawns)
                 return world.GetGameSceneDataById(upgrade.Scene) != null &&
-                    world.gdPointsData.GetGDPointDataById(upgrade.Point) != null && FindSpawn(world, upgrade) == null;
+                    world.gdPointsData.GetGDPointDataById(upgrade.Point) != null && FindSpawn(world, upgrade, includeSuccessor: true) == null;
             return world.GetWgoData(upgrade.Before) is WgoData original && !HasReplacement(world, original, upgrade.After);
         }
 

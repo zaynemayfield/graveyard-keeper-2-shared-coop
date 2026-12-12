@@ -31,7 +31,7 @@ The first time you host an existing world after updating, pick it with **Host Sa
 
 Use **Pause → Co-op → World → World settings** on the host to adjust the current world’s resource and player rules. **World** also has **Save world** and **Save and quit**. The host's save holds shared world progress. Joining copies that world into a separate guest slot.
 
-Before an upgrade, back up your important saves. On Windows, they are under `%USERPROFILE%\AppData\LocalLow\Lazy Bear Games\Graveyard Keeper 2`. Close every game copy, then extract the new version over the existing `GK2SharedCoop` plugin folder. All players should update together. To uninstall, close the game and remove the `BepInEx/plugins/GK2SharedCoop` folder. Other plugins can continue using BepInEx.
+Before an upgrade, back up your important saves. On Windows, they are under `%USERPROFILE%\AppData\LocalLow\Lazy Bear Games\Graveyard Keeper 2`. Close every game copy, then extract the new ZIP into the game folder. Keep your existing `GK2Server.cfg` if you customized it. Update the host or dedicated server and every guest together. To uninstall, close the game and remove the `BepInEx/plugins/GK2SharedCoop` folder. Other plugins can continue using BepInEx.
 
 ## If something goes wrong
 

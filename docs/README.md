@@ -6,9 +6,9 @@ Read [architecture](#architecture) first.
 
 ## Current coverage and open issues
 
-**0.66.126 · protocol 91 · game 1.012.7**
+**Experimental release 0.66.165 · protocol 108 · game 1.012.7**
 
-[Installation](install.md) · [Public verification results](verification/README.md)
+[Installation](install.md) · [Windows headless server setup](headless-server.md) · [Public verification results](verification/README.md)
 
 | Area | Shipped fixes and verification |
 | --- | --- |
@@ -41,6 +41,7 @@ prerequisites. The rendered delay tests used private copies on one PC.
 | [Party rules and test history](party-coop.md) | Shared resources, party settings, and archived verification |
 | [Joining: the world copy](joining.md) | A joiner plays in a copy of the host's world |
 | [Steam](steam.md) | Hosting and joining over Steam, invites, the lobby |
+| [Headless server preview](headless-server.md) | Windows setup, operator permissions, in-game controls, and backups |
 | [Player profiles](player-profiles.md) | A joiner keeps their own inventory between sessions |
 | [World objects](world-objects.md) | Cut trees, mined rocks and replaced objects are the same for everyone |
 | [Drops](drops.md) | Items on the ground exist once; only one player picks each up |

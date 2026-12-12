@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$Hold, [switch]$SharedInteractions)
+param([switch]$Hold, [switch]$SharedInteractions, [switch]$MedallionOnly)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 . "$PSScriptRoot\GameplayProbe\TestSafety.ps1"
@@ -29,6 +29,15 @@ function Check-LaterStoryLocks([string]$peer) {
     foreach ($object in 'debris_fragment_sluise', 'debris_fragment_inquisitors_base', 'cheese_cellar_door', 'royal_mailbox') {
         Check ((Probe $peer "story-prop|$object") -match 'interactable=False') "$peer keeps the original quest lock on $object after skipping the tutorial"
     }
+}
+function Choose-HostControl([string]$button, [string]$destination) {
+    $deadline = (Get-Date).AddSeconds(12)
+    do {
+        if ((Probe Host 'world-ui|inspect') -match $destination) { return }
+        Probe Host "server-operator|click|$button" | Out-Null
+        Start-Sleep -Milliseconds 350
+    } while ((Get-Date) -lt $deadline)
+    throw "Could not open $button in the host menu."
 }
 try {
     & dotnet build "$root\tests\GameplayProbe\GameplayProbe.csproj" -c Release --nologo -v:q
@@ -60,6 +69,7 @@ try {
     $state=Probe Host intro-skip-state
     Check ($state -match 'marker=1 kit=1 scene=RuinedTemple position=\(70.56, 3.60, 15.60\) control=True fade=False') 'The host has the requested position, control and a clear screen'
     Check ($state -match 'gear=axe_0=1,pickaxe_0=1,sword_0=1,armor_0=1') 'The host has each requested starter item equipped once'
+    Check ((Probe Host 'medallion-state') -match 'count=1 claim=1 earned=1') 'The host starts with one medallion in the backpack'
     Check ($state -match '3_intro_base_town_gate=Completed' -and $state -match '4_intro_base_crossroad=Completed' -and $state -match '4_intro_base_church=InProgress') 'The gate is completed and the next native church quest remains active'
     $retiredPrompts = '(?m)^HINT .* tag=(?:intro_prison_\S+|tp_RT_prison_exit|mushroom_brown_quest|intro_scout_\S+|tp_RT_scout_\S+|tp_RT_workshop_enter|npc_workshop_foreman|conveyor_chest_workshop_output|flag_stand_ev_3) '
     $homePrompt = '(?m)^HINT RuinedTemple tp_RT_home_enter tag=tp_RT_home_enter tracked=True events=work:fake\s*$'
@@ -77,10 +87,42 @@ try {
     Start-Sleep -Seconds 5
     $guestState=Probe Client intro-skip-state
     Check ($guestState -match 'marker=1 kit=1 scene=RuinedTemple' -and $guestState -match 'gear=axe_0=1,pickaxe_0=1,sword_0=1,armor_0=1') 'A fresh guest receives their own equipped checkpoint kit'
+    Check ((Probe Client 'medallion-state') -match 'count=1 claim=1 earned=1') 'The guest starts with their own medallion exactly once'
     Check ($guestState -match '3_intro_base_town_gate=Completed' -and $guestState -match '4_intro_base_church=InProgress') 'The guest inherits the checkpoint progression'
     $guestHints = Probe Client intro-work-hints
     Check ($guestHints -notmatch $retiredPrompts -and $guestHints -match $homePrompt) 'The guest inherits the cleaned prompts and the native home objective'
     Check-LaterStoryLocks Client
+    foreach ($peer in 'Host','Client') {
+        Probe $peer 'medallion-remove' | Out-Null
+        Check ((Probe $peer 'medallion-state') -match 'count=0 claim=1') "$peer reproduces a claimed but missing medallion"
+    }
+    Probe Client 'profile-upload-now' | Out-Null
+    Check ((Probe Client 'server-operator|give-items|@self|intro_prison_medallion|1') -match 'sent=False') 'An ordinary guest cannot grant a medallion'
+    Check ((Probe Host 'server-operator|give-items|TutorialGuest|intro_prison_medallion|2') -match 'sent=False') 'The host cannot grant two medallions at once'
+    Check ((Probe Host 'server-operator|give-items|TutorialGuest|intro_prison_kings_signet|1') -match 'sent=False') 'The signet remains protected from item grants'
+    Check ((Probe Host 'server-operator|give-items|@self|intro_prison_medallion|1') -match 'sent=True' -and
+        (Probe Host 'medallion-state') -match 'count=1 claim=1') 'The host can recover their own missing medallion'
+    Probe Host 'server-operator|keep-resolution' | Out-Null
+    Probe Host 'resolution|1280|720' | Out-Null
+    Probe Host 'world-ui|click' | Out-Null
+    Choose-HostControl 'World' '\[World\].*<Give items>'
+    Choose-HostControl 'Give items' '\[Give items\].*<TutorialGuest>'
+    Choose-HostControl 'TutorialGuest' 'Find an item'
+    $deadline = (Get-Date).AddSeconds(10)
+    do {
+        Probe Host 'server-operator|item-field|medallion' | Out-Null
+        Start-Sleep -Milliseconds 350
+        $searchResult = Probe Host 'world-ui|inspect'
+    } while ($searchResult -notmatch '\{medallion\}.*<[^>]*medallion>' -and (Get-Date) -lt $deadline)
+    Check ($searchResult -match '\{medallion\}.*<[^>]*medallion>') 'Give items finds the protected medallion by name'
+    Choose-HostControl 'medallion' 'medallion.*Quantity.*\| 1 \| <Give items>'
+    Choose-HostControl 'Give items' 'Items delivered'
+    Check ((Probe Client 'medallion-state') -match 'count=1 claim=1') 'The medallion picker restores exactly one copy to the selected guest'
+    Check ((Probe Host 'medallion-state') -match 'count=1 claim=1') 'The grant changes only the selected guest inventory'
+    Choose-HostControl 'Give items' 'already has the Inquisitor'
+    Check ((Probe Client 'medallion-state') -match 'count=1 claim=1') 'A repeat grant reports that the guest already owns a medallion'
+    Probe Host 'world-ui|close' | Out-Null
+    if ($MedallionOnly) { Write-Output "Evidence: $evidence"; return }
     if ($SharedInteractions) {
         . "$PSScriptRoot\Check-SharedInteractions.ps1"
     }

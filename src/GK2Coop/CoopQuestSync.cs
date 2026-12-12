@@ -91,6 +91,7 @@ namespace GK2Coop
             try
             {
                 harmony.Patch(AccessTools.Method(typeof(GlobalEventsSystem), nameof(GlobalEventsSystem.FireTrigger)),
+                    prefix: new HarmonyMethod(typeof(CoopQuestRecovery), nameof(CoopQuestRecovery.Observe)),
                     postfix: new HarmonyMethod(typeof(CoopQuestSync), nameof(OnBattleResult)));
             }
             catch (Exception ex) { log.LogWarning("Final Sewer Arena victory hook unavailable: " + Plugin.Unwrap(ex).Message); }
@@ -156,7 +157,7 @@ namespace GK2Coop
 
         // ------------------------------------------------------------------ capture
 
-        private static bool ProgressionPrefix() => applyingRemote || !CoopPartyRules.IsJoiner || !CoopPartyRules.LeaderOnly;
+        private static bool ProgressionPrefix() => applyingRemote || !CoopPartyRules.RestrictsGuestStory;
 
         private static bool CaptureStatus(QuestSystemData __instance, MethodBase __originalMethod, string __0,
             out QuestStatus? __state)
@@ -218,6 +219,7 @@ namespace GK2Coop
             journal.Clear();
             journalTruncated = false;
             checkedCompletedQuests = null;
+            CoopQuestRecovery.Reset();
         }
 
         internal static void Tick()
@@ -388,7 +390,7 @@ namespace GK2Coop
 
         private static void Report(byte op, string questId)
         {
-            if (!Enabled || applyingRemote || (CoopPartyRules.IsJoiner && CoopPartyRules.LeaderOnly))
+            if (!Enabled || applyingRemote || CoopPartyRules.RestrictsGuestStory)
             {
                 return;
             }
@@ -447,7 +449,7 @@ namespace GK2Coop
             try
             {
                 var authority = NetworkManager.Singleton;
-                if (authority == null || (authority.IsHost ? CoopPartyRules.LeaderOnly : senderClientId != NetworkManager.ServerClientId)) return;
+                if (authority == null || (authority.IsHost ? !CoopPartyRules.CanLeadStory(senderClientId) : senderClientId != NetworkManager.ServerClientId)) return;
                 int actorClientId;
                 int sequence;
                 byte op;
@@ -457,6 +459,7 @@ namespace GK2Coop
                 reader.ReadValueSafe(out op);
                 reader.ReadValueSafe(out questId);
                 if (op == OpLegacyComplete && authority.IsHost) return;
+                if (op == OpComplete && authority.IsHost && !CoopQuestCosts.CanReceiveCompletion(senderClientId, questId.ToString())) return;
 
                 int lastSequence;
                 if (lastSequencePerSender.TryGetValue(actorClientId, out lastSequence) && sequence <= lastSequence)

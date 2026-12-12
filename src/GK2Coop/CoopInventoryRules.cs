@@ -16,16 +16,19 @@ namespace GK2Coop
 {
     internal static class CoopInventoryRules
     {
-        internal const string Message = "GK2Coop.StackLimits.v1";
+        internal const string Message = "GK2Coop.StackLimits.v2";
         internal const int DefaultSlots = 20;
         internal const int MaxStack = 9999;
+        internal const int MinMultiplier = 2, MaxMultiplier = 10;
+        private const int StackBatchSize = 32;
         internal const string CapacityAdjustment = "gk2coop_inventory_delta";
         private static readonly Dictionary<string, (ItemDef definition, int native)> catalog =
             new Dictionary<string, (ItemDef, int)>(StringComparer.Ordinal);
         private static readonly HashSet<string> overridden = new HashSet<string>(StringComparer.Ordinal);
         private static GameBalance balance;
         private static ConfigEntry<string> defaultConfig;
-        private static Dictionary<string, int> local, remote, defaults;
+        private static Dictionary<string, int> local, remote, defaults, incoming;
+        private static int incomingCount;
         private static GameSave world;
         private static string loadedSlot;
         private static bool stackEnabled;
@@ -156,16 +159,52 @@ namespace GK2Coop
 
         internal static bool SetStack(string id, int amount, bool lobby)
         {
-            LoadCatalog();
-            if ((!lobby && !Hosting) || !IsOverride(id, amount)) return false;
-            if (!lobby) Load();
-            var current = lobby ? defaults : local;
-            if (current == null) return false;
+            var current = EditableRules(lobby);
+            if (current == null || !IsOverride(id, amount)) return false;
             var updated = new Dictionary<string, int>(current, StringComparer.Ordinal);
             if (amount == NativeStack(id)) updated.Remove(id);
             else updated[id] = amount;
-            string serialized = string.Join(";", updated.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            return StoreStackRules(updated, lobby);
+        }
+
+        internal static bool SetStackMultiplier(int multiplier, bool lobby)
+        {
+            var updated = MultiplyStackRules(EditableRules(lobby), multiplier, lobby ? null : CoopDedicatedHost.PinnedItems);
+            return updated != null && StoreStackRules(updated, lobby);
+        }
+
+        internal static Dictionary<string, int> MultiplyStackRules(Dictionary<string, int> current, int multiplier,
+            ISet<string> pinned = null)
+        {
+            if (!stackEnabled || current == null || multiplier < MinMultiplier || multiplier > MaxMultiplier) return null;
+            var updated = new Dictionary<string, int>(current, StringComparer.Ordinal);
+            foreach (var entry in catalog)
+            {
+                string id = entry.Key;
+                if (!CanEdit(id) || pinned?.Contains(id) == true) continue;
+                int native = entry.Value.native;
+                int limit = (int)Math.Min(MaxStack, (long)native * multiplier);
+                if (limit > native) updated[id] = limit;
+                else updated.Remove(id);
+            }
+            return updated;
+        }
+
+        private static Dictionary<string, int> EditableRules(bool lobby)
+        {
+            if (!lobby && !Hosting) return null;
+            LoadCatalog();
+            if (!lobby) Load();
+            return lobby ? defaults : local;
+        }
+
+        internal static string SerializeStacks(Dictionary<string, int> rules) =>
+            string.Join(";", rules.OrderBy(pair => pair.Key, StringComparer.Ordinal)
                 .Select(pair => pair.Key + "=" + pair.Value.ToString(CultureInfo.InvariantCulture)));
+
+        private static bool StoreStackRules(Dictionary<string, int> updated, bool lobby)
+        {
+            string serialized = SerializeStacks(updated);
             try
             {
                 if (lobby)
@@ -191,6 +230,32 @@ namespace GK2Coop
             return true;
         }
 
+        internal static void ApplyServerStackLimits(string settings, bool validateOnly)
+        {
+            if (string.IsNullOrEmpty(settings)) return;
+            Load();
+            if (local == null || SettingsPathForStack() == null)
+                throw new InvalidOperationException("Stack limits are unavailable for this save.");
+            var updated = new Dictionary<string, int>(local, StringComparer.Ordinal);
+            foreach (string pair in settings.Split(';'))
+            {
+                var parts = pair.Split('=');
+                if (parts.Length != 2 ||
+                    !int.TryParse(parts[1].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int amount) ||
+                    !CanEdit(parts[0].Trim()) || amount < 0 || amount > MaxStack)
+                    throw new ArgumentException("Invalid [World] StackLimits entry: " + pair);
+                string id = parts[0].Trim();
+                if (amount == 0 || amount == NativeStack(id)) updated.Remove(id);
+                else updated[id] = amount;
+            }
+            if (validateOnly) return;
+            WriteAtomic(SettingsPathForStack(), SerializeStacks(updated));
+            local = updated;
+            ApplyDefinitions(local);
+        }
+
+        private static string SettingsPathForStack() => RulesPath(SlotName, ".stack-limits.txt");
+
         private static Dictionary<string, int> Parse(string value)
         {
             var parsed = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -202,6 +267,12 @@ namespace GK2Coop
                 if (IsOverride(id, amount)) parsed[id] = amount;
             }
             return parsed;
+        }
+
+        internal static Dictionary<string, int> ReadServerStacks(string path)
+        {
+            LoadCatalog();
+            return File.Exists(path) ? Parse(File.ReadAllText(path)) : new Dictionary<string, int>(defaults, StringComparer.Ordinal);
         }
 
         private static void Load()
@@ -243,17 +314,23 @@ namespace GK2Coop
         {
             if (!Hosting) return;
             Load();
-            var rules = local ?? defaults;
-            using (var writer = new FastBufferWriter(4 + (rules?.Count ?? 0) * 132, Allocator.Temp))
+            var rules = (local ?? defaults)?.ToArray() ?? Array.Empty<KeyValuePair<string, int>>();
+            // A bulk edit can cover the whole catalog. Send bounded batches even on IP transport.
+            for (int offset = 0; offset < Math.Max(1, rules.Length); offset += StackBatchSize)
             {
-                writer.WriteValueSafe(rules?.Count ?? 0);
-                if (rules != null)
-                    foreach (var entry in rules)
+                int count = Math.Min(StackBatchSize, rules.Length - offset);
+                using (var writer = new FastBufferWriter(8 + count * 132, Allocator.Temp))
+                {
+                    writer.WriteValueSafe(rules.Length);
+                    writer.WriteValueSafe(offset);
+                    for (int i = offset; i < offset + count; i++)
                     {
+                        var entry = rules[i];
                         writer.WriteValueSafe(new FixedString128Bytes(entry.Key));
                         writer.WriteValueSafe(entry.Value);
                     }
-                NetworkManager.Singleton.CustomMessagingManager.SendNamedMessage(Message, peer, writer, NetworkDelivery.ReliableFragmentedSequenced);
+                    NetworkManager.Singleton.CustomMessagingManager.SendNamedMessage(Message, peer, writer, NetworkDelivery.ReliableFragmentedSequenced);
+                }
             }
         }
 
@@ -265,26 +342,43 @@ namespace GK2Coop
             {
                 LoadCatalog();
                 reader.ReadValueSafe(out int count);
-                if (count < 0 || count > catalog.Count) return;
-                var rules = new Dictionary<string, int>(StringComparer.Ordinal);
-                for (int i = 0; i < count; i++)
+                reader.ReadValueSafe(out int offset);
+                if (count < 0 || count > catalog.Count || offset < 0 || offset > count) return;
+                if (offset == 0)
+                {
+                    incoming = new Dictionary<string, int>(StringComparer.Ordinal);
+                    incomingCount = count;
+                }
+                if (incoming == null || incomingCount != count || incoming.Count != offset) return;
+                int end = Math.Min(count, offset + StackBatchSize);
+                for (int i = offset; i < end; i++)
                 {
                     reader.ReadValueSafe(out FixedString128Bytes id);
                     reader.ReadValueSafe(out int amount);
                     string key = id.ToString();
-                    if (!IsOverride(key, amount)) return;
-                    rules[key] = amount;
+                    if (!IsOverride(key, amount) || incoming.ContainsKey(key))
+                    {
+                        incoming = null;
+                        return;
+                    }
+                    incoming.Add(key, amount);
                 }
-                remote = rules;
+                if (end != count) return;
+                remote = incoming;
+                incoming = null;
                 ApplyDefinitions(remote);
             }
-            catch (Exception ex) { log.LogWarning("Item stack limits: " + Plugin.Unwrap(ex).Message); }
+            catch (Exception ex)
+            {
+                incoming = null;
+                log.LogWarning("Item stack limits: " + Plugin.Unwrap(ex).Message);
+            }
         }
 
         internal static void Reset()
         {
             if (local != null || remote != null) ApplyDefinitions(null);
-            local = remote = null;
+            local = remote = incoming = null;
             world = null;
             loadedSlot = null;
         }

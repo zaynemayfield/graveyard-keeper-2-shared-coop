@@ -7,6 +7,13 @@ public sealed partial class GameplayProbe
 {
     private static string AuditSpecial(string[] args)
     {
+        if (args[1] == "building-catalog")
+        {
+            return string.Join("\n", GameBalance.Me.buildingDefs
+                .Where(def => def.buildsIn.Any(builder => args.Skip(2).Contains(builder)))
+                .Select(def => $"BUILD {def.id}\t{def.buildingMode}\t{def.wgoId}\t{string.Join(",", def.buildsIn)}\t" +
+                    string.Join("; ", def.expressionAfterBuilding.Select(expression => expression.GetRawExpressionString()))));
+        }
         if (args[1] == "autopsy-catalog")
         {
             var crafts = GameBalance.Me.craftsInCache[args[2]].OfType<CraftDef>();
@@ -23,6 +30,13 @@ public sealed partial class GameplayProbe
         var component = table.CraftComponent;
         switch (args[1])
         {
+            case "view":
+            {
+                bool hasProgress = view?.GetWidgetData().Any(widget => widget.GetType().Name == "UICraftHintWidgetData") == true;
+                return $"{table.id} active={view?.gameObject.activeInHierarchy == true} " +
+                       $"renderers={view?.GetComponentsInChildren<UnityEngine.Renderer>().Count(renderer => renderer.enabled) ?? 0} " +
+                       $"progressWidget={hasProgress}";
+            }
             case "describe":
             {
                 var definition = (CraftDef)GameBalance.GetCraftDefBase(args[3]);

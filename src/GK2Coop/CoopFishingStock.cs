@@ -40,7 +40,8 @@ namespace GK2Coop
             try
             {
                 harmony.Patch(AccessTools.Method(typeof(FishingMiniGame), "HandleSuccess"),
-                    prefix: new HarmonyMethod(typeof(CoopFishingStock), nameof(BeforeCatch)));
+                    prefix: new HarmonyMethod(typeof(CoopFishingStock), nameof(BeforeCatch)),
+                    finalizer: new HarmonyMethod(typeof(CoopFishingStock), nameof(AfterCatch)));
                 harmony.Patch(AccessTools.Method(typeof(GameLogicData), nameof(GameLogicData.TryExecute)),
                     prefix: new HarmonyMethod(typeof(CoopFishingStock), nameof(BeforeRestock)),
                     postfix: new HarmonyMethod(typeof(CoopFishingStock), nameof(AfterRestock)));
@@ -73,12 +74,17 @@ namespace GK2Coop
                 reservoirs.Add(spot.Key, spot.ToArray());
         }
 
-        private static bool BeforeCatch(FishingMiniGame __instance, WgoData ___reservoir, FishingDef ___fishingDef)
+        private static bool BeforeCatch(FishingMiniGame __instance, WgoData ___reservoir, FishingDef ___fishingDef,
+            out ((WgoData Source, ulong Player) Previous, string Fish, int Stock) __state)
         {
+            bool nativeCatch = Active && IsSpot(___reservoir) && ___fishingDef != null && Hosting &&
+                ___reservoir.GetGameResInt(___fishingDef.fishId) > 0;
+            __state = (CoopDropSync.BeginRewardDrops(___reservoir, nativeCatch ? NetworkManager.Singleton.LocalClientId : (ulong?)null),
+                nativeCatch ? ___fishingDef.fishId : null, nativeCatch ? ___reservoir.GetGameResInt(___fishingDef.fishId) : 0);
             if (!Active || !IsSpot(___reservoir) || ___fishingDef == null) return true;
             try
             {
-                if (Hosting && ___reservoir.GetGameResInt(___fishingDef.fishId) > 0) return true;
+                if (nativeCatch) return true;
                 if (!Hosting && CoopSession.Welcomed)
                 {
                     var net = NetworkManager.Singleton;
@@ -99,6 +105,13 @@ namespace GK2Coop
             }
             catch (Exception ex) { log.LogWarning("Fishing catch: " + Plugin.Unwrap(ex).Message); }
             return false;
+        }
+
+        private static void AfterCatch(WgoData ___reservoir, ((WgoData Source, ulong Player) Previous, string Fish, int Stock) __state)
+        {
+            CoopDropSync.RestoreRewardDrops(__state.Previous);
+            if (__state.Fish != null && ___reservoir.GetGameResInt(__state.Fish) < __state.Stock)
+                CoopContributionStats.RecordFish(NetworkManager.Singleton.LocalClientId, __state.Fish);
         }
 
         private static void BeforeRestock(GameLogicData __instance, out (WgoData spot, string fish, int count)[] __state)
@@ -257,7 +270,10 @@ namespace GK2Coop
             spot.SubGameRes(fish, 1);
             spot.SetGameRes(fish + "_caught", 1);
             MainGame.Instance.GameSave.gameLogicSystemData.gameLogics.Find(logic => logic.id == spot.id + "_restore")?.Init();
-            spot.MakeDrop(new Item(fish, 1));
+            var previousDrops = CoopDropSync.BeginRewardDrops(spot, sender);
+            try { spot.MakeDrop(new Item(fish, 1)); }
+            finally { CoopDropSync.RestoreRewardDrops(previousDrops); }
+            CoopContributionStats.RecordFish(sender, fish);
             var actor = CoopDropSync.ResolvePlayerDataFor(sender) as PlayerData;
             var controller = CoopToolSync.ResolveController(actor);
             if (actor != null && controller != null)

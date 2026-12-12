@@ -125,12 +125,19 @@ function Observe-Fishing([int]$actor, [int]$viewer, [switch]$ChangeRoom) {
         (Probe $actor where) -match 'scene=Prison' -and (Probe $viewer remote-drawn) -match "body=0/\d+\[client=$($trace.Owner)\]"
     }) 'The observer hides the fisher when the actor enters another room'
     $trace = Read-AnimationEvidence $trace
+    Check ($trace.ActorRows[-1].line -eq 'False' -and $trace.ActorRows[-1].clip -notmatch 'fishing' -and
+        (Probe $actor 'animation-fixture|fishing-state') -match 'activity=False line=False window=False input=True') 'The actor clears their cast, fishing window, and input lock after travel'
     Check ($trace.ViewerRows[-1].line -eq 'False' -and $trace.ViewerRows[-1].clip -notmatch 'fishing') 'The room change clears the old remote pose and fishing line'
     Probe $actor "teleport-wgo|scene:$scene" | Out-Null
     Check (Wait-AnimationEvidence 30 {
         (Probe $actor where) -match "scene=$([regex]::Escape($scene))" -and
         (Probe $viewer remote-drawn) -match "body=[1-9]\d*/\d+\[client=$($trace.Owner)\]"
     }) 'The observer draws the actor again after they return to the original room'
+    Check ((Probe $actor 'animation-fixture|fishing-state') -match 'window=False input=True pose=(?!Fishing)') 'Returning does not bring back the previous fishing pose or input lock'
+    Probe $actor "world-fish|position|$spot" | Out-Null
+    Probe $actor "animation-fixture|fishing-start|$spot" | Out-Null
+    Check (Wait-AnimationEvidence 8 { (Probe $actor 'animation-fixture|fishing-state') -match 'line=True.*input=False' }) 'The actor can cast again after travel'
+    Probe $actor 'animation-fixture|fishing-end' | Out-Null
 }
 
 function Check-RejoinDuringCarry([int]$actor, [int]$viewer) {

@@ -181,7 +181,7 @@ namespace GK2Coop
                 }
                 resources.SetWithoutSystemsCheck(WorldMarker, 1f);
                 CleanCheckpointPrompts(__instance.worldData, resources);
-                resources.SetWithoutSystemsCheck("gk2coop_earned_intro_prison_medallion", 1f);
+                resources.SetWithoutSystemsCheck("gk2coop_earned_" + CoopTutorialGear.MedallionId, 1f);
                 foreach (string id in new[] { "pickaxe_0", "axe_0", "sword_0", "armor_0" }) resources.SetWithoutSystemsCheck("gk2coop_earned_" + id, 1f);
                 GiveStartingKit(player, resources);
                 player.position.Value = Position;
@@ -332,8 +332,9 @@ namespace GK2Coop
                 else player.inventory.RemoveItemFromInventoryByUID(item);
                 player.EquipItem(item);
             }
+            CoopTutorialGear.GrantStartingMedallion(player, resources);
             foreach (string marker in new[] { CoopTutorialGear.AxeMarker, CoopTutorialGear.PickaxeMarker,
-                CoopTutorialGear.WeaponMarker, CoopTutorialGear.ArmorMarker, CoopTutorialGear.MedallionMarker, KitMarker })
+                CoopTutorialGear.WeaponMarker, CoopTutorialGear.ArmorMarker, KitMarker })
                 resources.SetWithoutSystemsCheck(marker, 1f);
         }
     }

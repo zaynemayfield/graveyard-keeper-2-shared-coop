@@ -15,6 +15,10 @@ Copy-Item -LiteralPath "$root\README.md" -Destination (Join-Path $stage 'README.
 Copy-Item -LiteralPath "$root\CREDITS.md","$root\CHANGELOG.md" -Destination $stage
 Copy-Item -LiteralPath "$root\package\INSTALL-SHARED.txt" -Destination (Join-Path $stage 'INSTALL.txt')
 Copy-Item -LiteralPath "$root\package\Disable-GK2EpicOverlay.ps1" -Destination $stage
+Copy-Item -LiteralPath "$root\scripts\GK2Server.ps1","$root\package\GK2Server.cfg" -Destination $stage
+$docs = Join-Path $stage 'docs'
+New-Item -ItemType Directory -Path $docs | Out-Null
+Copy-Item -LiteralPath "$root\docs\headless-server.md" -Destination $docs
 @{ schemaVersion = 1; id = 'gk2sharedcoop'; name = 'GK2 Shared Co-op (development)'; version = $version } |
     ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stage 'modinfo.json') -Encoding UTF8
 $dist = Join-Path $root 'dist'
@@ -27,5 +31,8 @@ try {
     $dlls = @($archive.Entries | Where-Object { $_.FullName.EndsWith('.dll') })
     if ($dlls.Count -ne 1 -or $dlls[0].Name -ne 'GK2Coop.dll') { throw 'Package contains an unexpected DLL.' }
     if (@($archive.Entries | Where-Object { $_.FullName -match 'testbed|Probe|dev.props|Save' }).Count) { throw 'Package contains development-only data.' }
+    foreach ($file in 'GK2Server.ps1','GK2Server.cfg','docs/headless-server.md') {
+        if ($file -notin ($archive.Entries.FullName -replace '\\','/')) { throw "Missing package file $file." }
+    }
 } finally { $archive.Dispose() }
 Get-FileHash -LiteralPath $zip | Select-Object Path,Hash

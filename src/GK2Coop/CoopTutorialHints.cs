@@ -11,6 +11,7 @@ namespace GK2Coop
     internal static class CoopTutorialHints
     {
         internal const string Message = "GK2Coop.TutorialHints.v1";
+        private const string PrisonExitQuest = "1_intro_prison_leave";
         private static readonly (string Tag, string Event, string CompletionQuest)[] Prompts =
         {
             ("tp_RT_prison_exit", "work", null),
@@ -22,6 +23,7 @@ namespace GK2Coop
         private static ManualLogSource log;
         private static MethodInfo notifyChanged;
         private static byte known, active;
+        internal static bool MarkerFilterInstalled { get; private set; }
 
         internal static void Init(ManualLogSource source)
         {
@@ -29,6 +31,42 @@ namespace GK2Coop
             notifyChanged = AccessTools.Method(typeof(WgoData), "NotifyInteractionEventChanged");
             if (notifyChanged == null) log.LogWarning("Tutorial hints: could not find the game's prompt refresh method.");
         }
+
+        internal static void Install(Harmony harmony)
+        {
+            try
+            {
+                harmony.Patch(AccessTools.Method(typeof(HUD), "HasWorkInteractionEvent", new[] { typeof(WgoData) }),
+                    postfix: new HarmonyMethod(typeof(CoopTutorialHints), nameof(FilterMarkers)));
+                MarkerFilterInstalled = notifyChanged != null;
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning("Finished prison markers could not be hidden: " + Plugin.Unwrap(ex).Message);
+            }
+        }
+
+        private static void FilterMarkers(WgoData __0, ref bool __result)
+        {
+            if (__result && __0.PeekFirstAddedEvent() is InteractionEvent hint &&
+                (IsFinishedPrisonMarker(__0, hint) || CoopStoryMarkers.Hide(__0, hint)))
+                __result = false;
+        }
+
+        internal static bool IsFinishedPrisonMarker(WgoData data, InteractionEvent hint)
+        {
+            if (!hint.isFake) return false;
+            foreach (var prompt in Prompts)
+            {
+                if (prompt.CompletionQuest != null || data.CustomTag != prompt.Tag || hint.str != prompt.Event) continue;
+                // The HUD can project an old indoor inspection cue onto the outdoor door.
+                // Exclude it from the HUD once the prison exit is complete.
+                return MainGame.Instance?.GameSave?.questSystemData?.IsQuestInStatus(PrisonExitQuest, QuestStatus.Completed) == true;
+            }
+            return false;
+        }
+
+        internal static void Refresh(WgoData data) => notifyChanged?.Invoke(data, null);
 
         internal static void Reset()
         {
@@ -154,7 +192,7 @@ namespace GK2Coop
                 {
                     // A native interaction pops this cue and redraws the icon. Applying the
                     // result here must not fire a second interaction or run the story again.
-                    notifyChanged.Invoke(data, null);
+                    Refresh(data);
                 }
             }
         }

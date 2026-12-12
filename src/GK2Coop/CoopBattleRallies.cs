@@ -49,7 +49,7 @@ namespace GK2Coop
             if (!CoopPartyCombat.Guest || !(AssignedWgo.GetValue(__instance) is Wgo stand)) return true;
             if (__instance is BarricadeInteractionHandler && stand.GetComponentInChildren<FlagPlacementPoint>() == null) return true;
             if (!IsReplica(MainGame.PlayerController.attachedWgo) && !created.ContainsKey(FlagAt(stand))) return true;
-            if (!CoopPartyRules.LeaderOnly) CoopPartyCombat.RequestRallyInteraction(stand.Data.UniqueId.Id);
+            CoopPartyCombat.RequestRallyInteraction(stand.Data.UniqueId.Id);
             __result = true;
             return false;
         }

@@ -14,9 +14,11 @@ namespace GK2Coop
     // The host commits the resulting bag to the existing profile before returning a receipt.
     internal static class CoopTransfers
     {
-        internal const string Message = "GK2Coop.Transfer.v3";
+        internal const string Message = "GK2Coop.Transfer.v4";
         internal const string RevisionMarker = "coop_transfer_revision";
         private const byte Withdraw = 0, Deposit = 1, Give = 2, Receipt = 3, Delivery = 4, Ack = 5, Upgrade = 6, UpgradeReceipt = 7, Resolve = 8, Cancelled = 9;
+        private const byte CrewContribution = 10, OperatorDelivery = 11;
+        internal enum ItemGrantResult { Unavailable, Full, Delivered, Partial, Stored, AlreadyOwned }
         private const float ResolveAfterSeconds = 12f;
         private const int MaxUpgradeCosts = 16;
         private const NetworkDelivery TransferDelivery = NetworkDelivery.ReliableFragmentedSequenced;
@@ -35,6 +37,8 @@ namespace GK2Coop
         private static readonly Dictionary<string, byte[]> receipts = new Dictionary<string, byte[]>();
         private static readonly Dictionary<ulong, string> locked = new Dictionary<ulong, string>();
         private static readonly Dictionary<ulong, Item> grants = new Dictionary<ulong, Item>();
+        private static readonly Dictionary<ulong, Action<ItemGrantResult>> operatorDeliveries =
+            new Dictionary<ulong, Action<ItemGrantResult>>();
         private static readonly Dictionary<string, int> overflowReceipts = new Dictionary<string, int>();
         private static readonly HashSet<string> committed = new HashSet<string>();
         private static bool enabled = true;
@@ -42,10 +46,10 @@ namespace GK2Coop
         internal static bool Applying => applying;
         internal static bool BlocksUpload(ulong id) => locked.ContainsKey(id) || pendingWrites.Contains(id);
         internal static ulong[] WaitingPlayers() => locked.Keys.Concat(pendingWrites)
-            .Where(id => CoopSession.MemberIds.Contains(id))
+            .Where(id => CoopSession.PlayingIds.Contains(id))
             .Concat(Busy ? new[] { NetworkManager.Singleton.LocalClientId } : Array.Empty<ulong>()).Distinct().ToArray();
         internal static void Init(ManualLogSource source) { log = source; }
-        internal static void Reset() { pending = null; request = null; pendingEscrow = null; received.Clear(); receipts.Clear(); locked.Clear(); committed.Clear(); applyingTickets.Clear(); finalizing.Clear(); pendingWrites.Clear(); grants.Clear(); nextReceiptRetry = 0f; overflowReceipts.Clear(); applying = false; }
+        internal static void Reset() { pending = null; request = null; pendingEscrow = null; received.Clear(); receipts.Clear(); locked.Clear(); committed.Clear(); applyingTickets.Clear(); finalizing.Clear(); pendingWrites.Clear(); grants.Clear(); operatorDeliveries.Clear(); nextReceiptRetry = 0f; overflowReceipts.Clear(); applying = false; }
         internal static string Describe() => "transfers: waiting=" + (pending ?? "none") + ", committed=" + committed.Count + ", receipts=" + received.Count + ", profiles awaiting ack=" + locked.Count;
         internal static void Install(Harmony harmony)
         {
@@ -137,6 +141,7 @@ namespace GK2Coop
         }
 
         internal static void GiveTo(ulong peer, Item item, int count) => Begin(Give, "", peer, item, count);
+        internal static void Contribute(string target, Item item, int count) => Begin(CrewContribution, target, 0, item, count);
         private static bool IsOwnBag(Inventory inventory)
         {
             for (int depth = 0; inventory != null && depth < 8; depth++, inventory = inventory.ParentInventory)
@@ -265,12 +270,76 @@ namespace GK2Coop
                 string key = wait.Key + ":" + wait.Value;
                 if (!net.ConnectedClientsIds.Contains(wait.Key))
                 {
-                    locked.Remove(wait.Key);
-                    grants.Remove(wait.Key);
-                    receipts.Remove(key);
+                    CompleteReceipt(wait.Key, wait.Value, ItemGrantResult.Stored);
                 }
                 else if (receipts.TryGetValue(key, out byte[] saved)) Send(wait.Key, saved);
             }
+        }
+
+        internal static void GrantItems(ulong recipient, Item grant, Action<ItemGrantResult> complete)
+        {
+            var net = NetworkManager.Singleton;
+            var player = CoopDropSync.ResolvePlayerDataFor(recipient) as PlayerData;
+            if (net?.IsHost != true || !net.IsListening || !net.ConnectedClientsIds.Contains(recipient) ||
+                player?.inventory == null || BlocksUpload(recipient) || CoopSession.IsServerAvatar(recipient))
+            {
+                complete(ItemGrantResult.Unavailable);
+                return;
+            }
+            bool medallion = grant.id == CoopTutorialGear.MedallionId;
+            if (medallion && CoopTutorialGear.HasMedallion(player))
+            {
+                complete(ItemGrantResult.AlreadyOwned);
+                return;
+            }
+            if (recipient == net.LocalClientId)
+            {
+                int added = AddOperatorGrant(player.inventory, grant);
+                if (medallion && added > 0) CoopTutorialGear.MarkMedallionClaimed(player);
+                complete(GrantResult(grant.Count, added));
+                return;
+            }
+            if (!CoopPlayerProfiles.Enabled || CoopPlayerProfiles.IdentityFor(recipient) == null)
+            {
+                complete(ItemGrantResult.Unavailable);
+                return;
+            }
+
+            var bag = new Inventory((Item)CoopGameSerializer.Deserialize(typeof(Item),
+                CoopGameSerializer.Serialize(player.inventory.Data)));
+            if (AddOperatorGrant(bag, grant) != grant.Count)
+            {
+                complete(ItemGrantResult.Full);
+                return;
+            }
+            string ticket = Guid.NewGuid().ToString("N");
+            int revision = CoopPlayerProfiles.StoreTransferInventory(recipient, bag);
+            // The saved profile is the fallback if the recipient disconnects before applying the receipt.
+            RememberReceipt(recipient, ticket, grant, Result(OperatorDelivery, ticket, grant, revision));
+            operatorDeliveries.Add(recipient, complete);
+            Send(recipient, receipts[recipient + ":" + ticket]);
+        }
+
+        private static ItemGrantResult GrantResult(int requested, int added) => added == requested ? ItemGrantResult.Delivered :
+            added == 0 ? ItemGrantResult.Full : ItemGrantResult.Partial;
+
+        private static int AddOperatorGrant(Inventory bag, Item grant)
+        {
+            if (bag.BlocksPlayerItemInsert || bag.Data.CanAddItemCountToInventory(grant, grant.Count) < grant.Count)
+                return 0;
+            Item copy = Item.Copy(grant);
+            bag.AddItemToInventory(copy);
+            return grant.Count - copy.Count;
+        }
+
+        private static void CompleteReceipt(ulong recipient, string ticket, ItemGrantResult outcome)
+        {
+            locked.Remove(recipient);
+            grants.Remove(recipient);
+            receipts.Remove(recipient + ":" + ticket);
+            if (!operatorDeliveries.TryGetValue(recipient, out var confirm)) return;
+            operatorDeliveries.Remove(recipient);
+            confirm(outcome);
         }
 
         private static byte[] TicketMessage(byte kind, string ticket)
@@ -350,17 +419,17 @@ namespace GK2Coop
                     locked.Remove(sender);
                     try { CoopPlayerProfiles.StoreTransferInventory(sender, new Inventory(acceptedBag), false); }
                     catch { locked[sender] = ticket; throw; }
-                    if (overflow > 0)
+                    if (overflow > 0 && !operatorDeliveries.ContainsKey(sender))
                     {
                         var ownerData = CoopDropSync.ResolvePlayerDataFor(sender) as PlayerData;
                         Item drop = Item.Copy(granted); drop.Count = overflow;
                         MainGame.Instance.dropSystem.DropItem(drop, CoopSceneSync.SceneOf(sender), ownerData.position.Value);
                         log.LogInfo($"Transfer overflow: host dropped {overflow} {granted.id} for client {sender} after storing the receipt.");
                     }
-                    grants.Remove(sender); receipts.Remove(sender + ":" + ticket);
+                    CompleteReceipt(sender, ticket, GrantResult(granted.Count, granted.Count - overflow));
                     return;
                 }
-                if (kind == Receipt || kind == Delivery || kind == UpgradeReceipt)
+                if (kind == Receipt || kind == Delivery || kind == UpgradeReceipt || kind == OperatorDelivery)
                 {
                     if (sender != NetworkManager.ServerClientId) return;
                     reader.ReadValueSafe(out int revision);
@@ -405,9 +474,29 @@ namespace GK2Coop
                                 var bag = MainGame.PlayerData.inventory;
                                 // The host creates any overflow only after committing this receipt's
                                 // bag. A local drop before that could coexist with the reconnect grant.
-                                var copy = Item.Copy(grant);
-                                bag.AddItemToInventory(copy, out List<Item> added);
-                                int left = grant.Count - added.Sum(i => i.Count);
+                                int left;
+                                if (kind == OperatorDelivery)
+                                {
+                                    var player = MainGame.PlayerData;
+                                    bool medallion = grant.id == CoopTutorialGear.MedallionId;
+                                    bool alreadyOwned = medallion && CoopTutorialGear.HasMedallion(player);
+                                    int added = alreadyOwned ? 0 : AddOperatorGrant(bag, grant);
+                                    if (medallion && (alreadyOwned || added > 0)) CoopTutorialGear.MarkMedallionClaimed(player);
+                                    left = alreadyOwned ? 0 : grant.Count - added;
+                                    if (added > 0)
+                                    {
+                                        string name = grant.Definition.GetHeader();
+                                        CoopStatus.Announce(CoopSession.IsServerAvatar(NetworkManager.ServerClientId)
+                                            ? L.F("An operator gave you {0} × {1}.", added, name)
+                                            : L.F("The host gave you {0} × {1}.", added, name));
+                                    }
+                                }
+                                else
+                                {
+                                    var copy = Item.Copy(grant);
+                                    bag.AddItemToInventory(copy, out List<Item> added);
+                                    left = grant.Count - added.Sum(i => i.Count);
+                                }
                                 overflowReceipts[ticket + kind] = left;
                             }
                             received.Add(ticket + kind);
@@ -431,7 +520,7 @@ namespace GK2Coop
                     { writer.WriteValueSafe(Ack); writer.WriteValueSafe(ticketText); writer.WriteValueSafe(overflowCount); writer.WriteValueSafe(acknowledgedBag.Length); writer.WriteBytesSafe(acknowledgedBag); net.CustomMessagingManager.SendNamedMessage(Message, NetworkManager.ServerClientId, writer, TransferDelivery); }
                     return;
                 }
-                if (!net.IsHost || (kind > Give && kind != Upgrade)) return;
+                if (!net.IsHost || (kind > Give && kind != Upgrade && kind != CrewContribution)) return;
                 if (finalizing.TryGetValue(key, out Action resume)) { resume(); return; }
                 if (applyingTickets.Contains(key)) return;
                 if (receipts.TryGetValue(key, out byte[] previous)) { if (sender != net.LocalClientId) Send(sender, previous); return; }
@@ -460,8 +549,9 @@ namespace GK2Coop
                     CommitUpgrade(net, sender, ticket, key, actor, playerBag, owner.ToString(), itemId.ToString(), uid.ToString(), selected, inventoryRevision);
                     return;
                 }
-                Inventory worldBag = CoopContainerSync.InventoryOf(owner.ToString());
-                var recipient = CoopDropSync.ResolvePlayerDataFor(target) as PlayerData;
+                bool crew = kind == CrewContribution;
+                Inventory worldBag = crew ? null : CoopContainerSync.InventoryOf(owner.ToString());
+                var recipient = kind == Give ? CoopDropSync.ResolvePlayerDataFor(target) as PlayerData : null;
                 var recipientBag = recipient == null ? null : target == net.LocalClientId ? recipient.inventory
                     : new Inventory((Item)CoopGameSerializer.Deserialize(typeof(Item), CoopGameSerializer.Serialize(recipient.inventory.Data)));
                 var source = kind == Withdraw ? worldBag : playerBag;
@@ -481,12 +571,21 @@ namespace GK2Coop
                     receipts[key] = stale; committed.Add(key); locked[sender] = ticket; grants[sender] = refund; Send(sender, stale);
                     return;
                 }
-                var worldObject = CoopContainerSync.WorldObject(owner.ToString()) as WgoData;
+                var worldObject = crew ? null : CoopContainerSync.WorldObject(owner.ToString()) as WgoData;
                 bool permitted = kind == Give ? target != sender && Near(sender, target) && !BlocksUpload(target) && found != null && !found.Definition.isQuestItem && !found.Definition.CanNotBeDestroyed
                     : CoopContainerSync.CanReach(sender, actor, worldObject, worldBag);
-                if (kind != Give && CoopDiagnostics.Detailed && (!permitted || found == null || destination == null || destination.BlocksPlayerItemInsert))
+                if (kind != Give && !crew && CoopDiagnostics.Detailed && (!permitted || found == null || destination == null || destination.BlocksPlayerItemInsert))
                     log.LogInfo($"Container transfer check: {worldObject?.id} scene={CoopSceneSync.SceneOf(sender)}/{worldObject?.WorldId} permitted={permitted} item={found != null} destination={destination != null && !destination.BlocksPlayerItemInsert}");
-                if (permitted && found != null && destination != null && !destination.BlocksPlayerItemInsert)
+                if (crew && found != null)
+                {
+                    int accepted = CoopCrewActivities.AcceptedContribution(sender, owner.ToString(), found.id, Math.Min(count, found.Count));
+                    if (accepted > 0 && source.RemoveItemFromInventoryByUID(found, accepted))
+                    {
+                        actual = accepted;
+                        CoopCrewActivities.RecordContribution(sender, owner.ToString(), found.id, actual);
+                    }
+                }
+                else if (permitted && found != null && destination != null && !destination.BlocksPlayerItemInsert)
                 {
                     actual = Math.Min(count, found.Count);
                     actual = Math.Min(actual, destination.Data.CanAddItemCountToInventory(found, actual));
@@ -516,7 +615,7 @@ namespace GK2Coop
                 {
                     if (!actorRevision.HasValue) actorRevision = CoopPlayerProfiles.StoreTransferInventory(sender, playerBag);
                     if (!recipientRevision.HasValue) recipientRevision = CoopPlayerProfiles.StoreTransferInventory(target, recipientBag);
-                    if (kind != Give) CoopContainerSync.PublishNow(owner.ToString());
+                    if (kind != Give && !crew) CoopContainerSync.PublishNow(owner.ToString());
                     Item result = kind == Withdraw ? delivery : refund;
                     if (remoteActor) RememberReceipt(sender, ticket, result, Result(Receipt, ticket, result, actorRevision.Value));
                     if (remoteGift) RememberReceipt(target, ticket, delivery, Result(Delivery, ticket, delivery, recipientRevision.Value));

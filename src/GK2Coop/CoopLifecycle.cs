@@ -167,10 +167,18 @@ namespace GK2Coop
             Run("drop bookkeeping", CoopDropSync.ResetSession);
             Run("death bookkeeping", CoopWorldSync.ResetSession);
             Run("quest bookkeeping", CoopQuestSync.ResetSession);
+            Run("quest hand-ins", CoopQuestCosts.Reset);
             Run("vendor reservations", CoopVendorSync.Reset);
             Run("warehouse orders", CoopVendorOrders.Reset);
             Run("tutorial interaction prompts", CoopTutorialHints.Reset);
+            Run("story marker check", CoopStoryMarkers.Reset);
             Run("donkey departure", CoopDonkeyDeparture.Reset);
+            Run("morgue deliveries", CoopScheduledDeliveries.Reset);
+            Run("concurrent work", CoopConcurrentWork.Reset);
+            Run("crew activities", CoopCrewActivities.Reset);
+            Run("crew achievements", CoopCrewAchievements.Reset);
+            Run("contributions", CoopContributionStats.Reset);
+            Run("production milestones", CoopProductionMilestones.Reset);
             Run("grave updates", CoopGraveSync.Reset);
             Run("harvest work", CoopHarvestWork.Reset);
             Run("story NPC state", CoopStoryNpcSync.Reset);
@@ -188,6 +196,7 @@ namespace GK2Coop
             Run("inventory transfers", CoopTransfers.Reset);
             Run("party tools", CoopPartyTools.Reset);
             Run("world settings", CoopWorldSettings.Reset);
+            Run("server operator session", CoopServerOperators.Reset);
             Run("inventory rules", CoopInventoryRules.Reset);
             Run("renewable resources", CoopRenewableResources.Reset);
             Run("fishing stock", CoopFishingStock.Reset);

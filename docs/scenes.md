@@ -1,6 +1,35 @@
 # Story scenes and conversations
 
-Version 0.66.23 shows **Teleport** (Y) and **Do not teleport** (N) for five seconds
+## Personal cutscene settings
+
+Open **Co-op → Cutscenes** from the main menu or the pause menu. The settings
+are saved on each player's PC and work across worlds.
+
+| Setting | Default | When on |
+| --- | --- | --- |
+| **Never teleport for cutscenes** | Off | Stay in place, skip distant offers, and watch nearby scenes where you are. If a nearby replay itself needs to teleport, it ends locally. |
+| **Watch at my own pace** | Off | Control your replay with the game's normal dialogue advance input. The leader can skip ahead or finish while you continue reading. Story decisions and quest progress still come from the leader. |
+| **Ask before cutscene travel** | On | Get a five-second prompt before joining a scene that would move you. |
+| **Stay if the timer runs out** | Off | Let the prompt expire to keep playing where you are. This also applies to your independent replay offers. |
+| **Regroup after cutscenes** | On | Follow to the leader's final location when the replay and the leader's scene are complete. With **Leader Only**, this also enables following the leader's ending when you leave an ordinary prompt unanswered. |
+
+Choosing **Never teleport** takes priority over the prompt and regrouping.
+Nearby scripted walks and camera moves still play. Battle invitations use their
+own travel controls. You can stop any replay with the X in the viewing panel,
+N on the keyboard, or holding B on a controller.
+
+## Default behavior
+
+With **Leader Only**, nearby players watch the leader's scene in place. Players
+farther away can use **Teleport** (Y) to watch immediately or **Do not teleport**
+(N) to stay. After five seconds, they follow once the leader reaches the
+ending. Consecutive scenes can hand off to each other before the party travels.
+Quest progress still reaches players who stay behind.
+If the headless server runs a scene, players can choose to join it. The timer
+expires with the players still in place, since the server's keeper can be
+somewhere else in the world.
+
+With **Anyone**, the offer shows **Teleport** (Y) and **Do not teleport** (N) for five seconds
 when a shared scene is offered. The corresponding controller buttons are Y and B.
 Waiting five seconds joins automatically. If the source finished in that time,
 joining takes the viewer to the final location. Declining keeps the player at
@@ -9,6 +38,10 @@ the prompt locally with `[Coop] AskBeforeSceneTeleport = false`.
 
 A native `Guards_Bonfire` event still runs for world scenery, with scene
 publication reserved for the actual story script.
+
+Since 0.66.159, the first guard battle's ending can finish when either escort
+guard is missing. The scene continues through its remaining dialogue and returns
+control to the player.
 
 Version 0.66.24 tracks named NPCs when a host story graph moves, teleports,
 hides, or shows them, and when an NPC speaks in a shared scene. Guests receive
@@ -49,6 +82,11 @@ schedules keep their own rules. Using a custom NPC interaction consumes the
 matching prompt for everyone. If the host removes a temporary actor, guests
 apply the removal when their current replay ends. The resurrection chest's note
 opens for the player who uses the chest.
+
+Herbert's alternate approaches to the Barracks use his native indoor arrival.
+When an existing world is hosted during **Swords and Bell**, Herbert moves to
+his indoor post if he is still waiting at the doorway. Guests see him at the
+same post. The party's story setting determines who can start his dialogue.
 
 The dispatcher checks which NPC graph actually takes the player's controls
 before offering an attached scripted conversation. It can share custom
@@ -152,6 +190,7 @@ offer while a scene is active, including a brief grace period for the next offer
 after the first scene ends. Unmatched events still run locally. Forwarded speech
 bubbles stay suppressed during arrival and replay.
 
+A shared sermon clears its faith icon when the replay ends or the viewer stops watching.
 A replay that fails during startup uses the same cleanup as Stop Watching. The
 cleanup terminates any partial graph and clears its UI, fade, and camera state.
 
@@ -219,6 +258,8 @@ are in the same scene.
 The prison gate, desk and secret wall use one-time magnifying-glass prompts. The host
 shares which prompts are active as they change and when a guest joins. Applying the
 host's state updates the guest's interaction markers without firing the object's scripts.
+After the prison escape is complete, the HUD hides old gate, desk, and wall
+inspection cues that would otherwise point back to the outdoor door.
 The axe stump cue clears when the host's tutorial axe quest completes, including when
 the pickup object has already been removed from the host's world.
 
@@ -272,8 +313,9 @@ scene and whether a mirrored quest transition was running at the time.
 
 ## Limits
 
-Replay viewers follow the scene owner's dialogue while their own answer menu is
-hidden. Nearby players who are outside the replay can still see spoken lines.
+Replay viewers follow the scene owner's story decisions. Nearby players outside
+the replay can still see spoken lines. Independent playback holds skippable
+dialogue for the viewer and lets authored animations play locally.
 
 ## Tests
 
@@ -284,4 +326,6 @@ The [quest checklist](quest-checklist.md) records the native story paths exercis
 through the ending. The [scene arrival regression](testing.md#live-regression)
 exercises a failed arrival and an abandoned input lock. The
 [everyday view tests](testing.md#everyday-animation-and-appearance) verify that
-the observer's pose and fishing line clear when the actor changes rooms.
+an interrupted fishing cast clears on both copies when the actor changes rooms.
+The acting player gets movement back and can cast again after returning. Joining a
+shared replay also ends the player's fishing activity, including a replay nearby.

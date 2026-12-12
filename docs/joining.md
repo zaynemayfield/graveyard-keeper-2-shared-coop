@@ -73,6 +73,10 @@ loading the same campaign. [Verification summary](verification/README.md).
 
 ### Join flow
 
+Choose **Cancel** while connecting or copying the world to return to the join
+form. The address and port stay filled in. The mod closes the pending
+connection and discards the copy if the game has yet to start loading it.
+
 1. **Menu-stage connection.** "Join" in the Co-op menu (or a Steam invite) calls
    `CoopMenu.CopyAndJoin`: it sets `StartupMode = Connect` and starts
    `CoopSaveBootstrap.Begin`, which connects while the joiner is still on the main menu. The

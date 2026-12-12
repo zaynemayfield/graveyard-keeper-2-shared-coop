@@ -18,6 +18,7 @@ namespace GK2Coop
         private static readonly HashSet<SGuid> dirty = new HashSet<SGuid>();
         private static ManualLogSource log;
         private static bool applying;
+        private static WorldData recoveredWorld;
         private static UIGardenBedSlot selectedSlot;
         private static string selectedPerk;
         private static int received, edited, mirrored;
@@ -27,6 +28,7 @@ namespace GK2Coop
         internal static void Reset()
         {
             dirty.Clear();
+            recoveredWorld = null;
             selectedSlot = null;
             selectedPerk = null;
         }
@@ -48,6 +50,8 @@ namespace GK2Coop
             {
                 Patch(harmony, typeof(GardenInteractionHandler), nameof(GardenInteractionHandler.TryApplySeed), nameof(SeedPrefix));
                 Patch(harmony, typeof(GardenInteractionHandler), nameof(GardenInteractionHandler.TryApplyFertilizer), nameof(FertilizerPrefix));
+                harmony.Patch(AccessTools.Method(typeof(GardenInteractionHandler), nameof(GardenInteractionHandler.TryApplyFertilizer)),
+                    postfix: new HarmonyMethod(typeof(CoopGardenSync), nameof(FertilizerApplied)));
                 Patch(harmony, typeof(GardenInteractionHandler), "TryAssignPerkSlotForNewestAddedPerk", nameof(NativeSlotPrefix));
                 Patch(harmony, typeof(UIGardenBedWindow), "TryApplyFertilizer", nameof(ChooseSlotPrefix));
                 Patch(harmony, typeof(UIGardenBedWindow), "AddFertilizerPerk", nameof(WindowSlotPrefix));
@@ -71,8 +75,14 @@ namespace GK2Coop
             else harmony.Patch(method, prefix: patch);
         }
 
-        private static bool SeedPrefix(Item seed, WgoData wgoData, ref bool __result) =>
-            BeforeEdit(seed, wgoData, 0, ref __result);
+        private static bool SeedPrefix(Item seed, WgoData wgoData, ref bool __result)
+        {
+            var net = NetworkManager.Singleton;
+            // The bed's assigned order protects it from player edits. The host's worker
+            // must use the native planting path so the seeds come from the zombie's cargo.
+            if (wgoData?.Worker is ZombieWgoData && Live(net)) return net.IsHost;
+            return BeforeEdit(seed, wgoData, 0, ref __result);
+        }
 
         private static bool FertilizerPrefix(Item fertilizer, WgoData wgoData, ref bool __result) =>
             BeforeEdit(fertilizer, wgoData, 0, ref __result);
@@ -86,6 +96,11 @@ namespace GK2Coop
 
         // The authoritative edit assigns the slot. In co-op the native caller has nothing left to assign.
         private static bool NativeSlotPrefix() => !Live(NetworkManager.Singleton);
+
+        private static void FertilizerApplied(WgoData wgoData, bool __result, bool __runOriginal)
+        {
+            if (__runOriginal && __result) CoopContributionStats.Fertilized(wgoData);
+        }
 
         private static void ChooseSlotPrefix(UIGardenBedSlot gardenFertilizerSlot)
         {
@@ -232,6 +247,30 @@ namespace GK2Coop
         }
 
         private static void StageReplaced(WgoData __result) => StageChanged(__result);
+
+        internal static void RecoverPlantingOrders()
+        {
+            var net = NetworkManager.Singleton;
+            if (!Live(net) || !net.IsHost || MainGame.Instance?.gameState != MainGame.GameState.InGame) return;
+            var world = MainGame.WorldData;
+            if (world == null || ReferenceEquals(recoveredWorld, world)) return;
+
+            // Old saves can have attached crop tablets but no orders left for their empty beds.
+            // Ask the game to recreate those orders using its own crop and seed requirements.
+            int restored = RestorePlantingOrders(world, "garden_empty") + RestorePlantingOrders(world, "vineyard_empty");
+            recoveredWorld = world;
+            if (restored > 0) log.LogInfo($"Restored {restored} missing zombie planting orders.");
+        }
+
+        private static int RestorePlantingOrders(WorldData world, string plotId)
+        {
+            var plots = world.GetWgoDataList(plotId);
+            if (plots == null) return 0;
+
+            return plots.Count(bed => bed?.WorldZoneData != null && bed.Worker == null &&
+                !bed.CraftComponent.HasCraftsInQueue && !GardenInteractionHandler.HasAssignedGardenOrder(bed) &&
+                GardenInteractionHandler.TryPlacePlantOrder(bed));
+        }
 
         internal static void Pump()
         {

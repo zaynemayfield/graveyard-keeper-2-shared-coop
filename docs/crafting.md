@@ -1,5 +1,9 @@
 # Crafting
 
+In co-op, opening a workshop or starting work away from a garden bed clears
+the selected seed or fertilizer icon. After the host deducts the supplies for
+a garden edit, the held icon shows the remaining amount and clears at zero.
+
 Conveyor repairs that use the game's `SpawnConveyorWgoOnThis` expression share one host-run job. The party sees the recipe and work progress as soon as the job starts. The host deducts the ingredients from the player who started it. On completion, each guest applies the native machine replacement and connection setup. The new machine has the same derived GUID on every copy. Both authored carousels passed on separate PCs, with the players swapping who started and finished. [Verification summary](verification/README.md).
 
 World-changing repair completions now keep the object's GUID when the native operation
@@ -11,6 +15,13 @@ operates on saved world data even when the host's character is in a different ar
 Workbenches, anvils, ovens and kilns are shared stations run by the host. Crafts that change a
 world object (repairs, cleared blockages, opened doors, grown crops) finish for everyone.
 Conveyors run on the host.
+
+## Zombie gardeners
+
+The host runs planting jobs for zombie gardeners in the garden and vineyard. They
+use their own seed cargo, and both players see the crops they plant. When the
+host loads an existing save, empty beds with crop tablets recover any missing
+planting orders. Each bed keeps its existing crop tablet and fertilizer.
 
 ## Shared work in progress
 
@@ -57,6 +68,24 @@ worked object sends its remaining work to guests, who use the same segmented
 bar. The existing world-death and drop sync distribute the result once.
 
 Player-specific minigames and autopsy operations use their existing interactions.
+
+## Production milestones
+
+The host credits completed work to the party's shared totals. Sand and clay
+count from their deposits or dedicated zombie stations. The boards track
+counts wooden planks produced at a woodworking bench or circular saw.
+Logging, mining, foraging, crop growth, and other eligible workshop output
+have separate tracks. A ripe crop bed counts as one completed growing job.
+Chest transfers, pickups, and copied multiplayer updates add no credit.
+
+The bonus applies to native work ticks or elapsed production time and takes
+effect as soon as the crew reaches the milestone. Fractional manual ticks
+carry across hits and jobs during the session. Whole bonus ticks stop at the
+end of the current job, even when the bonus is set to +500%. With zombie participation
+enabled, their manual and timed production use the rate for the same track,
+including dedicated diggers, miners and sawmill workers. Porter travel,
+conveyor movement, combat, fishing, respawns, and item quantities use their
+existing rules. [Production milestone settings](world-settings.md#production-milestones)
 
 ## Crafting stations
 

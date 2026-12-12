@@ -49,10 +49,12 @@ Probe 1 "tx-move|$chestId|take|nails_copper|1" | Out-Null
 Start-Sleep -Seconds 2
 Check ((Probe 1 tx-state) -match 'busy=False.*nails_copperx1') 'The guest can still withdraw from shared storage'
 
+Probe 0 "teleport-wgo|$npc" | Out-Null
+Start-Sleep -Seconds 4
 Probe 0 $cutscene | Out-Null
 Start-Sleep -Seconds 4
 Check ((Probe 0 scene-share) -match "owning=$script" -and (Probe 1 scene-share) -match "watching=Reliability0:$script" -and
-    (Probe 1 intro-skip-state) -match 'control=False') 'The leader starts the cutscene and the guest plays the authorized replay'
+    (Probe 1 intro-skip-state) -match 'control=False') 'The leader starts the cutscene and the nearby guest plays the authorized replay'
 for ($peer = 0; $peer -lt $PlayerCount; $peer++) { Probe $peer "party-clear-intro|$script" | Out-Null }
 
 Probe 0 'party-rule|false' | Out-Null

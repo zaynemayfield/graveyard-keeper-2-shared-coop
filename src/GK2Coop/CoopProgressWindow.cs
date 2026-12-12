@@ -59,7 +59,9 @@ namespace GK2Coop
             {
                 return "hidden";
             }
-            return mode + " [" + title.text + "] " + detail.text.Replace("\n", " ") + (bar.gameObject.activeSelf ? " bar=" + barFill.anchorMax.x.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : string.Empty);
+            return mode + " [" + title.text + "] " + detail.text.Replace("\n", " ") +
+                (bar.gameObject.activeSelf ? " bar=" + barFill.anchorMax.x.ToString("F2", System.Globalization.CultureInfo.InvariantCulture) : string.Empty) +
+                (mode == Mode.Working && okRect.gameObject.activeSelf ? " button=" + okText.text : string.Empty);
         }
 
         /// <summary>Tests: show a state without a real connection ("working", "copy|0.4", "done", "failed|text", "hide").</summary>
@@ -242,18 +244,24 @@ namespace GK2Coop
             {
                 barFill.anchorMax = new Vector2(Mathf.Clamp01(CoopStatus.Progress), 1f);
             }
-            bool showOk = mode == Mode.Failed;
-            string okLabel = (CoopInput.PadActive ? CoopInput.Icon(LazyBearTechnology.GameKey.Select) ?? string.Empty : string.Empty) + L.T("OK");
+            bool canCancel = mode == Mode.Working && CoopSaveBootstrap.CanCancel;
+            bool showButton = mode == Mode.Failed || canCancel;
+            var gameKey = canCancel ? LazyBearTechnology.GameKey.Back : LazyBearTechnology.GameKey.Select;
+            string okLabel = (CoopInput.PadActive ? CoopInput.Icon(gameKey) ?? string.Empty : string.Empty) + (canCancel ? L.T("Cancel") : L.T("OK"));
             if (okText != null && okText.text != okLabel) okText.text = okLabel;
-            if (showOk && (CoopInput.PadDown(LazyBearTechnology.GamepadButton.A) || CoopInput.PadDown(LazyBearTechnology.GamepadButton.B)))
+            if (canCancel && (Input.GetKeyDown(KeyCode.Escape) || CoopInput.PadDown(LazyBearTechnology.GamepadButton.B)))
+            {
+                CoopMenu.CancelJoin();
+            }
+            if (mode == Mode.Failed && (CoopInput.PadDown(LazyBearTechnology.GamepadButton.A) || CoopInput.PadDown(LazyBearTechnology.GamepadButton.B)))
             {
                 okClicked = true;
             }
-            if (okRect.gameObject.activeSelf != showOk) okRect.gameObject.SetActive(showOk);
+            if (okRect.gameObject.activeSelf != showButton) okRect.gameObject.SetActive(showButton);
 
-            // Heads and bar take the top 114 units; the text follows, then OK when there is one.
+            // Heads and bar take the top 114 units; the text follows, then the action button.
             float textHeight = Mathf.Max(14f, detail.GetPreferredValues(text, Width - 40f, 400f).y);
-            float bottom = showOk ? 50f : 18f;
+            float bottom = showButton ? 50f : 18f;
             detail.rectTransform.offsetMin = new Vector2(20f, bottom);
             window.sizeDelta = new Vector2(Width, Mathf.Round(114f + textHeight + bottom));
         }
@@ -275,7 +283,7 @@ namespace GK2Coop
             window.sizeDelta = new Vector2(Width, 170f);
             if (close != null)
             {
-                // Joining cannot be cancelled from here; the cross is not offered.
+                // The action button offers Cancel during the copy and OK after an error.
                 close.gameObject.SetActive(false);
             }
 
@@ -323,12 +331,16 @@ namespace GK2Coop
             TextMeshProUGUI okLabel;
             ok = GameUi.NewButton(window, L.T("OK"), out okLabel);
             okText = okLabel;
-            ok.onClick.AddListener(() => okClicked = true);
+            ok.onClick.AddListener(() =>
+            {
+                if (mode == Mode.Working) CoopMenu.CancelJoin();
+                else if (mode == Mode.Failed) okClicked = true;
+            });
             okRect = (RectTransform)ok.transform;
             okRect.anchorMin = okRect.anchorMax = new Vector2(0.5f, 0f);
             okRect.pivot = new Vector2(0.5f, 0f);
             okRect.anchoredPosition = new Vector2(0f, 14f);
-            okRect.sizeDelta = new Vector2(70f, 26f);
+            okRect.sizeDelta = new Vector2(114f, 26f);
             var okLayout = ok.gameObject.GetComponent<LayoutElement>() ?? ok.gameObject.AddComponent<LayoutElement>();
             okLayout.ignoreLayout = true;
         }

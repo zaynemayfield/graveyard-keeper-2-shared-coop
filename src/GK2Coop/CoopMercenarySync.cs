@@ -97,7 +97,7 @@ namespace GK2Coop
             if (!Enabled || vendor?.id != Quartermaster || vendor.IsHidden || !vendor.IsInteractable ||
                 (sender == NetworkManager.ServerClientId ? actor.currentGameSceneId : CoopSceneSync.SceneOf(sender)) != vendor.WorldId ||
                 (actor.position.Value - vendor.Position).sqrMagnitude > 12f * 12f ||
-                (sender != NetworkManager.ServerClientId && CoopPartyRules.LeaderOnly) ||
+                !CoopPartyRules.CanLeadStory(sender) ||
                 slot == null || slot.UniqueId.Id != target || selected.Length != 0 ||
                 !bag.Data.HasItemQuantityInInventory(SquadShield, 1)) return false;
 
@@ -118,7 +118,7 @@ namespace GK2Coop
             {
                 if (net.IsHost)
                     SendToGuests(net);
-                else if (net.IsConnectedClient && CoopSession.Welcomed && !CoopPartyRules.LeaderOnly && KnownOffer(id))
+                else if (net.IsConnectedClient && CoopSession.Welcomed && !CoopPartyRules.RestrictsGuestStory && KnownOffer(id))
                 {
                     using (var writer = new FastBufferWriter(160, Allocator.Temp))
                     {
@@ -174,7 +174,7 @@ namespace GK2Coop
                 applying = true;
                 if (net.IsHost)
                 {
-                    if (CoopPartyRules.LeaderOnly || change != Paid && change != Upgrade) return;
+                    if (!CoopPartyRules.CanLeadStory(sender) || change != Paid && change != Upgrade) return;
                     reader.ReadValueSafe(out FixedString128Bytes offer);
                     string id = offer.ToString();
                     if (!KnownOffer(id)) return;

@@ -17,6 +17,8 @@ namespace GK2Coop
     {
         internal const string Message = "GK2Coop.StoryNpc.v3";
         private const int MaxActors = 128;
+        private const string Herbert = "npc_head_of_the_guards";
+        private const string EnterBarracks = "tp_to_barracks";
         private static ManualLogSource log;
         private static MethodInfo getTarget;
         private static bool installed;
@@ -68,6 +70,8 @@ namespace GK2Coop
                 harmony.Patch(AccessTools.Method(typeof(Flow_SetWgoInteractableState), "SetInteractableState"), prefix: hook);
                 harmony.Patch(AccessTools.Method(typeof(WgoData), nameof(WgoData.OnPathComplete)),
                     postfix: new HarmonyMethod(typeof(CoopStoryNpcSync), nameof(AfterScriptedPath)));
+                harmony.Patch(AccessTools.Method(typeof(WgoData), nameof(WgoData.FireEvent)),
+                    prefix: new HarmonyMethod(typeof(CoopStoryNpcSync), nameof(RedirectBarracksArrival)));
                 harmony.Patch(AccessTools.Method(typeof(WgoData), nameof(WgoData.SetStateToAnimator)),
                     postfix: new HarmonyMethod(typeof(CoopStoryNpcSync), nameof(AfterActorAnimation)));
                 harmony.Patch(AccessTools.Method(typeof(WgoData), nameof(WgoData.SetTriggerToAnimator)),
@@ -196,6 +200,41 @@ namespace GK2Coop
             // Renew only actors already tracked by a story and only on scripted arrivals.
             if (HostOwnsState && !string.IsNullOrEmpty(component.OnPathCompleteEvent) &&
                 actors.ContainsKey(__instance.UniqueId.Id)) Track(__instance);
+        }
+
+        private static void RedirectBarracksArrival(WgoData __instance, ref string eventName)
+        {
+            // Herbert's alternate paths fire events that have no receiver in his graph.
+            if (__instance.id != Herbert || (eventName != "tp_to_barracks_left" && eventName != "tp_to_barracks_right")) return;
+            eventName = EnterBarracks;
+            if (installed && NetworkManager.Singleton?.IsHost == true) Track(__instance);
+        }
+
+        internal static void RecoverBarracksArrival()
+        {
+            var game = MainGame.Instance;
+            if (!HostOwnsState || game?.gameState != MainGame.GameState.InGame || MainGame.IsGamePaused ||
+                CoopSceneShare.StoryOwnsScreen || GameUi.InCinematic || UIMultiAnswer.IsShowing) return;
+            var save = game.GameSave;
+            var quests = save?.questSystemData;
+            if (quests == null || !quests.IsQuestInStatus("14_guard_faith_battle_prep_tutorial", QuestStatus.Completed) ||
+                (!quests.IsQuestInStatus("14_guard_faith_bell", QuestStatus.InProgress) &&
+                 !quests.IsQuestInStatus("14_guard_faith_swords", QuestStatus.InProgress))) return;
+
+            var world = save.worldData;
+            var candidates = world.GetWgoDataList(Herbert);
+            var npc = candidates?.Count == 1 ? candidates[0] : null;
+            var door = world.gdPointsData.GetGDPointDataById("guards_fightback_tower_enter");
+            if (npc == null || door == null || npc.IsHidden || !npc.IsInteractable || npc.MovementComponent.IsMoving ||
+                npc.WorldId != door.GameSceneDataId || (npc.Position - door.Position).sqrMagnitude > 1f) return;
+
+            // Only repair the paused-at-the-door stage of the first Barracks visit.
+            // Later quests can deliberately put Herbert outside.
+            var previous = npc.Position;
+            npc.FireEvent(EnterBarracks);
+            if ((npc.Position - previous).sqrMagnitude <= 1f) return;
+            Track(npc);
+            log.LogInfo("Story recovery: Herbert entered the Barracks from the doorway.");
         }
 
         internal static void TrackSpeaker(WgoData npc)

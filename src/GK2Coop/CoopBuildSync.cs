@@ -294,6 +294,7 @@ namespace GK2Coop
             }
             try
             {
+                if (netcode.IsHost) CoopContributionStats.Record(netcode.LocalClientId, CoopContributionStats.Stat.Buildings);
                 string effects = definition?.buildingMode == BuildingDef.BuildingMode.Place &&
                     definition.expressionAfterBuilding.Any(expression => MatchZoneRectangle(expression).Success)
                     ? definition.id : null;
@@ -444,7 +445,7 @@ namespace GK2Coop
         internal static void PublishStoryObject(WgoData data)
         {
             var net = NetworkManager.Singleton;
-            if (!Enabled || net?.IsListening != true) return;
+            if (!Enabled || net?.IsListening != true || data == null) return;
             try
             {
                 Send(net, null, KindStoryObject, data.UniqueId.Id, null, Gzip.Compress(CoopGameSerializer.Serialize(data)));
@@ -728,7 +729,9 @@ namespace GK2Coop
                     // Native corpse expiry creates an untagged marker. Only the host can
                     // publish one, and markers on the same tile can have different identities.
                     bool expiryMarker = !netcode.IsHost && data?.id == "body_drop_grave_object";
-                    if (data?.UniqueId.Id != id || (!expiryMarker && string.IsNullOrEmpty(data.CustomTag)) ||
+                    bool harvest = CoopStableIds.IsStoryHarvest(data);
+                    if (data?.UniqueId.Id != id || (!expiryMarker && string.IsNullOrEmpty(data.CustomTag) && !harvest) ||
+                        (harvest && CoopWorldSync.WasDestroyed(id)) ||
                         data.Definition == null || !(data.Position.sqrMagnitude < 1e12f) ||
                         MainGame.WorldData?.GetGameSceneDataById(data.WorldId) == null) return;
                     if (FindWgo(id) == null && (expiryMarker ||
@@ -767,6 +770,7 @@ namespace GK2Coop
                     else if (kind == KindPlace || kind == KindPlaceFight)
                     {
                         object built = Place(id, parentText.ToString(), payload);
+                        if (netcode.IsHost && built != null) CoopContributionStats.Record(sender, CoopContributionStats.Stat.Buildings);
                         if (parentText.ToString() == TownConstruction && (built ?? FindWgo(id)) is WgoData town &&
                             !town.LinkedFromTownBuildingUniqueId.IsEmpty &&
                             MainGame.WorldData.GetWgoData(town.LinkedFromTownBuildingUniqueId) is WgoData worker)

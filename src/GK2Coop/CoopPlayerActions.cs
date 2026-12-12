@@ -243,6 +243,9 @@ namespace GK2Coop
             Patch(harmony, log, typeof(GardenInteractionHandler), nameof(GardenInteractionHandler.PlayPlantingFeedback), nameof(Planting), false);
             Patch(harmony, log, typeof(PlayerView), nameof(PlayerView.FinishSermon), nameof(SermonEnded), false);
             Patch(harmony, log, typeof(PlayerView), nameof(PlayerView.DisplayFishingRope), nameof(LocalFishingEvent), true);
+            Patch(harmony, log, typeof(PlayerController), nameof(PlayerController.SetControlTakenType), nameof(TravelStarted), false);
+            Patch(harmony, log, typeof(PlayerWorkComponent), nameof(PlayerWorkComponent.TryStartInteraction), nameof(WorkStarted), false);
+            Patch(harmony, log, typeof(CraftInteractionHandler), nameof(CraftInteractionHandler.Interact), nameof(WorkshopOpened), false);
             combatGuarded = Patch(harmony, log, typeof(PlayerAnimation), nameof(PlayerAnimation.OnSwordAttack), nameof(LocalCombatEvent), true) &
                 Patch(harmony, log, typeof(PlayerAnimation), nameof(PlayerAnimation.OnSpearAttack), nameof(LocalCombatEvent), true) &
                 Patch(harmony, log, typeof(PlayerAnimation), nameof(PlayerAnimation.OnBowAimStart), nameof(LocalCombatEvent), true) &
@@ -267,6 +270,26 @@ namespace GK2Coop
 
         private static bool LocalFishingEvent(PlayerView __instance) =>
             NetworkManager.Singleton?.IsListening != true || MainGame.PlayerController?.View == __instance;
+
+        private static void TravelStarted(PlayerController __instance, TakenControlType t, bool isEnabled)
+        {
+            if (t == TakenControlType.ByTeleport && !isEnabled && __instance == MainGame.PlayerController)
+                InterruptFishing(__instance);
+        }
+
+        internal static void InterruptFishing(PlayerController player)
+        {
+            var fishing = player?.FishingComponent;
+            if (NetworkManager.Singleton?.IsListening != true || CoopPlayerContext.IsActive ||
+                !fishing || player.IsControlEnabledByType(TakenControlType.ByFishing)) return;
+
+            // The cast and catch routines otherwise keep running against the old spot and
+            // can reopen the fishing window after the player has arrived somewhere else.
+            fishing.StopAllCoroutines();
+            fishing.MiniGame?.CancelGame();
+            fishing.MiniGame = null;
+            fishing.StopActivity();
+        }
 
         private static bool LocalCombatEvent(PlayerAnimation __instance, MethodBase __originalMethod)
         {
@@ -305,6 +328,31 @@ namespace GK2Coop
             if (!(sermonContainer?.GetValue(view) is Transform container) || !container) return;
             container.gameObject.SetActive(result != 0);
             if (result != 0) view.FinishSermon(result == SermonSuccess);
+        }
+
+        internal static void HideSermon(PlayerView view)
+        {
+            if (view) DrawSermon(view, 0);
+        }
+
+        private static void WorkStarted(PlayerWorkComponent __instance, bool __result)
+        {
+            var player = MainGame.PlayerController;
+            if (__result && player?.PlayerWorkComponent == __instance) ClearGardenSelection(player, __instance.Wgo?.Data);
+        }
+
+        private static void WorkshopOpened(PlayerController interactor, Wgo ___assignedWgo, bool __result)
+        {
+            if (__result && interactor == MainGame.PlayerController) ClearGardenSelection(interactor, ___assignedWgo?.Data);
+        }
+
+        private static void ClearGardenSelection(PlayerController player, WgoData target)
+        {
+            if (NetworkManager.Singleton?.IsListening != true || CoopPlayerContext.IsActive || target == null ||
+                CoopGardenSync.IsPlot(target)) return;
+            var data = player?.PlayerData;
+            if (data?.HasInteractingItem == true && (data.interactingItem.IsSeed || data.interactingItem.IsFertilizer))
+                data.RemoveInteractingItem();
         }
 
         internal static void Reset()

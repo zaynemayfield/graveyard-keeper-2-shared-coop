@@ -62,6 +62,8 @@ namespace GK2Coop
         /// <summary>True while a remote death is being applied: suppresses drops and re-broadcast.</summary>
         internal static bool ApplyingRemoteDeath { get; private set; }
 
+        internal static bool WasDestroyed(string id) => knownDeaths.ContainsKey(id);
+
         internal static void Init(ManualLogSource source)
         {
             log = source;

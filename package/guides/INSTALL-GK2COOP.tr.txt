@@ -1,4 +1,4 @@
-﻿Graveyard Keeper 2 Ortak Oyun 0.66.127
+﻿Graveyard Keeper 2 Ortak Oyun 0.66.165
 
 KURULUM
 1. Birlikte oynayan herkesin bu modun aynı sürümüne ihtiyacı var.

@@ -33,7 +33,8 @@ namespace GK2Coop
         private static EnergySystem storySleeper;
         private static string lastSleepState;
         private static float nextSleepReport;
-        private static bool HostSleepPassesNight => CoopWorldSettings.Rule(CoopWorldSettings.Option.HostRest,
+        internal static bool Resting => fastNight;
+        private static bool HostSleepPassesNight => !CoopDedicatedHost.Enabled && CoopWorldSettings.Rule(CoopWorldSettings.Option.HostRest,
             string.Equals(HostNightRule?.Value, "Host", StringComparison.OrdinalIgnoreCase));
         private static bool InSession => Enabled && NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening && MainGame.PlayerData != null;
         private static bool LocalFull() => (NetworkManager.Singleton?.IsHost == true || !CoopPlayerProfiles.Enabled || CoopPlayerProfiles.Ready) && PlayerEnergyGameResSystem.GetSystem()?.HasMax() == true;
@@ -51,7 +52,7 @@ namespace GK2Coop
         {
             var net = NetworkManager.Singleton;
             if (net?.IsHost != true || (!LocalAsleep() && !clientsAsleep.Any(p => p.Value && CoopSession.MemberIds.Contains(p.Key)))) return Array.Empty<ulong>();
-            return CoopSession.MemberIds.Where(id => energy
+            return CoopSession.PlayingIds.Where(id => energy
                 ? (id == net.LocalClientId ? LocalAsleep() && !LocalFull() : clientsAsleep.TryGetValue(id, out bool asleep) && asleep && (!clientsFull.TryGetValue(id, out bool full) || !full))
                 : (id == net.LocalClientId ? !LocalAsleep() : !clientsAsleep.TryGetValue(id, out bool sleepingOther) || !sleepingOther)).ToArray();
         }
@@ -62,7 +63,7 @@ namespace GK2Coop
             var energy = MainGame.PlayerData?.energySystem;
             var clock = MainGame.Instance?.GameSave?.environmentData;
             string members = NetworkManager.Singleton?.IsHost == true
-                ? string.Join(", ", CoopSession.MemberIds.Select(id => CoopSession.NameFor(id) + "=" +
+                ? string.Join(", ", CoopSession.PlayingIds.Select(id => CoopSession.NameFor(id) + "=" +
                     (id == NetworkManager.Singleton.LocalClientId ? LocalAsleep() ? "asleep" : "awake" :
                     clientsAsleep.TryGetValue(id, out bool bed) ? bed ? "asleep" : "awake" : "not reported")))
                 : "host decides";
@@ -184,7 +185,8 @@ namespace GK2Coop
         }
         private static void SetSpeedPrefix(ref float value)
         {
-            if (InSession && storySleeper == null && !settingSpeed && value > 1f) value = 1f;
+            if (CoopDedicatedHost.Idle) value = 0f;
+            else if (InSession && storySleeper == null && !settingSpeed && value > 1f) value = 1f;
         }
 
         internal static void Tick()
@@ -256,7 +258,9 @@ namespace GK2Coop
                 if (!net.ConnectedClientsIds.Contains(id)) { clientsAsleep.Remove(id); clientsFull.Remove(id); }
             if (asleep && HostSleepPassesNight && !hostRuleSuspended && !forceRequested)
             { forceRequested = true; BroadcastNight(RestPhase.PutToBed); }
-            bool everyone = CoopSession.MemberIds.All(id => id == net.LocalClientId ? asleep : clientsAsleep.TryGetValue(id, out bool bed) && bed);
+            ulong[] players = CoopSession.PlayingIds;
+            bool everyone = players.Length != 0 &&
+                players.All(id => id == net.LocalClientId ? asleep : clientsAsleep.TryGetValue(id, out bool bed) && bed);
             if (!everyone) { if (fastNight) PauseRest(false); return; }
             if (!fastNight)
             {
@@ -264,10 +268,16 @@ namespace GK2Coop
                 CoopStatus.Announce(L.T("Everyone is asleep. Resting until energy is full."), false, 6f);
                 log.LogInfo("Sleep sync: shared rest started.");
             }
-            bool allFull = CoopSession.MemberIds.All(id => id == net.LocalClientId ? LocalFull() : clientsFull.TryGetValue(id, out bool full) && full);
+            bool allFull = players.All(id => id == net.LocalClientId ? LocalFull() : clientsFull.TryGetValue(id, out bool full) && full);
             if (allFull)
             {
-                fastNight = false; SetSpeed(1f); BroadcastNight(RestPhase.Completed); FinishSleep();
+                fastNight = false; SetSpeed(1f); BroadcastNight(RestPhase.Completed);
+                if (CoopDedicatedHost.Enabled)
+                {
+                    GlobalEventsSystem.FireTrigger(GlobalEventsSystem.Event.Type.AfterSleep);
+                    CoopDedicatedHost.RequestRestSave();
+                }
+                else FinishSleep();
                 clientsAsleep.Clear(); clientsFull.Clear(); hostReportedAsleep = forceRequested = false;
                 log.LogInfo("Sleep sync: everyone has full energy; shared rest completed.");
             }
@@ -275,7 +285,7 @@ namespace GK2Coop
 
         private static void PublishStatus(NetworkManager net)
         {
-            ulong[] members = CoopSession.MemberIds;
+            ulong[] members = CoopSession.PlayingIds;
             ulong[] awake = members.Where(id => id == net.LocalClientId ? !LocalAsleep() :
                 !clientsAsleep.TryGetValue(id, out bool asleep) || !asleep).ToArray();
             byte count = storySleeper == null ? (byte)(members.Length - awake.Length) : (byte)0;

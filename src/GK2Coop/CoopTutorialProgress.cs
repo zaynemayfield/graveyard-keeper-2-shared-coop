@@ -37,9 +37,16 @@ namespace GK2Coop
 
         internal static void Tick()
         {
+            var keeper = MainGame.PlayerController;
             if (!Enabled || NetworkManager.Singleton?.IsHost != true || MainGame.Instance?.GameSave == null ||
-                MainGame.PlayerController == null || !MainGame.PlayerController.IsControlsEnabled ||
-                CoopSceneShare.ViewingStory || GameUi.InCinematic) return;
+                keeper == null || CoopSceneShare.ViewingStory || GameUi.InCinematic) return;
+            // A tutorial popup on the headless avatar cannot stop the real players
+            // using the table. Wait until the server has resumed and the keeper is
+            // clear of story control and travel before firing the follow-up scene.
+            if (CoopDedicatedHost.Enabled
+                ? CoopDedicatedHost.Idle || CoopSession.PlayingIds.Length == 0 ||
+                  !keeper.IsControlEnabledByType(TakenControlType.ByFlow) || !keeper.IsControlEnabledByType(TakenControlType.ByTeleport)
+                : !keeper.IsControlsEnabled) return;
             try
             {
                 var save = MainGame.Instance.GameSave;

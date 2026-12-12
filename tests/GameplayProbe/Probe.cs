@@ -102,6 +102,7 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
             return;
         }
         commandPath = Path.Combine(Paths.BepInExRootPath, "GK2Coop.Probe.command");
+        if (Environment.GetEnvironmentVariable("GK2COOP_TEST_TRACE_HUD") == "1") TraceNotificationHud();
         Logger.LogInfo("Temporary gameplay probe ready." + (continueSlot == null ? "" : " Test continuation slot: " + continueSlot));
     }
 
@@ -733,6 +734,8 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
         if (args[0] == "audit-craft") return AuditCraft(args);
         if (args[0] == "audit-town") return AuditTown(args);
         if (args[0] == "audit-special") return AuditSpecial(args);
+        if (args[0] == "production") return ProductionMilestones(args);
+        if (args[0] == "contributions") return ContributionStats(args);
         if (args[0] == "audit-station") return AuditStation(args);
         if (args[0] == "sample-animations")
         {
@@ -810,6 +813,10 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                 case "fishing-end":
                     actor.FishingComponent.StopActivity(true);
                     return "FISH native stop";
+                case "fishing-state":
+                    return $"FISH activity={actor.FishingComponent.IsMiniGameActive} line={actor.View.FishingContainer.gameObject.activeInHierarchy} " +
+                        $"window={LazyBearTechnology.LazyUI.GetWindow<UIFishingWindow>().IsShown} " +
+                        $"input={actor.IsControlEnabledByType(TakenControlType.ByFishing)} pose={animation.GetState()}";
                 case "armor":
                     bool on = bool.Parse(args[2]);
                     actor.SetControlTakenType(TakenControlType.ByFlow, !on);
@@ -874,6 +881,50 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                     (G(actor.View, "sermonContainer") as Transform).gameObject.SetActive(true);
                     actor.View.FinishSermon(bool.Parse(args[2]));
                     return "SERMON native finish";
+                case "player-icons":
+                    var shownSermon = G(actor.View, "sermonContainer") as Transform;
+                    var itemBubble = G(actor.View, "interactingItem") as UIInteractingItem;
+                    return "PLAYER-ICONS sermon=" + (shownSermon && shownSermon.gameObject.activeInHierarchy) +
+                        " selected=" + (actor.PlayerData.interactingItem?.id ?? "none") +
+                        " bubble=" + (itemBubble && itemBubble.gameObject.activeInHierarchy);
+                case "player-bubbles":
+                    var health = actor.PlayerData.hpComponent;
+                    if (args.Length > 2 && args[2] == "damage") health.ApplyDamage(10);
+                    if (args.Length > 2 && args[2] == "heal") health.RestoreFullHp();
+                    var manager = UIObjectBubbleManager.Instance;
+                    bool hasBubble = manager.TryGetDisplayedBubble(actor.PlayerData.Guid, out var healthBubble);
+                    string target = !hasBubble ? "none" : ReferenceEquals(healthBubble.Target, actor.View) ? "local" : "other";
+                    return $"PLAYER-BUBBLES hp={health.Hp}/{health.MaxHpValue} target={target}";
+                case "sermon-replay-cleanup":
+                    var sermonShare = T("GK2Coop.CoopSceneShare");
+                    var originalSermon = actor.PlayerData.currentSermon;
+                    var sermonDefinition = GameBalance.GetSermonDef("prayer_base:1");
+                    sermonShare.GetMethod("LendSermon", Flags).Invoke(null, new object[] { sermonDefinition.id + "|1" });
+                    actor.View.SetSermonContainerActive(true);
+                    var icon = (Transform)G(actor.View, "sermonContainer");
+                    bool visibleBefore = icon.gameObject.activeInHierarchy;
+                    var cleanup = sermonShare.GetMethod(args[2] == "stop" ? "StopWatching" : "OnReplayFinished", Flags);
+                    if (args[2] == "stop") cleanup.Invoke(null, null);
+                    else cleanup.Invoke(null, new[] { Activator.CreateInstance(sermonShare.GetNestedType("Offer", Flags), true) });
+                    return $"SERMON REPLAY before={visibleBefore} after={icon.gameObject.activeInHierarchy} restored={ReferenceEquals(originalSermon, actor.PlayerData.currentSermon)}";
+                case "select-garden-item":
+                    var selectedSeed = new Item(args[2], 1);
+                    var seedBag = actor.PlayerData.inventory;
+                    if (seedBag.Data.GetTotalCountInInventory(selectedSeed.id) < 4)
+                        seedBag.AddItemToInventory(new Item(selectedSeed.id, 4));
+                    actor.PlayerData.SetInteractingItem(selectedSeed);
+                    return "SELECTED " + (actor.PlayerData.interactingItem?.id ?? "none");
+                case "icon-station":
+                    var iconStation = GameScene.GetWgoViewGlobal(SGuid.Parse(args[3]));
+                    bool accepted = false;
+                    if (iconStation && args[2] == "open" && iconStation.InteractionHandler.HasInteraction(actor))
+                        accepted = iconStation.InteractionHandler.Interact(actor);
+                    else if (iconStation && args[2] == "work")
+                    {
+                        var work = actor.PlayerWorkComponent;
+                        accepted = work.Wgo == iconStation && work.TryStartInteraction();
+                    }
+                    return "ICON-STATION accepted=" + accepted;
                 case "carry-limit":
                     actor.PlayerData.SetOverheadStackLimit(int.Parse(args[2]));
                     return "CARRY LIMIT " + actor.PlayerData.OverheadStackLimit;
@@ -1164,6 +1215,20 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                 return "PAUSE-COOP draft entered";
             }
             return "PAUSE-COOP " + entry.GetMethod("Describe", Flags).Invoke(null, null);
+        }
+        if (args[0] == "cutscene-control")
+        {
+            var entry = T("GK2Coop.CoopPauseEntry");
+            var panel = G(entry, "panel");
+            var button = Call(panel, "FindButton", args[2]) as UnityEngine.UI.Button;
+            if (!button) return "CUTSCENE-CONTROL missing";
+            Canvas.ForceUpdateCanvases();
+            var label = button.GetComponentInChildren(T("TMPro.TextMeshProUGUI"));
+            bool usable = button.gameObject.activeInHierarchy && button.IsInteractable();
+            if (usable && args[1] == "activate")
+                T("GK2Coop.GameUi").GetMethod("ClickForTest", Flags).Invoke(null, new object[] { button });
+            var item = List(panel, "items").Cast<object>().First(entryItem => ReferenceEquals(G(entryItem, "Button"), button));
+            return "CUTSCENE-CONTROL usable=" + usable + " fits=" + !(G(label, "isTextOverflowing") is true) + " clicked=" + G(item, "Clicked");
         }
         if (args[0] == "stick")
         {
@@ -1555,6 +1620,31 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                 report.AppendLine(i + " " + node.GetType().Name.Replace("Flow_", string.Empty) + " {" + string.Join(" ", detail.ToArray()) + "} -> " + string.Join(", ", outs.ToArray()));
             }
             return report.ToString();
+        }
+        if (args[0] == "headless-retreat-answer-input")
+        {
+            if (!Equals(G(T("GK2Coop.CoopDedicatedHost"), "Enabled"), true))
+                throw new InvalidOperationException("This fixture requires a private dedicated server.");
+            var graph = FindAll(typeof(GlobalFlowScript)).OfType<GlobalFlowScript>()
+                .Where(active => active.ScriptName == "Event_03_Intro-Defence_After_Fight")
+                .Select(active => G(active.GetComponent(Named("FlowScriptController")), "graph"))
+                .First(candidate => Equals(G(candidate, "isRunning"), true));
+            var question = List(graph, "allNodes").OfType<Flow_MultiAnswer>()
+                .Single(node => node.AnswerOptions.Any(option => option.id == args[1]));
+            object entry = List(question, "inConnections").Cast<object>().First();
+            object predecessor = G(entry, "sourceNode");
+            var ports = (System.Collections.IEnumerable)Call(predecessor, "GetOutputFlowPorts");
+            object port = ports.Cast<object>().Single(output => Equals(G(output, "ID"), G(entry, "sourcePortID")));
+            Call(port, "Call", new FlowCanvas.Flow());
+            return "RETREAT native input " + args[1];
+        }
+        if (args[0] == "keeper-tutorial-window")
+        {
+            var window = LazyBearTechnology.LazyUI.GetWindow<UITutorialWindow>();
+            if (args.Length > 1)
+                window.Open(new UITutorialWindowData("tut_energy_hdr", () => Debug.Log("Tutorial window fixture closed"), true));
+            return "KEEPER-TUTORIAL shown=" + window.IsShown + " ui=" +
+                MainGame.PlayerController.IsControlEnabledByType(TakenControlType.ByUI);
         }
         if (args[0] == "close-windows")
         {
@@ -2099,6 +2189,8 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
         }
         if (args[0] == "menu-ui")
             return "MENU-UI " + T("GK2Coop.CoopMenu").GetMethod("TestUi", Flags).Invoke(null, new object[] { args.Length > 1 ? args[1] : "describe", args.Length > 2 ? args[2] : "" });
+        if (args[0] == "dedicated-menu")
+            return DedicatedMenu(args);
         if (args[0] == "shot")
         {
             T("UnityEngine.ScreenCapture").GetMethod("CaptureScreenshot", new[] { typeof(string) }).Invoke(null, new object[] { args[1] });
@@ -2158,6 +2250,11 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
             object network = G(T("LazyNetwork"), "NetworkManager");
             Call(network, "DisconnectFromHost");
             return "MENU-DISCONNECT requested";
+        }
+        if (args[0] == "menu-return")
+        {
+            MainGame.Instance.GoToMenu();
+            return "MENU-RETURN requested";
         }
         object game = G(T("MainGame"), "Instance");
         object save = G(game, "GameSave");
@@ -2223,28 +2320,30 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                 landingType.GetField("Scene", Flags).SetValue(landing, scene);
                 landingType.GetField("Preset", Flags).SetValue(landing, "outdoor");
                 landingType.GetField("Position", Flags).SetValue(landing, at + Vector3.right * (args[1] == "first" ? 2 : 5));
-                share.GetMethod("SendEnd", Flags).Invoke(null, new[] { (object)net, net.LocalClientId, args[1] == "first" ? 8101u : 8102u, 1f, null, landing });
+                share.GetMethod("SendEnd", Flags).Invoke(null, new[] { (object)net, net.LocalClientId, args[1] == "first" ? 8101u : 8102u, 1f, null, landing, false });
                 return "SEQUENCE end=" + args[1] + " x=" + ((Vector3)landingType.GetField("Position", Flags).GetValue(landing)).x.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
             }
             case "scene-teleport-fixture":
             {
                 var share = T("GK2Coop.CoopSceneShare");
                 var net = Unity.Netcode.NetworkManager.Singleton;
-                if (!net.IsHost) throw new InvalidOperationException("Host required");
                 uint sequence = uint.Parse(args[1]);
                 object landing = share.GetMethod("CurrentLanding", Flags).Invoke(null, null);
                 var landingType = landing.GetType();
                 Vector3 at = (Vector3)landingType.GetField("Position", Flags).GetValue(landing);
-                Vector3 destination = at + Vector3.right * (sequence - 8100) * 2f;
+                bool completed = args[2] == "completed";
+                bool local = args[2] == "offer-here" || completed;
+                Vector3 destination = local ? at : at + Vector3.right * (sequence - 8100) * 2f;
                 landingType.GetField("Position", Flags).SetValue(landing, destination);
-                if (args[2] == "offer")
+                if (args[2] == "offer" || args[2] == "offer-here")
                 {
                     share.GetField("nextPulse", Flags).SetValue(null, Time.unscaledTime + 25f);
                     var offerType = share.GetNestedType("Offer", Flags);
                     object offer = Activator.CreateInstance(offerType, true);
+                    offerType.GetField("From", Flags).SetValue(offer, net.LocalClientId);
                     offerType.GetField("Sequence", Flags).SetValue(offer, sequence);
                     offerType.GetField("Script", Flags).SetValue(offer, args.Length > 3 ? args[3] : "Event_124_Village_Money");
-                    offerType.GetField("Event", Flags).SetValue(offer, "124_village_money_chest_1");
+                    offerType.GetField("Event", Flags).SetValue(offer, args.Length > 4 ? args[4] : "124_village_money_chest_1");
                     offerType.GetField("Name", Flags).SetValue(offer, "TeleportHost");
                     offerType.GetField("SceneId", Flags).SetValue(offer, MainGame.PlayerData.currentGameSceneId);
                     offerType.GetField("Position", Flags).SetValue(offer, destination);
@@ -2252,7 +2351,7 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                 }
                 else
                 {
-                    share.GetMethod("SendEnd", Flags).Invoke(null, new[] { (object)net, net.LocalClientId, sequence, 1f, null, landing });
+                    share.GetMethod("SendEnd", Flags).Invoke(null, new[] { (object)net, net.LocalClientId, sequence, 1f, null, landing, completed });
                 }
                 return "TELEPORT-FIXTURE x=" + destination.x.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
             }
@@ -2264,14 +2363,15 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                 return "BONFIRE preserves=" + share.GetField("pendingScript", Flags).GetValue(null);
             }
             case "scene-teleport-position":
-                return "TELEPORT-POSITION x=" + MainGame.PlayerController.transform.position.x.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+                return "TELEPORT-POSITION scene=" + MainGame.PlayerData.currentGameSceneId +
+                    " x=" + MainGame.PlayerController.transform.position.x.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
             case "stability-end-second":
             {
                 var share = T("GK2Coop.CoopSceneShare");
                 var net = Unity.Netcode.NetworkManager.Singleton;
                 object landing = share.GetMethod("CurrentLanding", Flags).Invoke(null, null);
                 uint sequence = args.Length > 1 ? uint.Parse(args[1]) : 8102u;
-                share.GetMethod("SendEnd", Flags).Invoke(null, new[] { (object)net, net.LocalClientId, sequence, 1f, null, landing });
+                share.GetMethod("SendEnd", Flags).Invoke(null, new[] { (object)net, net.LocalClientId, sequence, 1f, null, landing, false });
                 if (sequence == 8103u)
                 {
                     share.GetField("ownedOffer", Flags).SetValue(null, null);
@@ -3021,6 +3121,8 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
             case "profile-upload-now":
                 T("GK2Coop.CoopPlayerProfiles").GetMethod("UploadNow", Flags).Invoke(null, new object[] { "test roundtrip" });
                 return "PROFILE-UPLOAD requested";
+            case "server-operator":
+                return ServerOperator(args);
             case "starter-catalog":
                 return string.Join("\n", GameBalance.Me.itemDefs.Where(d => d.type == ItemType.Sword || d.type == ItemType.BodyArmor || d.type == ItemType.Axe || d.type == ItemType.Pickaxe)
                     .Select(d => "GEAR " + d.id + " type=" + d.type + " talent bonus=" + d.talentBonus));
@@ -3700,6 +3802,22 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                     " control=" + pc.IsControlsEnabled + " paused=" + MainGame.IsGamePaused + " delay=" + G(wc,"isMagnetismDelayed") +
                     " facing=" + pc.PlayerData.Direction;
             }
+            case "tutorial-markers":
+            {
+                var hud = FindAll(typeof(HUD)).OfType<HUD>().FirstOrDefault(view => view.isActiveAndEnabled);
+                if (hud == null) return "TUTORIAL-MARKERS no HUD";
+                var tracked = (IDictionary)G(hud, "trackedWorkEventTargets");
+                var doors = (IDictionary)G(hud, "magnifyingGlassDoorOverride");
+                var drawn = (IDictionary)G(hud, "drawingMagnifyingGlasses");
+                return "TUTORIAL-MARKERS\n" + string.Join("\n", tracked.Keys.Cast<object>()
+                    .Select(id =>
+                    {
+                        var source = (WgoData)tracked[id];
+                        var door = doors[id] as WgoData;
+                        return $"MARKER {source.id} tag={source.CustomTag} drawn={drawn.Contains(id)} via={door?.id} " +
+                            "events=" + string.Join(",", source.Events.Select(action => action.str + ":" + action.isFake));
+                    }).OrderBy(line => line));
+            }
             case "prison-cue":
             {
                 WgoData cueObject = MainGame.WorldData.GetWgoDataByCustomTag(args[1]);
@@ -3911,6 +4029,9 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                 rule.GetType().GetProperty("Value").SetValue(rule, bool.Parse(args[1]), null);
                 return "PARTY leaderOnly=" + G(rule, "Value");
             }
+            case "story-leader":
+                var storyRules = T("GK2Coop.CoopPartyRules");
+                return "LEADER id=" + G(storyRules, "StoryLeader") + " restricted=" + G(storyRules, "RestrictsGuestStory");
             case "party-night-rule":
             {
                 object rule = G(T("GK2Coop.CoopSleepSync"), "HostNightRule");
@@ -3956,6 +4077,27 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                 float offsetX = args.Length > 3 ? float.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : 8f;
                 Call(dropSystem, "DropItemAsDropView", item, Convert.ToString(G(player, "currentGameSceneId")), pos + new Vector3(offsetX, 0f, 0f));
                 return "SPAWN " + Id(item);
+            case "nearby-harvest":
+                return string.Join("\n", MainGame.WorldData.GetWgoDataList(args[1]).OrderBy(data =>
+                    (data.Position - MainGame.PlayerController.transform.position).sqrMagnitude).Take(6).Select(data =>
+                    $"HARVEST {data.UniqueId.Id} type={data.id} scene={data.WorldId} pos={data.Position:F2} hp={data.HpComponent.Hp}/{data.HpComponent.MaxHpValue} range={Vector3.Distance(data.Position, MainGame.PlayerController.transform.position):F2}"));
+            case "notification-hud":
+                return NotificationHud(args);
+            case "pickup-hud":
+            {
+                var notificator = UINotificator.Instance;
+                if (notificator == null) return "PICKUP-HUD unavailable";
+                var lines = notificator.DisplayingItems.OfType<UIItemAddNotification>()
+                    .Where(note => note.gameObject.activeInHierarchy && note.ItemId == args[1])
+                    .Select(note =>
+                    {
+                        var name = (Behaviour)G(note, "nameLabel");
+                        var count = (Behaviour)G(note, "countLabel");
+                        var icon = ((UIItemCell)G(note, "itemCell")).Icon;
+                        return $"PICKUP {note.ItemId} qty={note.DisplayingCount} name={G(name, "text")} count={G(count, "text")} visible={name.isActiveAndEnabled && count.isActiveAndEnabled} icon={icon?.sprite?.name ?? "none"}";
+                    });
+                return $"PICKUP-HUD silent={UINotificator.isSilent}\n" + string.Join("\n", lines);
+            }
             case "collect":
                 object view = FindAll(T("DropView")).Cast<object>().Single(v => Id(G(v, "Data")) == args[1]);
                 Call(player, "CollectDrop", view);
@@ -4009,11 +4151,44 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                 T("GK2Coop.CoopWorldSettings").GetMethod("Reset", Flags).Invoke(null, null);
                 T("GK2Coop.CoopInventoryRules").GetMethod("Reset", Flags).Invoke(null, null);
                 return "WORLD-OPTION reloaded";
+            case "crew-settings-ui":
+                return CrewSettingsUi(args);
             case "inventory-rules":
             {
                 Type rules = T("GK2Coop.CoopInventoryRules");
                 switch (args[1])
                 {
+                    case "audit-multiplier":
+                    {
+                        var catalog = (Dictionary<string, (ItemDef definition, int native)>)G(rules, "catalog");
+                        var canEdit = rules.GetMethod("CanEdit", Flags);
+                        int factor = int.Parse(args[2]);
+                        int editable = 0, incorrect = 0, largest = 0;
+                        foreach (var entry in catalog)
+                        {
+                            bool edit = (bool)canEdit.Invoke(null, new object[] { entry.Key });
+                            int native = entry.Value.native;
+                            int expected = edit ? Math.Max(native, (int)Math.Min(9999L, (long)native * factor)) : native;
+                            if (args.Length >= 5 && entry.Key == args[3]) expected = int.Parse(args[4]);
+                            if (edit) { editable++; largest = Math.Max(largest, entry.Value.definition.stackCount); }
+                            if (entry.Value.definition.stackCount != expected) incorrect++;
+                        }
+                        return $"STACK-AUDIT editable={editable} largest={largest} incorrect={incorrect}";
+                    }
+                    case "multiplier-cap":
+                    {
+                        var catalog = (Dictionary<string, (ItemDef definition, int native)>)G(rules, "catalog");
+                        const string id = "stick";
+                        var entry = catalog[id];
+                        try
+                        {
+                            catalog[id] = (entry.definition, 1200);
+                            var updated = (Dictionary<string, int>)rules.GetMethod("MultiplyStackRules", Flags).Invoke(null,
+                                new object[] { new Dictionary<string, int>(), 10, null });
+                            return "STACK-CAP " + updated[id];
+                        }
+                        finally { catalog[id] = entry; }
+                    }
                     case "filter":
                         T("GK2Coop.CoopWorldSettingsMenu").GetField("search", Flags).SetValue(null, args[2]);
                         return "FILTER " + args[2];
@@ -4884,6 +5059,12 @@ public sealed partial class GameplayProbe : BaseUnityPlugin
                 }
                 return requirements.ToString();
             }
+            case "quest-cost-audit":
+                return ExportQuestCosts(args.Length > 1 && args[1] == "graphs");
+            case "quest-turn-in":
+                return QuestTurnIn(args);
+            case "crew-options":
+                return CrewOptionProbe(args);
             case "story-trigger":
                 GlobalEventsSystem.FireTrigger((GlobalEventsSystem.Event.Type)Enum.Parse(typeof(GlobalEventsSystem.Event.Type), args[1]), args.Length > 2 ? args[2] : string.Empty);
                 return "STORY-TRIGGER " + args[1];

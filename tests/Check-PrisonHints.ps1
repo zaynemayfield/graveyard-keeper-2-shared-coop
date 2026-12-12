@@ -39,3 +39,14 @@ Probe 1 "prison-cue|$gate|show" | Out-Null
 Check (Until 8 { (Probe 1 "prison-cue|$gate") -match 'work=0' -and (Probe 1 "prison-cue|$wall") -match 'work=1' }) 'A returning guest uses the host cues without another host interaction'
 Probe 1 "prison-cue|$stump|show" | Out-Null
 Check (Until 8 { (Probe 1 "prison-cue|$stump") -match 'take_axe=0|object=absent' }) 'A reconnect preserves the consumed stump prompt'
+
+foreach ($tag in $gate, $desk, $wall) { Probe 0 "prison-cue|$tag|show" | Out-Null }
+Check (Until 8 {
+    foreach ($peer in 0, 1) {
+        $markers = Probe $peer 'tutorial-markers'
+        if ($markers -match 'no HUD|(?m)^MARKER .+ tag=(tp_RT_prison_exit|intro_prison_table|intro_prison_secret_wall) ') {
+            return $false
+        }
+    }
+    return $true
+}) 'The HUD does not project completed prison inspections onto an outdoor door'
