@@ -61,6 +61,8 @@ namespace GK2Coop
             if (!Enabled) return;
             try
             {
+                harmony.Patch(AccessTools.Method(typeof(VendorSystem), nameof(VendorSystem.PrepareForGame)),
+                    postfix: new HarmonyMethod(typeof(CoopVendorSync), nameof(RestoreVendorCapacity)));
                 harmony.Patch(AccessTools.Method(typeof(Trading), nameof(Trading.FillVendorWindowData)),
                     prefix: new HarmonyMethod(typeof(CoopVendorSync), nameof(PrepareWindow)));
                 harmony.Patch(AccessTools.DeclaredMethod(typeof(UIVendorWindow), nameof(UIVendorWindow.Open)),
@@ -74,8 +76,23 @@ namespace GK2Coop
             catch (Exception ex) { Enabled = false; log.LogWarning("Vendor sync: " + Plugin.Unwrap(ex).Message); }
         }
 
+        private static void RestoreVendorCapacity(VendorSystem __instance)
+        {
+            foreach (var vendor in __instance.vendors) RestoreStockCapacity(vendor);
+        }
+
+        private static void RestoreStockCapacity(Vendor vendor)
+        {
+            var stock = vendor?.Inventory?.Data;
+            // Native vendor inventories grow as they buy new goods. A saved shop can lose
+            // this property and refuse new stacks even while it has enough money.
+            if (stock != null && !stock.HasProperty<AutoExpandSerializedItemProperty>())
+                stock.AddProperty(new AutoExpandSerializedItemProperty());
+        }
+
         private static bool PrepareWindow(Trading __instance, UIVendorWindowData vendorWindowData, string vendorId, Action onClosed)
         {
+            if (!string.IsNullOrEmpty(vendorId)) RestoreStockCapacity(Vendors?.GetVendor(vendorId));
             if (!Online || buildingWindow || string.IsNullOrEmpty(vendorId)) return true;
             prepared.Remove(vendorWindowData);
             prepared.Add(vendorWindowData, new ShopWindow
@@ -172,6 +189,7 @@ namespace GK2Coop
 
         private static bool Restock(Vendor __instance)
         {
+            RestoreStockCapacity(__instance);
             if (!Online) return true;
             // Connected guests get the host's daily stock, including restocks during an open shop.
             if (!Net.IsHost) return false;
@@ -322,6 +340,7 @@ namespace GK2Coop
             reader.ReadBytesSafe(ref compressed, size);
             CoopGameSerializer.LazySerializerMethod("DeserializeInto").MakeGenericMethod(typeof(Vendor))
                 .Invoke(null, new object[] { vendor, Gzip.Decompress(compressed) });
+            RestoreStockCapacity(vendor);
         }
     }
 }

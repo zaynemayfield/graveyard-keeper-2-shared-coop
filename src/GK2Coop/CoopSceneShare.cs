@@ -29,7 +29,8 @@ namespace GK2Coop
     internal static class CoopSceneShare
     {
         // Not "Scene": that name belongs to CoopSceneSync (which area each player is in).
-        internal const string ShareMessage = "GK2Coop.SceneShare.v8";
+        internal const string ShareMessage = "GK2Coop.SceneShare.v9";
+        private const float ConversationActorRange = 12f;
         private const string CureReplayObjectName = "GK2Coop Doctor cure replay";
         private const string MayorScript = "npc_head_of_the_village";
         private const string MayorMask = "npc_head_of_the_village_mask";
@@ -223,6 +224,7 @@ namespace GK2Coop
             internal float Duration;
             internal string Target = string.Empty;
             internal string TargetDefinition, TargetTag;
+            internal Vector3? ConversationActorStart;
             internal ulong From;
             internal string Name;
             internal string Script;
@@ -1148,7 +1150,7 @@ namespace GK2Coop
         private static bool TryAnnounce()
         {
             if (!Enabled || Replaying || CoopPartyRules.RestrictsGuestStory || announcedPending ||
-                pendingScript == null || Time.unscaledTime - pendingAt > StartWindow ||
+                pendingScript == null || IsPersonalTravel(pendingScript) || Time.unscaledTime - pendingAt > StartWindow ||
                 (CoopCraftEndSync.Enabled && pendingScript == CoopCraftEndSync.QuarryDemolitionScript))
             {
                 return false;
@@ -1176,6 +1178,9 @@ namespace GK2Coop
                 Position = position,
                 Sermon = SermonOf(player),
             };
+            if (CoopBuildSync.IsStoryActor(pendingWgo) && pendingWgo.WorldId == start.SceneId &&
+                (pendingWgo.Position - position).sqrMagnitude <= ConversationActorRange * ConversationActorRange)
+                start.ConversationActorStart = pendingWgo.Position;
             if (CoopPartyRules.LeaderOnly && CoopSession.IsServerAvatar(NetworkManager.ServerClientId))
             {
                 if (netcode.IsHost && (LeaderAlreadyOffered(start) || sharers.Values.Any(active => IsDuplicateStory(active, start))))
@@ -1219,6 +1224,9 @@ namespace GK2Coop
             return !netcode.IsHost && offer != null && YieldDuplicateStory(netcode, offer);
         }
 
+        // Waystones take control for the map and fade, just like a scene does.
+        private static bool IsPersonalTravel(string script) => script == "teleport_milestone";
+
         private static void Send(NetworkManager netcode, Offer start, ulong? except, ulong? only = null)
         {
             using (var writer = new FastBufferWriter(768, Allocator.Temp))
@@ -1236,6 +1244,8 @@ namespace GK2Coop
                 writer.WriteValueSafe(new FixedString64Bytes(start.EnvironmentPreset ?? string.Empty));
                 writer.WriteValueSafe(start.Position);
                 writer.WriteValueSafe(new FixedString64Bytes(start.Sermon ?? string.Empty));
+                writer.WriteValueSafe(start.ConversationActorStart.HasValue);
+                if (start.ConversationActorStart.HasValue) writer.WriteValueSafe(start.ConversationActorStart.Value);
                 Deliver(netcode, writer, start.From, except, only);
             }
         }
@@ -1375,11 +1385,21 @@ namespace GK2Coop
                 reader.ReadValueSafe(out FixedString128Bytes targetTag);
                 reader.ReadValueSafe(out FixedString64Bytes name);
                 reader.ReadValueSafe(out FixedString128Bytes script);
+                if (IsPersonalTravel(script.ToString())) return;
                 reader.ReadValueSafe(out FixedString128Bytes eventName);
                 reader.ReadValueSafe(out FixedString64Bytes sceneId);
                 reader.ReadValueSafe(out FixedString64Bytes environmentPreset);
                 reader.ReadValueSafe(out Vector3 position);
                 reader.ReadValueSafe(out FixedString64Bytes sermon);
+                reader.ReadValueSafe(out bool hasActorStart);
+                Vector3? actorStart = null;
+                if (hasActorStart)
+                {
+                    reader.ReadValueSafe(out Vector3 reportedActor);
+                    if (targetDefinition.ToString().StartsWith("npc_", StringComparison.Ordinal) &&
+                        (reportedActor - position).sqrMagnitude <= ConversationActorRange * ConversationActorRange)
+                        actorStart = reportedActor;
+                }
                 var start = new Offer
                 {
                     // The host vouches for who a joiner is.
@@ -1393,6 +1413,7 @@ namespace GK2Coop
                     Event = eventName.ToString(),
                     SceneId = sceneId.ToString(),
                     Position = position,
+                    ConversationActorStart = actorStart,
                     Sermon = sermon.ToString(),
                     EnvironmentPreset = environmentPreset.ToString(),
                 };
@@ -2220,6 +2241,7 @@ namespace GK2Coop
                 {
                     var data = FindConversationTarget(start);
                     if (data == null) throw new InvalidOperationException("The conversation object is not loaded.");
+                    AlignConversationActor(start, data);
                     var go = new GameObject("GK2Coop conversation replay");
                     replays.Add(go);
                     var local = go.AddComponent<WgoDataScript>();
@@ -2250,6 +2272,19 @@ namespace GK2Coop
                 log.LogWarning("Scene share: could not play the scene: " + Plugin.Unwrap(ex).Message);
                 StopWatching();
             }
+        }
+
+        private static void AlignConversationActor(Offer start, WgoData actor)
+        {
+            if (!(start.ConversationActorStart is Vector3 at) || !CoopBuildSync.IsStoryActor(actor) ||
+                (actor.WorldId == start.SceneId && (actor.Position - at).sqrMagnitude < 36f) ||
+                MainGame.WorldData?.GetGameSceneDataById(start.SceneId) == null) return;
+            // The viewer can still have the NPC in a previous area. Start the replay from
+            // the speaking player's copy of the NPC so the native walk has a valid origin.
+            actor.MovementComponent?.ForceStop();
+            actor.Position = at;
+            if (actor.WorldId != start.SceneId) MainGame.WorldData.MoveWgoDataToAnotherGameScene(actor, start.SceneId);
+            log.LogInfo("Scene share: aligned " + actor.id + " with the conversation before replay.");
         }
 
         private static WgoData FindConversationTarget(Offer start)

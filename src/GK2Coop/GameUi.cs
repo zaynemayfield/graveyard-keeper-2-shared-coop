@@ -619,7 +619,7 @@ namespace GK2Coop
 
         /// <summary>
         /// A copy of the game's window frame — border, dark side panels and header bar — without
-        /// the dialog's content. The header text and close button are returned when present.
+        /// the dialog's content. The header text and an independent close button are returned.
         /// </summary>
         internal static RectTransform NewFrame(Transform parent, out TextMeshProUGUI title, out Button close)
         {
@@ -628,10 +628,6 @@ namespace GK2Coop
             copy.SetActive(true);
             title = frameHeaderPath == null ? null : copy.transform.Find(frameHeaderPath)?.GetComponent<TextMeshProUGUI>();
             close = frameClosePath == null ? null : copy.transform.Find(frameClosePath)?.GetComponent<Button>();
-            if (close != null)
-            {
-                close.onClick = new Button.ButtonClickedEvent();
-            }
             foreach (Transform child in copy.transform)
             {
                 // The frame's own decoration is placed by anchors, not by the content's layout.
@@ -652,6 +648,20 @@ namespace GK2Coop
                 }
             }
             var rect = (RectTransform)copy.transform;
+            if (close == null)
+            {
+                close = NewButton(rect, "X", out _);
+                var corner = (RectTransform)close.transform;
+                corner.anchorMin = corner.anchorMax = corner.pivot = Vector2.one;
+                corner.anchoredPosition = new Vector2(-7f, -5f);
+                corner.sizeDelta = new Vector2(22f, 22f);
+                (corner.GetComponent<LayoutElement>() ?? corner.gameObject.AddComponent<LayoutElement>()).ignoreLayout = true;
+            }
+            // The source dialog can leave its close control hidden or disabled when it is copied.
+            close.onClick = new Button.ButtonClickedEvent();
+            close.enabled = true;
+            close.interactable = true;
+            close.gameObject.SetActive(true);
             rect.anchorMin = rect.anchorMax = new Vector2(0f, 1f);
             rect.pivot = new Vector2(0f, 1f);
             return rect;

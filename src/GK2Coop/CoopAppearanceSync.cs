@@ -117,6 +117,25 @@ namespace GK2Coop
             {
                 log.LogWarning("Live customization hook: " + Plugin.Unwrap(ex).Message);
             }
+            try
+            {
+                harmony.Patch(AccessTools.Method(typeof(SkinChangerGK2), "GetSkinnedSpriteFromName"),
+                    prefix: new HarmonyMethod(typeof(CoopAppearanceSync), nameof(NormalizeKeeperSpriteName)));
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning("Keeper sprite redraw hook: " + Plugin.Unwrap(ex).Message);
+            }
+        }
+
+        private static void NormalizeKeeperSpriteName(GameObject ___gameObject, ref string originalSpriteName)
+        {
+            const string cloneSuffix = "(Clone)";
+            // A second redraw can start from SpriteAtlas's already-skinned sprite. The
+            // lookup table uses the authored name, so the clone suffix would hide the part.
+            if (originalSpriteName.EndsWith(cloneSuffix, StringComparison.Ordinal) && ___gameObject &&
+                ___gameObject.TryGetComponent<PlayerAnimation>(out _))
+                originalSpriteName = originalSpriteName.Substring(0, originalSpriteName.Length - cloneSuffix.Length);
         }
 
         private static void CustomizationApplied(PlayerData __instance)

@@ -56,11 +56,15 @@ BackupSeconds = 0
 "@ | Set-Content -LiteralPath $path
     return $path
 }
-function Cancel-Join([string]$Heading) {
+function Cancel-Join([string]$Heading, [switch]$CloseCross) {
     Wait-For 15 "$Heading and its Cancel button" {
         (Probe Client 'status-ui|describe') -match ("Working \[" + $Heading + "\].*button=Cancel")
     }
-    Probe Client 'status-ui|ok' | Out-Null
+    if ($CloseCross) {
+        Require ((Probe Client 'server-operator|header-close|status|click') -match 'clickable=True') 'The progress window X was unavailable.'
+    } else {
+        Probe Client 'status-ui|ok' | Out-Null
+    }
     Wait-For 10 'the pending join to disconnect' {
         (Probe Client 'menu-status') -match 'listening=False connected=False gameState=MainMenu' -and
         (Probe Client 'status-ui|describe') -eq 'STATUS-UI hidden'
@@ -121,11 +125,16 @@ try {
         $log -match 'Co-op button added to the main menu' -and $log -match 'Automatic native initialization completed'
     }
     Wait-For 20 'the guest to be in the native main menu' { (Probe Client 'menu-status') -match 'gameState=MainMenu' }
+    Probe Client 'menu-ui|open|WorldSettings' | Out-Null
+    Wait-For 10 'the World settings page' { (Probe Client 'menu-ui|describe') -match 'page=WorldSettings.*<Resources>' }
+    Require ((Probe Client 'server-operator|header-close|main|click') -match 'clickable=True') 'The main-menu X was unavailable.'
+    Wait-For 10 'the co-op window to close' { (Probe Client 'menu-ui|describe') -match 'page=Closed.*window=hidden' }
+    Record 'PASS The main-menu X closed nested World settings in one click.'
     Probe Client 'menu-ui|open|Join' | Out-Null
     Wait-For 10 'the co-op join form' { (Probe Client 'menu-ui|describe') -match 'Join by LAN' }
     Require ((Probe Client 'menu-ui|click|Join by LAN') -eq 'MENU-UI clicked Join by LAN') 'Could not open the LAN fields.'
     Click-Join
-    Cancel-Join 'Connecting'
+    Cancel-Join 'Connecting' -CloseCross
     Click-Join
     Wait-For 12 'the same address and port to be retained' {
         (Probe Client 'status-ui|describe') -match ("127\.0\.0\.1:" + ($Port + 1))
@@ -136,9 +145,9 @@ try {
     Require ((Probe Host 'stability-hold-bootstrap|true') -eq 'BOOTSTRAP hold=True') 'Could not hold the world copy open.'
     Probe Client "menu-host-port|$Port" | Out-Null
     Click-Join
-    Cancel-Join 'Copying the world'
+    Cancel-Join 'Copying the world' -CloseCross
     Probe Host 'stability-hold-bootstrap|false' | Out-Null
-    Record 'PASS Cancel stopped the world transfer and left no copied slot.'
+    Record 'PASS The progress window X stopped the world transfer and left no copied slot.'
 
     Click-Join
     Wait-For 120 'the guest to join on retry' { (Get-Content "$guestGame/BepInEx/LogOutput.log" -Raw) -match 'accepted the connection' }

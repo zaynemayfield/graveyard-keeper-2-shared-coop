@@ -45,7 +45,7 @@ $toggles = [ordered]@{
     CrewMorgue = 'Extra morgue deliveries'
     CrewMeals = 'Meals for the crew'
 }
-$stock = 'Shop stock per extra player'
+$stock = 'Shop stock and cash per guest'
 
 function World-Value([int]$Peer, [string]$Option, [int]$Value) {
     (Probe $Peer "world-option|$Option") -match "(?m)^OPTION $Option=$Value\r?$"

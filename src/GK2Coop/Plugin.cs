@@ -20,7 +20,7 @@ namespace GK2Coop
     {
         public const string Id = "com.fabio.gk2coop";
         public const string Name = "Graveyard Keeper 2 Shared Co-op";
-        public const string Version = "0.66.165";
+        public const string Version = "0.66.189";
 
         private ConfigEntry<KeyCode> overlayKey;
         private ConfigEntry<string> defaultAddress;
@@ -222,6 +222,7 @@ namespace GK2Coop
             workshopFolderOverride = Config.Bind("Testing", "WorkshopFolderOverride", "", "Automation only: read updates from this folder instead of the Steam Workshop download folder.");
             appearanceKey = Config.Bind("UI", "ChangeLookKey", KeyCode.F11, "During a co-op game, open the game's character customization to change your look. The other players see the new look.");
             CoopControlHelp.Setting = Config.Bind("UI", "ControlHelp", false, "Show hints for blocked controls and enable the F5 Control Help panel during co-op.");
+            CoopWorkHold.Key = Config.Bind("UI", "WorkHoldKey", KeyCode.F2, "Toggle holding the work key at the current job. None disables the shortcut.");
             showStatus = Config.Bind("UI", "ShowSessionStatus", true, "Show the small multiplayer status panel.");
             showCoopMenu = Config.Bind("UI", "ShowCoopMenu", true, "Show the co-op setup panel on the main menu, so hosting or joining needs no config editing.");
             showNameTags = Config.Bind("UI", "ShowNameTags", true, "Show player names above characters.");
@@ -318,6 +319,7 @@ namespace GK2Coop
             CoopDonkeyDeparture.Install(coopHarmony, Logger);
             CoopShopStock.Install(coopHarmony, Logger);
             CoopScheduledDeliveries.Install(coopHarmony, Logger);
+            CoopMorgueRecount.Init(Logger);
             CoopGraveSync.Install(coopHarmony, Logger);
             CoopPartyRules.Init(Logger, coopHarmony);
             CoopSharedTalents.Init(Logger);
@@ -327,6 +329,7 @@ namespace GK2Coop
             CoopMercenarySync.Init(Logger);
             CoopTransfers.Init(Logger);
             CoopTransfers.Install(coopHarmony);
+            CoopRustyEquipment.Install(coopHarmony, Logger);
             CoopPartyTools.Init(Logger);
             CoopPartyTools.AllowPlayerTeleport = Config.Bind("Coop", "AllowPlayerTeleport", true, "Allow guests to teleport to party members outside scenes, combat and sleep. The host may bring players to them.").Value;
             CoopPartyTools.Install(coopHarmony);
@@ -342,6 +345,7 @@ namespace GK2Coop
             CoopDeathLogicFix.Install(coopHarmony);
             CoopWorldSync.Install(coopHarmony);
             CoopQuestSync.Install(coopHarmony);
+            CoopTutorialGear.Install(coopHarmony);
             CoopQuestCosts.Install(coopHarmony, Logger);
             CoopCrewActivities.Init(Logger);
             CoopCrewAchievements.Init(Logger);
@@ -371,6 +375,8 @@ namespace GK2Coop
             CoopInput.Init(Logger);
             CoopPauseEntry.Init(Logger);
             CoopInput.Install(coopHarmony);
+            CoopWorkHold.Init(Logger);
+            CoopWorkHold.Install(coopHarmony);
             GameUiPanel.HideUsedButtonsFromGame();
             CoopScenePrompt.Init(Logger);
             CoopScenePrompt.WatchKey = sceneWatchKey.Value;
@@ -425,6 +431,7 @@ namespace GK2Coop
             CoopHarvestWork.Install(coopHarmony, Logger);
             CoopProductionMilestones.Install(coopHarmony, Logger);
             CoopZombieSync.Install(coopHarmony);
+            CoopZombieProgress.Install(coopHarmony, Logger);
             if (shareCrafting.Value)
             {
                 CoopCraftSync.Install(coopHarmony);
@@ -438,6 +445,7 @@ namespace GK2Coop
             if (!CoopDedicatedHost.Enabled) CoopSaveBootstrap.TidyWorldCopies();
             CoopSaveBootstrap.Install(coopHarmony);
             CoopTransportGuard.Init(Logger);
+            CoopTransportGuard.Install(coopHarmony);
             CoopPlayerProfiles.Init(Logger, playerKey.Value);
             CoopPlayerProfiles.SaveKey = key => playerKey.Value = key;
             CoopPlayerProfiles.Enabled = keepPlayerProgress.Value;
@@ -586,8 +594,14 @@ namespace GK2Coop
             }
         }
 
+        private void OnApplicationFocus(bool focused)
+        {
+            if (!focused) CoopWorkHold.Reset();
+        }
+
         private void Update()
         {
+            CoopWorkHold.Update();
             if (Input.GetKeyDown(inviteKey.Value))
             {
                 if (!CoopSteamLobby.OpenInviteDialog("the " + inviteKey.Value + " key"))
@@ -719,6 +733,8 @@ namespace GK2Coop
                     CoopDiagnostics.Tick, CoopNetStats.Tick, CoopHostLeft.Tick, CoopWatchdog.Tick, CoopSession.Tick, CoopBodies.RefreshCollisions,
                     CoopPartyRules.Tick, CoopSharedTalents.Tick, CoopPlayerProfiles.Tick, CoopIntroSkip.Tick, CoopTutorialGear.Tick, CoopVisualState.Tick, CoopTutorialProgress.Tick, CoopGraveSync.Tick, CoopDonkeyDeparture.Tick, CoopTutorialHints.Tick, CoopCraftSync.Tick, CoopConveyorSync.Tick, CoopSleepSync.Tick, CoopAppearanceSync.Tick, CoopRenewableResources.Tick, CoopFishingStock.Tick, CoopWorldSync.Tick, CoopGardenSync.RecoverPlantingOrders, CoopStoryNpcSync.RecoverBarracksArrival,
                     CoopVendorSync.Tick, CoopVendorOrders.Tick, CoopKnowledgeSync.Tick, CoopWorldResSync.Tick, CoopInventoryRules.Tick, CoopQuestSync.Tick, CoopStoryMarkers.Tick,
+                    CoopMorgueRecount.Tick,
+                    CoopZombieProgress.Tick,
                     CoopQuestCosts.Tick, CoopCrewActivities.Tick, CoopCrewAchievements.Tick, CoopProductionMilestones.Tick, CoopContributionStats.Tick,
                     CoopSharedGems.Tick, CoopWeatherSync.Tick, CoopSteamLobby.Tick, CoopLogRelay.Tick, CoopSessionDiagnostics.Tick, CoopIncidentTimeline.Tick,
                     CoopDropTrace.Tick, CoopHud.Tick, CoopRecovery.Tick, CoopDedicatedHost.Tick,

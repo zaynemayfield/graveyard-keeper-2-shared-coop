@@ -16,6 +16,9 @@ Workbenches, anvils, ovens and kilns are shared stations run by the host. Crafts
 world object (repairs, cleared blockages, opened doors, grown crops) finish for everyone.
 Conveyors run on the host.
 
+The host runs native tree and bush growth and shares the exact replacement
+variant and its next queued growth stage, including with guests in other areas.
+
 ## Zombie gardeners
 
 The host runs planting jobs for zombie gardeners in the garden and vineyard. They
@@ -104,6 +107,11 @@ in the zone and the player, so two machines running one craft would each consume
   checks the guest's range and the station's ready state. The host runs the
   native completion, publishes one batch of output and clears the job for
   the party. The guest can collect while the host is elsewhere.
+- When **F Work** starts an existing timed batch, a guest's press asks the host to
+  start the same queue entry. The ingredients still come from the person who queued
+  the recipe and the station's shared supplies while the orderer is connected. If
+  they disconnect before the batch starts, the player who starts it can use their
+  own supplies and the station's shared supplies.
 - Timed recipes that put fuel or flasks directly into the station's shared
   stock use the same queue and collection rules.
 - Once a second the host sends every station whose state changed (`CraftState`, the game's
@@ -172,6 +180,9 @@ host releases the conveyor pause left by the opening workshop.
 
 Regression runs `world` (crafting), `craftend`, `conveyor`.
 Use `Verify-Reliability.ps1 -PlayerCount 2 -WorkProgressOnly` for work takeover.
+Use `Verify-Reliability.ps1 -PlayerCount 2 -OvenAndFishingSleepOnly` to check starting
+and collecting baked fish as a guest, including batches queued by the host, and
+continuing a fishing cast during a host bed request.
 The [0.66.64 work checks](testing.md#everyday-animation-and-appearance) also
 verify the visible recipe, partial progress, the other player's takeover, and
 the final yield in the two-player sawhorse test. The delayed three-player test

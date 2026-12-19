@@ -1,51 +1,46 @@
 # GK2 Shared Co-op
 
-An open-source Windows mod for playing **Graveyard Keeper 2** with friends. One host runs the world, and up to seven friends can join. This community project builds on Fabio Unterholzer's original MIT-licensed co-op mod and Frederic Stadler's continuation. [Credits](CREDITS.md)
+Play **Graveyard Keeper 2** with up to seven friends on Windows. Host a new or existing world over Steam or LAN, or run a dedicated Windows server. The host keeps the world save. Guests play in separate copies and keep their own inventory, equipment and appearance between sessions.
 
-**Experimental release 0.66.165 · Game 1.012.7 · Protocol 108**
+**[Download 0.66.189 for Windows x64](https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/releases/download/v0.66.189/GK2SharedCoop-0.66.189-experimental.zip)** · Experimental · Game 1.012.7 · BepInEx 5 · Protocol 116
 
-[Download 0.66.165](https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/releases/tag/v0.66.165) · [Install and join](docs/install.md) · [Changelog](CHANGELOG.md) · [Report a bug](https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/issues/new/choose)
+[Install and join](docs/install.md) · [Changelog](CHANGELOG.md) · [Nexus Mods](https://www.nexusmods.com/graveyardkeeper2/mods/456) · [Report an issue](https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/issues/new/choose)
 
-## What you can do together
+## What's new since 0.66.165
 
-- Share story progress, watch another player's scenes, or decline a teleport and keep playing.
-- Set personal cutscene preferences in **Co-op → Cutscenes**. Stay where you are or watch your own replay at your own pace.
-- Start work at a station and let another player finish it. Share chests, ground drops, crops, fishing stock, vendors, zombies, and conveyors.
-- Zombie gardeners plant crops for the whole party. Hosting an existing save restores missing planting jobs for empty beds with crop tablets.
-- Fight the same battles. See other players' attacks, equipment, carried items, and appearance.
-- Set party sleep rules, resource respawns, fishing stock, beehive refills, backpack size, item stack limits, and sprint speed from the host's world settings. Adjust stacks individually or apply a 2×–10× multiplier to editable items.
+- **Grant zombie points.** Open **Pause → Co-op → World → Grant zombie points** as host, or **Server administration** as an authorized operator. Find a worker, enter red, green and blue amounts, check the preview and confirm. The whole group sees the worker's balance and purchased talents. [Zombie progression](docs/zombies.md)
+- **Tap F2 to keep working.** Face a queued manual job or harvest target. Work continues through sand and clay refills and uses the usual tools and energy. Tap F2 again or move to stop. Guests can start queued oven batches with F and take over unstarted orders after the owner leaves. [Controls](docs/ui.md#keys-and-settings)
+- **Adjust the economy.** Apply a fixed stack size or a 2×–10× multiplier across editable items. Set extra shop stock and daily income per guest. The extra coins arrive after restocking. [World settings](docs/world-settings.md)
+- **Keep the party moving.** Waystones take only the traveler. Anglers can finish their cast when the host requests sleep. Jeffry's pottery trade awards a basic fishing rod to each eligible keeper, including late joiners.
+- **Recover existing worlds.** Hosting can free stale morgue slots and restore access to Zombie Digging research once both Old Mine passages are clear. Guests receive the host's tree and bush growth stages. [All changes](CHANGELOG.md)
 
-The host keeps the world save. Each player keeps their inventory, equipment, and appearance. Guests join by copying the host's world. Everyone uses the same game and mod versions.
+## Install and play
 
-## Install
+1. Close the game. In Steam, use **Manage → Browse local files** to find the folder containing `GraveyardKeeper2.exe`.
+2. If needed, extract `BepInEx_win_x64_5.4.23.5.zip` there. Run the game once and close it. [BepInEx 5 download](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5)
+3. Extract the **GK2SharedCoop** release ZIP into the same folder. Check for `BepInEx/plugins/GK2SharedCoop/GK2Coop.dll` and disable any other co-op plugin.
+4. Open **Co-op → Host a game**, choose **Steam** or **LAN**, and select a world. Once it loads, use **F10** for Steam invitations. On LAN, guests open **Join a game → Join by LAN** and enter the host's address and port (default **8889**).
 
-1. Open the game's folder in Steam using **Manage → Browse local files**. Close the game before changing files.
-2. Install **BepInEx 5 for Windows x64** if it is missing. Launch the game once and close it to initialize the loader. [BepInEx 5.4.23.5](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.5)
-3. Extract the mod ZIP into the game folder. The DLL should be at `BepInEx/plugins/GK2SharedCoop/GK2Coop.dll`. Keep one co-op mod installed per game copy.
-4. Launch the game and open **Co-op**. The host chooses **Host a game**, selects **Steam** or **LAN**, then starts a new world, continues the last hosted world, or chooses a save. Friends can join once the world is ready.
+**Updating a group?** Back up the host world and profiles, save and stop any dedicated server, then update every computer to the same build. Keep your customized `GK2Server.cfg`. [Upgrade instructions](docs/install.md#update-an-existing-world)
 
-[Detailed setup, updates, uninstall, and troubleshooting](docs/install.md)
+## Play together
 
-This release offers five optional production milestones with
-configurable speed bonuses up to +500% for keepers and zombie workers. The
-Windows Co-op main menu can configure, start, and manage a dedicated server.
-During connection or world copy, **Cancel** returns to the join form with your
-address and port still filled in. Dedicated server operators with **Give items**
-can send items directly to a connected player's backpack. The **Story recovery**
-permission allows operators to advance server dialogue, retry eligible active
-quest steps, and regroup at a completed scene. Dedicated servers can designate
-one guest to lead the story from **Server administration → Manage players**.
-World Settings shows the value that a default restores, such as **Default (20)**
-for the backpack. Story recovery can also check and hide stale quest
-magnifying glasses for the party. In-game hosts can open **Co-op → World → Check quest markers**.
-Teleporting or joining a shared scene ends an active fishing cast. Open
-**Co-op → Crew → Contributions** for per-player work, assists, zombie production,
-and session or all-time crew totals.
-[Production milestone settings](docs/world-settings.md#production-milestones)
-[Headless server setup and world settings](docs/headless-server.md)
+| Goal | Where to start |
+| --- | --- |
+| Run a world while the owner is away | **Co-op → Dedicated server** prepares a separate server copy of an existing save. Configure backups, permissions and startup in the Windows menu. [Server guide](docs/headless-server.md) |
+| Follow one story at different speeds | Set **Leader Only** or **Anyone** under **World settings → Party**. Each player can choose whether to travel, watch independently or regroup under **Co-op → Cutscenes**. [Story scenes](docs/scenes.md) |
+| Work on the same project | Share chests, crops, fishing stock, conveyors and zombies. Hand off jobs or enable **Help with active work**. The player who finishes a harvest gets first claim on what fits in their bag. [Crafting](docs/crafting.md) |
+| Track contributions | Open **Co-op → Crew → Contributions** for session and all-time totals, assists and zombie work. Optional crew orders, meals, achievements and production bonuses give the party shared goals. [Crew options](docs/world-settings.md#crew-options) |
+| Tune a world | Choose resource and beehive refill times, fishing stock, backpack size, sprint speed and quest costs. Five production milestones can give keepers and zombies up to +500% speed. [Production settings](docs/world-settings.md#production-milestones) |
+| Fight together | Join battles with shared damage and results. See each keeper's equipment, appearance, attacks and carried items. [Combat](docs/fights.md) |
+| Help a stuck player | Hosts and authorized operators can open story recovery with **F4**, check quest markers and regroup after eligible scenes. **Give items** can deliver equipment or place large supplies beside a player. [Help and recovery](docs/diagnostics.md) |
 
-## Verification and contributing
+## Testing and support
 
-Two private PCs played through the campaign and rejoined after the credits. The gameplay catalog records **2,665 passes** and **53 references**, and the quest checklist has **562 objectives with two-player completion evidence**. The latest barricade fix used two rendered copies on one PC. Longer sessions on several physical PCs and Steam relay between separate accounts remain verification gaps. [Verification results](docs/verification/README.md)
+Version 0.66.189 has been tested with a normal host and guest and with two guests on a Windows dedicated server. Earlier campaign tests on separate PCs reached the credits and verified a rejoin. The cumulative catalog covers **562 quest objectives** and **2,665 gameplay checks**, with 53 additional reference entries. Longer sessions across three or more physical PCs and Steam relay across separate accounts still need verification. [Test scope and results](docs/verification/README.md)
 
-[Contributing](CONTRIBUTING.md) · [Build from source](docs/build-and-release.md) · [Project documentation](docs/README.md) · [MIT license](LICENSE)
+Press **F9** to export diagnostics. Review logs for names, addresses and local paths before sharing excerpts in an issue. Include the game and mod versions, hosting mode and steps to reproduce.
+
+## Credits and source
+
+This open-source continuation builds on Fabio Unterholzer's original MIT-licensed co-op mod and Frederic Stadler's work. Zayne Mayfield maintains GK2 Shared Co-op. [Credits](CREDITS.md) · [MIT license](LICENSE) · [Build from source](docs/build-and-release.md) · [Contributing](CONTRIBUTING.md) · [Project documentation](docs/README.md)

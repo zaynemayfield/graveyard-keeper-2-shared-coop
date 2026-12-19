@@ -84,6 +84,7 @@ namespace GK2Coop
             Credit("202_factory_conveyor_porter", belts && storageBuilt && storageWorker);
 
             bool mineVisited = Done("123_basement_factory_mine");
+            RecoverMineBlockages(save, factoryFound && mineVisited);
             Credit("203_factory_mine_pass", factoryFound && Started("123_basement_factory_mine"));
             Credit("203_factory_mine_enter", mineVisited);
             Credit("203_factory_mine_porter", mineVisited && minePorter != null);
@@ -96,6 +97,32 @@ namespace GK2Coop
             Credit("204_crossroad_resurrection_graveyard_1", quality >= 40);
             Credit("204_crossroad_resurrection_graveyard_2", quality >= 80);
             Credit("204_crossroad_resurrection_third_larry", Done("73_crossroad_better_upgraded"));
+        }
+
+        private static void RecoverMineBlockages(GameSave save, bool mineVisited)
+        {
+            const string unlock = "unlock_zombie_porters";
+            const string quarry = "unlock_quarry_cave";
+            const string basement = "unlock_basement_blockage_mine";
+            var quests = save.questSystemData;
+            var world = save.worldData;
+            if (!mineVisited || world == null ||
+                !quests.questCollection.questsCache.TryGetValue(unlock, out var chain) ||
+                chain.status is QuestStatus.Completed or QuestStatus.Canceled ||
+                !quests.IsQuestInStatus("123_basement_factory_clean", QuestStatus.Completed)) return;
+
+            // Older saves can have removed both work sites without the hidden unlock quests running.
+            // Check the open quarry portal and the cleared Factory passage before replaying the story.
+            if (world.gdPointsData.GetGDPointDataById("gd_quarry_cave")?.Enabled != true ||
+                world.gdPointsData.GetGDPointDataById("gd_quarry_cave_broken")?.Enabled != false ||
+                world.GetWgoDataList("quarry_cave_blocked_work")?.Count > 0 ||
+                world.GetWgoDataList("basement_blockage_mine")?.Count > 0 ||
+                world.GetWgoDataList("tp_RT_mine_exit")?.Count != 1) return;
+
+            if (chain.status is QuestStatus.Available or QuestStatus.Awaiting) quests.StartQuest(unlock);
+            if (!quests.IsQuestInStatus(unlock, QuestStatus.InProgress)) return;
+            if (quests.IsQuestInStatus(quarry, QuestStatus.InProgress)) quests.CompleteQuest(quarry);
+            if (quests.IsQuestInStatus(basement, QuestStatus.InProgress)) quests.CompleteQuest(basement);
         }
 
         internal static bool Apply(QuestSystemData system, QuestData quest, bool grantReward = false)

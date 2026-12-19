@@ -43,10 +43,10 @@ namespace GK2Coop
         internal const string HelloMessage = "GK2Coop.Profile.Hello.v1";
         internal const string DataMessage = "GK2Coop.Profile.Data.v1";
 
-        private static readonly string[] OwnResources = { "energy", "insanity", CoopTransfers.RevisionMarker, CoopTutorialGear.WeaponMarker, CoopTutorialGear.ArmorMarker, CoopTutorialGear.PickaxeMarker, CoopTutorialGear.AxeMarker, CoopTutorialGear.MedallionMarker, CoopTutorialGear.HammerMarker, CoopTutorialGear.ShovelMarker, CoopIntroSkip.KitMarker, CoopInventoryRules.CapacityAdjustment, CoopCrewActivities.MealReceipt };
+        private static readonly string[] OwnResources = { "energy", "insanity", CoopTransfers.RevisionMarker, CoopTutorialGear.WeaponMarker, CoopTutorialGear.ArmorMarker, CoopTutorialGear.PickaxeMarker, CoopTutorialGear.AxeMarker, CoopTutorialGear.MedallionMarker, CoopTutorialGear.HammerMarker, CoopTutorialGear.ShovelMarker, CoopTutorialGear.FishingRodMarker, CoopIntroSkip.KitMarker, CoopInventoryRules.CapacityAdjustment, CoopCrewActivities.MealReceipt };
         private static readonly string[] OwnResourcesAndGems =
         {
-            "money", "energy", "insanity", "tech_red", "tech_green", "tech_blue", CoopTransfers.RevisionMarker, CoopTutorialGear.WeaponMarker, CoopTutorialGear.ArmorMarker, CoopTutorialGear.PickaxeMarker, CoopTutorialGear.AxeMarker, CoopTutorialGear.MedallionMarker, CoopTutorialGear.HammerMarker, CoopTutorialGear.ShovelMarker, CoopIntroSkip.KitMarker, CoopInventoryRules.CapacityAdjustment, CoopCrewActivities.MealReceipt
+            "money", "energy", "insanity", "tech_red", "tech_green", "tech_blue", CoopTransfers.RevisionMarker, CoopTutorialGear.WeaponMarker, CoopTutorialGear.ArmorMarker, CoopTutorialGear.PickaxeMarker, CoopTutorialGear.AxeMarker, CoopTutorialGear.MedallionMarker, CoopTutorialGear.HammerMarker, CoopTutorialGear.ShovelMarker, CoopTutorialGear.FishingRodMarker, CoopIntroSkip.KitMarker, CoopInventoryRules.CapacityAdjustment, CoopCrewActivities.MealReceipt
         };
 
         /// <summary>
@@ -554,6 +554,23 @@ namespace GK2Coop
                 catch (Exception ex) { log.LogWarning("Player profile: could not inspect a recorded story item: " + Plugin.Unwrap(ex).Message); }
             }
             return found;
+        }
+
+        internal static void ReadRecordedBodies(HashSet<string> bodies)
+        {
+            if (string.IsNullOrEmpty(LoadedSlotName())) return;
+            string folder = Path.GetDirectoryName(ProfilePath(new string('0', 32)));
+            if (!Directory.Exists(folder)) return;
+            foreach (string path in Directory.EnumerateFiles(folder, "*.dat"))
+            {
+                if (!Regex.IsMatch(Path.GetFileNameWithoutExtension(path), "^[0-9a-f]{32}$")) continue;
+                var stored = new FileInfo(path).Length <= MaxBytes
+                    ? Deserialize(Gzip.Decompress(File.ReadAllBytes(path))) as PlayerData : null;
+                // An unreadable profile might hold a corpse, so abort the recount.
+                if (stored == null) throw new InvalidDataException("Could not read a recorded guest inventory.");
+                foreach (var item in stored.OverheadItems) CoopMorgueRecount.AddBody(bodies, item);
+                CoopMorgueRecount.CountInventory(stored.inventory, bodies);
+            }
         }
 
         // ------------------------------------------------------------------ transfer

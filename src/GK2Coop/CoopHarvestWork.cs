@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using BepInEx.Logging;
 using HarmonyLib;
 using Unity.Collections;
@@ -14,9 +15,15 @@ namespace GK2Coop
         internal const string Message = "GK2Coop.HarvestWork.v1";
         private const byte Hit = 0, Progress = 1;
         private static readonly Dictionary<SGuid, WgoData> partial = new Dictionary<SGuid, WgoData>();
+        private static ConditionalWeakTable<WgoData, HarvestOwner> finished = new ConditionalWeakTable<WgoData, HarvestOwner>();
         private static ManualLogSource log;
         private static bool installed;
         private static HPComponent mirroredBarricadeHealth;
+
+        private sealed class HarvestOwner
+        {
+            internal ulong Client;
+        }
 
         internal static void Install(Harmony harmony, ManualLogSource source)
         {
@@ -32,6 +39,13 @@ namespace GK2Coop
             if (!installed) return;
             try
             {
+                harmony.Patch(AccessTools.Method(typeof(WgoData), "RunLogicsAfterDeath"),
+                    prefix: new HarmonyMethod(typeof(CoopHarvestWork), nameof(BeginHarvestYield)),
+                    finalizer: new HarmonyMethod(typeof(CoopHarvestWork), nameof(EndHarvestYield)));
+            }
+            catch (Exception ex) { log.LogWarning("Harvest reward ownership unavailable: " + Plugin.Unwrap(ex).Message); }
+            try
+            {
                 harmony.Patch(AccessTools.Method(typeof(WgoData), "HandleHpChanged"),
                     prefix: new HarmonyMethod(typeof(CoopHarvestWork), nameof(BeforeBarricadeHealth)),
                     postfix: new HarmonyMethod(typeof(CoopHarvestWork), nameof(AfterBarricadeHealth)));
@@ -39,7 +53,11 @@ namespace GK2Coop
             catch (Exception ex) { log.LogWarning("World barricade health unavailable: " + Plugin.Unwrap(ex).Message); }
         }
 
-        internal static void Reset() => partial.Clear();
+        internal static void Reset()
+        {
+            partial.Clear();
+            finished = new ConditionalWeakTable<WgoData, HarvestOwner>();
+        }
 
         internal static bool IsHarvestDefinition(WGODef definition) => definition != null &&
             !definition.hasInfiniteHp && definition.playerHpActivityMod > 0;
@@ -82,25 +100,53 @@ namespace GK2Coop
             return point != null && (point.Position - wgo.Position).sqrMagnitude < 0.0625f;
         }
 
-        private static bool BeforeHit(PlayerHPActivity __instance)
+        private static bool BeforeHit(PlayerHPActivity __instance, PlayerData ___playerData, out ulong? __state)
         {
+            __state = null;
             var net = NetworkManager.Singleton;
             WgoData wgo = __instance.WgoData;
             if (!installed || net?.IsListening != true || !IsHarvest(wgo))
                 return true;
             if (!wgo.IsInteractable) return false;
-            if (net.IsHost || !CoopSession.Welcomed) return true;
+            if (net.IsHost)
+            {
+                if (wgo.HpComponent.Hp > 0 && !wgo.HpComponent.isDeathDelayed)
+                {
+                    finished.Remove(wgo);
+                    if (___playerData != null && CoopHud.TryResolveClientId(___playerData, out ulong client))
+                        __state = client;
+                }
+                return true;
+            }
+            if (!CoopSession.Welcomed) return true;
             Send(net, NetworkManager.ServerClientId, wgo, Hit);
             return false;
         }
 
-        private static void AfterHit(PlayerHPActivity __instance)
+        private static void AfterHit(PlayerHPActivity __instance, ulong? __state)
         {
             var net = NetworkManager.Singleton;
             WgoData wgo = __instance.WgoData;
             if (!installed || net?.IsHost != true || !net.IsListening || !IsHarvest(wgo)) return;
+            if (__state.HasValue && wgo.HpComponent.Hp == 0 && wgo.HpComponent.isDeathDelayed)
+                finished.Add(wgo, new HarvestOwner { Client = __state.Value });
             if (IsWorldBarricade(wgo) && !CoopPartyCombat.Participating) return;
             PublishProgress(net, wgo);
+        }
+
+        private static void BeginHarvestYield(WgoData __instance, out (WgoData Source, ulong Player)? __state)
+        {
+            __state = null;
+            // Death and custom destruction animations finish after the tool hit returns.
+            if (!finished.TryGetValue(__instance, out var owner)) return;
+            finished.Remove(__instance);
+            __state = CoopDropSync.BeginRewardDrops(__instance, owner.Client);
+        }
+
+        private static Exception EndHarvestYield(Exception __exception, (WgoData Source, ulong Player)? __state)
+        {
+            if (__state.HasValue) CoopDropSync.RestoreRewardDrops(__state.Value);
+            return __exception;
         }
 
         // A guest needs the updated bar, while the host alone runs the story's HP thresholds.

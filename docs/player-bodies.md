@@ -21,8 +21,8 @@ unfinished; these parts make its remote bodies behave.
   resting, sermon results, and visible combat layers. One-shot cues expire and a rebuilt or
   returning body receives the player's current action. A remote bow or sword only animates the
   character, with damage and stamina still decided by the acting player's existing combat path.
-- **Carrying** sends the ordered overhead load. Observers see the body or each stacked log, and
-  pickup and put-down use reliable delivery. Ground drop identity and ownership still use the
+- **Carrying** sends the ordered overhead load, including the head and palette of a carried
+  zombie. Pickup and put-down use reliable delivery. Ground drop identity and ownership use the
   shared drop system.
 - **Armor** follows each keeper's active native armor view, including its helmet, palette and
   visible weapon stance. When that view closes, the other clients restore that keeper's own look.

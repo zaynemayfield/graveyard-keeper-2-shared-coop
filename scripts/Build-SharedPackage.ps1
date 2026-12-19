@@ -11,8 +11,13 @@ New-Item -ItemType Directory -Path $plugins -Force | Out-Null
 Copy-Item -LiteralPath "$root\src\GK2Coop\bin\$Configuration\net472\GK2Coop.dll" -Destination $plugins
 Copy-Item -LiteralPath "$root\LICENSE" -Destination (Join-Path $plugins 'LICENSE.txt')
 Copy-Item -LiteralPath "$root\THIRD-PARTY-NOTICES.txt" -Destination $plugins
-Copy-Item -LiteralPath "$root\README.md" -Destination (Join-Path $stage 'README.md')
-Copy-Item -LiteralPath "$root\CREDITS.md","$root\CHANGELOG.md" -Destination $stage
+# Keep links to source-only guides and notices usable after extracting the ZIP.
+$source = "https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/blob/v$version"
+foreach ($page in 'README.md','CREDITS.md','CHANGELOG.md') {
+    $markdown = [IO.File]::ReadAllText((Join-Path $root $page))
+    $markdown = $markdown -replace '\]\((?!https?://|#)([^)]+)\)', ("](" + $source + '/$1)')
+    [IO.File]::WriteAllText((Join-Path $stage $page), $markdown)
+}
 Copy-Item -LiteralPath "$root\package\INSTALL-SHARED.txt" -Destination (Join-Path $stage 'INSTALL.txt')
 Copy-Item -LiteralPath "$root\package\Disable-GK2EpicOverlay.ps1" -Destination $stage
 Copy-Item -LiteralPath "$root\scripts\GK2Server.ps1","$root\package\GK2Server.cfg" -Destination $stage

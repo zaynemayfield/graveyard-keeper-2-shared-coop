@@ -1,8 +1,14 @@
 [CmdletBinding()]
-param([ValidateRange(2,8)][int]$PlayerCount=3,[switch]$Hold,[switch]$Headless,[switch]$RepairsOnly,[switch]$AutomationOnly,[switch]$RecoveryOnly,[switch]$DialogueOnly,[switch]$TechDropsOnly,[switch]$LeaderOnly,[switch]$StationsOnly,[switch]$ScoutBridgeOnly,[switch]$StabilityOnly,[switch]$PlayerViewsOnly,[switch]$PrisonHintsOnly,[switch]$TweenGuardOnly,[switch]$CorpseOnly,[switch]$GraveOnly,[switch]$SceneTeleportOnly,[switch]$CutscenePreferencesOnly,[switch]$SceneArrivalRecoveryOnly,[switch]$WorkProgressOnly,[switch]$VillageStoryOnly,[switch]$GatherAndCraftOnly,[switch]$FarmingOnly,[switch]$WorldSettingsOnly,[switch]$SessionQolOnly,[switch]$InventoryRulesOnly,[switch]$WorkAnimationsOnly,[switch]$SharedAnimationsOnly,[switch]$GuestGraveOnly,[switch]$CheckControlHelp,[switch]$LaterStoryOnly,[string]$PostBoatFixture,[switch]$PostBoatPortOnly,[switch]$AstrologerOnly,[switch]$DoctorOnly,[switch]$NunOnly,[switch]$NunCrossroadsOnly,[switch]$CutsceneOverlapOnly,[switch]$ForestOnly,[switch]$ForestMineOnly,[switch]$QuestTransitionsOnly,[switch]$FirstSermonOnly,[switch]$MayorOnly,[switch]$EverydayViewsOnly,[ValidateRange(0,300)][int]$AnimationDelayMs=0,[switch]$GameplayAuditOnly,[switch]$AlternatePair,[switch]$QuestTurnInsOnly,[switch]$QuestTurnInNpcOnly,[switch]$CrewOptionsOnly,[switch]$CrewSettingsUiOnly,[switch]$CrewAchievementsOnly,[switch]$ProductionMilestonesOnly,[switch]$ProductionLimitsOnly)
+param([ValidateRange(2,8)][int]$PlayerCount=3,[switch]$Hold,[switch]$Headless,[switch]$RepairsOnly,[switch]$AutomationOnly,[switch]$RecoveryOnly,[switch]$DialogueOnly,[switch]$TechDropsOnly,[switch]$LeaderOnly,[switch]$StationsOnly,[switch]$ScoutBridgeOnly,[switch]$StabilityOnly,[switch]$PlayerViewsOnly,[switch]$PrisonHintsOnly,[switch]$TweenGuardOnly,[switch]$CorpseOnly,[switch]$GraveOnly,[switch]$SceneTeleportOnly,[switch]$CutscenePreferencesOnly,[switch]$SceneArrivalRecoveryOnly,[switch]$WorkProgressOnly,[switch]$VillageStoryOnly,[switch]$GatherAndCraftOnly,[switch]$FarmingOnly,[switch]$WorldSettingsOnly,[switch]$SessionQolOnly,[switch]$InventoryRulesOnly,[switch]$WorkAnimationsOnly,[switch]$SharedAnimationsOnly,[switch]$GuestGraveOnly,[switch]$CheckControlHelp,[switch]$LaterStoryOnly,[string]$PostBoatFixture,[switch]$PostBoatPortOnly,[switch]$AstrologerOnly,[switch]$DoctorOnly,[switch]$NunOnly,[switch]$NunCrossroadsOnly,[switch]$CutsceneOverlapOnly,[switch]$ForestOnly,[switch]$ForestMineOnly,[switch]$QuestTransitionsOnly,[switch]$FirstSermonOnly,[switch]$MayorOnly,[switch]$EverydayViewsOnly,[ValidateRange(0,300)][int]$AnimationDelayMs=0,[switch]$GameplayAuditOnly,[switch]$AlternatePair,[switch]$QuestTurnInsOnly,[switch]$QuestTurnInNpcOnly,[switch]$CrewOptionsOnly,[switch]$CrewSettingsUiOnly,[switch]$CrewAchievementsOnly,[switch]$ProductionMilestonesOnly,[switch]$ProductionLimitsOnly,[switch]$WorkHoldOnly,[switch]$FishingRodOnly,[switch]$OvenAndFishingSleepOnly,[switch]$ShopIncomeOnly,[switch]$ZombieCarryOnly,[switch]$ZombieMotionOnly,[switch]$VendorCapacityOnly,[switch]$RemoteArmsOnly,[switch]$HarvestOwnershipOnly,[switch]$SessionRepairOnly,[switch]$RegrowthAndNunOnly)
 $ErrorActionPreference='Stop'
+if ($SessionRepairOnly -and $PlayerCount -lt 3) { throw 'Queue takeover needs a host and two guests.' }
+if ($RegrowthAndNunOnly -and ($PlayerCount -ne 2 -or !$PostBoatFixture)) { throw 'Use two private copies and a pre-sermon checkpoint.' }
+$personalTechDrops = $TechDropsOnly -and $env:GK2COOP_TEST_PERSONAL_TECH -eq '1'
 if ($EverydayViewsOnly -and ($Headless -or $PlayerCount -gt 3)) { throw 'Everyday view checks use two or three rendered private games' }
-if ($AnimationDelayMs -and !$EverydayViewsOnly -and !$QuestTurnInsOnly) { throw 'Select a regression that supports added delay' }
+if (($ZombieCarryOnly -or $ZombieMotionOnly) -and ($Headless -or $PlayerCount -ne 2)) { throw 'Zombie visual checks use two rendered private games' }
+if ($RemoteArmsOnly -and ($Headless -or $PlayerCount -ne 2)) { throw 'Keeper arm checks use two rendered private games' }
+if ($VendorCapacityOnly -and (!$PostBoatFixture -or $PlayerCount -ne 2)) { throw 'Vendor capacity checks require a disposable affected save and two private games' }
+if ($AnimationDelayMs -and !$EverydayViewsOnly -and !$QuestTurnInsOnly -and !$ZombieCarryOnly -and !$ZombieMotionOnly -and !$HarvestOwnershipOnly) { throw 'Select a regression that supports added delay' }
 if (($QuestTurnInsOnly -or $QuestTurnInNpcOnly) -and ($PlayerCount -ne 2 -or $Headless)) { throw 'Quest turn-in checks use two rendered private games' }
 if ($QuestTurnInNpcOnly -and !$PostBoatFixture) { throw 'The Nun hand-in needs a private church checkpoint' }
 if ($AstrologerOnly -and !$PostBoatFixture) { throw 'The Astrologer scenario requires a disposable port checkpoint' }
@@ -83,7 +89,8 @@ try{
         Copy-Item "$root\src\GK2Coop\bin\Release\net472\GK2Coop.dll","$root\tests\GameplayProbe\bin\Release\net472\GameplayProbe.dll" $plugin -Force
         $startupPort = if ($i -eq 0) { $hostPort } else { $joinPort }
         $mode = if ($i -eq 0) { 'Host' } elseif ($PostBoatFixture) { 'None' } else { 'Connect' }
-        Set-Content (Join-Path $path 'BepInEx\config\com.fabio.gk2coop.cfg') "[Network]`nStartupMode = $mode`nAddress = 127.0.0.1`nPort = $startupPort`nTransport = IP`nMaxPlayers = 8`n[Session]`nPlayerName = Reliability$i`n[Coop]`nLeaderOnlyProgression = false`nAskBeforeSceneTeleport = $(([bool]($SceneTeleportOnly -or $VillageStoryOnly -or $LaterStoryOnly -or $PostBoatFixture)).ToString().ToLowerInvariant())`nSkipTutorialForNewGames = true`n[Diagnostics]`nDetailedLogs = $(([bool]($FarmingOnly -or $PostBoatPortOnly -or $GameplayAuditOnly)).ToString().ToLowerInvariant())`n[Testing]`nAutoStartNewGame = $((!$PostBoatFixture).ToString().ToLowerInvariant())`nAutoStartSkipIntro = true`nRelaxStartupGate = true`n"
+        $techSharing = if ($personalTechDrops) { "`nShareActionGems = false" } else { '' }
+        Set-Content (Join-Path $path 'BepInEx\config\com.fabio.gk2coop.cfg') "[Network]`nStartupMode = $mode`nAddress = 127.0.0.1`nPort = $startupPort`nTransport = IP`nMaxPlayers = 8`n[Session]`nPlayerName = Reliability$i`n[Coop]$techSharing`nLeaderOnlyProgression = false`nAskBeforeSceneTeleport = $(([bool]($SceneTeleportOnly -or $VillageStoryOnly -or $LaterStoryOnly -or $PostBoatFixture)).ToString().ToLowerInvariant())`nSkipTutorialForNewGames = true`n[Diagnostics]`nDetailedLogs = $(([bool]($FarmingOnly -or $PostBoatPortOnly -or $GameplayAuditOnly)).ToString().ToLowerInvariant())`n[Testing]`nAutoStartNewGame = $((!$PostBoatFixture).ToString().ToLowerInvariant())`nAutoStartSkipIntro = true`nRelaxStartupGate = true`n"
         Remove-Item (Join-Path $path 'BepInEx\LogOutput.log') -ErrorAction SilentlyContinue
         Remove-Item (Join-Path $path 'BepInEx\GK2Coop.Probe.command') -ErrorAction SilentlyContinue
         $env:GK2COOP_TEST_SAVE_FOLDER=Join-Path $evidence "saves$i";New-Item -ItemType Directory $env:GK2COOP_TEST_SAVE_FOLDER | Out-Null
@@ -131,6 +138,21 @@ try{
     Check ($ready -eq ($PlayerCount-1)) "$PlayerCount private game processes connected"
     for($i=0;$i -lt $PlayerCount;$i++){Probe $i party-clear-intro | Out-Null}
     Start-Sleep -Seconds 5
+    if($RegrowthAndNunOnly){& "$PSScriptRoot\Check-RegrowthAndNun.ps1";Write-Output "Evidence: $evidence";return}
+    if($SessionRepairOnly){& "$PSScriptRoot\Check-SessionRepairs.ps1";Write-Output "Evidence: $evidence";return}
+    if($HarvestOwnershipOnly){& "$PSScriptRoot\Check-HarvestOwnership.ps1";Write-Output "Evidence: $evidence";return}
+    if($ZombieMotionOnly){& "$PSScriptRoot\Check-ZombieMotion.ps1";Write-Output "Evidence: $evidence";return}
+    if($ZombieCarryOnly){& "$PSScriptRoot\Check-ZombieCarry.ps1";Write-Output "Evidence: $evidence";return}
+    if($RemoteArmsOnly -or $VendorCapacityOnly){
+        if($VendorCapacityOnly){& "$PSScriptRoot\Check-VendorCapacity.ps1"}
+        if($RemoteArmsOnly){& "$PSScriptRoot\Check-RemoteArms.ps1"}
+        Write-Output "Evidence: $evidence"
+        return
+    }
+    if($ShopIncomeOnly){& "$PSScriptRoot\Check-ShopIncome.ps1";Write-Output "Evidence: $evidence";return}
+    if($OvenAndFishingSleepOnly){& "$PSScriptRoot\Check-OvenAndFishingSleep.ps1";Write-Output "Evidence: $evidence";return}
+    if($FishingRodOnly){& "$PSScriptRoot\Check-FishingRodReward.ps1";Write-Output "Evidence: $evidence";return}
+    if($WorkHoldOnly){& "$PSScriptRoot\Check-WorkHold.ps1";Write-Output "Evidence: $evidence";return}
     if($CrewSettingsUiOnly){& "$PSScriptRoot\Check-CrewSettingsUi.ps1";Write-Output "Evidence: $evidence";return}
     if($CrewAchievementsOnly){& "$PSScriptRoot\Check-CrewAchievements.ps1";Write-Output "Evidence: $evidence";return}
     if($ProductionMilestonesOnly){& "$PSScriptRoot\Check-ProductionMilestones.ps1";Write-Output "Evidence: $evidence";return}

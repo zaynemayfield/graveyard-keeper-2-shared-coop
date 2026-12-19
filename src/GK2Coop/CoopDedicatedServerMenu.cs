@@ -25,7 +25,7 @@ namespace GK2Coop
         private static IReadOnlyList<(string Network, string Address)> addresses;
         private static IReadOnlyList<(string Id, string Label, Permission Access)> operators;
         private static readonly Permission[] permissionChoices =
-            { Permission.Save, Permission.WorldSettings, Permission.ManagePlayers, Permission.GiveItems, Permission.StoryRecovery, Permission.StopServer };
+            { Permission.Save, Permission.WorldSettings, Permission.ManagePlayers, Permission.GiveItems, Permission.GrantZombiePoints, Permission.StoryRecovery, Permission.StopServer };
 
         internal static void Open()
         {
@@ -347,6 +347,7 @@ namespace GK2Coop
                 case Permission.WorldSettings: return L.T("World settings");
                 case Permission.ManagePlayers: return L.T("Manage players");
                 case Permission.GiveItems: return L.T("Give items");
+                case Permission.GrantZombiePoints: return L.T("Grant zombie points");
                 case Permission.StoryRecovery: return L.T("Story recovery");
                 default: return L.T("Save and stop server");
             }

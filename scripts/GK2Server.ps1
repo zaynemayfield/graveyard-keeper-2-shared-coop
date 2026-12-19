@@ -13,14 +13,14 @@ param(
 
     [string]$BackupName,
 
-    [ValidateSet('Save', 'WorldSettings', 'ManagePlayers', 'StopServer', 'GiveItems', 'StoryRecovery', 'All')]
+    [ValidateSet('Save', 'WorldSettings', 'ManagePlayers', 'StopServer', 'GiveItems', 'StoryRecovery', 'GrantZombiePoints', 'All')]
     [string[]]$Permissions
 )
 
 $ErrorActionPreference = 'Stop'
 $config = (Resolve-Path -LiteralPath $ConfigPath).Path
 $archiveFolder = $config + '.backups'
-$operatorPermissions = [ordered]@{ Save = 1; WorldSettings = 2; ManagePlayers = 4; StopServer = 8; GiveItems = 16; StoryRecovery = 32 }
+$operatorPermissions = [ordered]@{ Save = 1; WorldSettings = 2; ManagePlayers = 4; StopServer = 8; GiveItems = 16; StoryRecovery = 32; GrantZombiePoints = 64 }
 
 function Format-OperatorPermissions([int]$Mask) {
     ($operatorPermissions.Keys | Where-Object { $Mask -band $operatorPermissions[$_] }) -join ', '

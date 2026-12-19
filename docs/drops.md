@@ -31,15 +31,17 @@ all; the host decides who picks it up, so an item is never credited twice and ne
   Rewards from mirrored harvests and craft completions are skipped. When a guest
   earns a drop, the guest waits for the host to publish it before it can be collected.
   Previously saved colored orbs are converted to shared drops when the host loads
-  the world.
+  the world. The game's resource cap applies to each color. The whole orb disappears
+  on pickup and the balance gains only the points that fit. Keepers can attract
+  orbs at the cap, and the orbs cannot physically push keepers.
 - **Quest rewards.** The machine advancing the quest creates its shared ground
   rewards. Other players receive the drops and apply the quest update without
   issuing a second set. The starter gear system still grants each eligible player
   their own equipment.
-- **Crafting and fishing.** A new catch or a craft collected from a station is
-  reserved for the player who caught it, finished the manual work, or collected
-  the timed job. A guest's bag claims what fits. Excess items stay near the
-  station or fishing spot and become shared after 15 seconds.
+- **Harvesting, crafting and fishing.** A harvest, catch, or collected craft is
+  reserved for the player who finished or collected it. The harvest keeps that
+  player through the delay before the native drops spawn. A guest's bag claims
+  what fits. Excess items stay on the ground and become shared after 15 seconds.
 
 ## Files
 
@@ -65,7 +67,8 @@ logs where a harvested item went (diagnostics only, with `DetailedLogs`).
 
 Regression runs `surveys`, `zombie-out`, `zombie-grab`, `mix`, `chaos`. Run
 `tests/Verify-Reliability.ps1 -PlayerCount 2 -TechDropsOnly` for colored ground drops,
-contested pickups and a mirrored mushroom harvest.
+contested pickups, a mirrored mushroom harvest, and pickups at the shared point
+cap. Set `GK2COOP_TEST_PERSONAL_TECH=1` for the separate test with personal balances.
 
 The audit reproduced three stack count mismatches using sticks, stone, and marble.
 On 0.66.114, both copies agreed after full absorption, partial absorption, and guest
@@ -99,6 +102,8 @@ drop. A player can pick up and place a zombie delivered by someone else.
 
 Run `tests/Verify-Reliability.ps1 -PlayerCount 2 -GatherAndCraftOnly` to verify
 contested pickups, log handoffs, and shared manual work in two game copies.
+The `-HarvestOwnershipOnly` check runs with the host next to the guest while the
+guest harvests berries and a ripe wheat plot. Each check compares the actual backpack counts.
 The [rendered everyday checks](testing.md#everyday-animation-and-appearance)
 verify bodies and stacked logs, and check that a reconnecting observer sees
 only the original carrier.

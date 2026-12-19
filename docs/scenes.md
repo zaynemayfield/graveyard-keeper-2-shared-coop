@@ -18,6 +18,12 @@ Nearby scripted walks and camera moves still play. Battle invitations use their
 own travel controls. You can stop any replay with the X in the viewing panel,
 N on the keyboard, or holding B on a controller.
 
+Waystones move only the player who uses them. The rest of the party keeps playing
+without a cutscene invitation.
+
+When a conversation replay finds its NPC in another area, it starts that actor
+from the position shared by the player who started the conversation.
+
 ## Default behavior
 
 With **Leader Only**, nearby players watch the leader's scene in place. Players
@@ -304,7 +310,7 @@ scene and whether a mirrored quest transition was running at the time.
 
 ## Messages
 
-`GK2Coop.SceneShare.v7`, `GK2Coop.Speech.v1`, `GK2Coop.PlayerState.v7`, `GK2Coop.TutorialHints.v1`.
+`GK2Coop.SceneShare.v7`, `GK2Coop.Speech.v1`, `GK2Coop.PlayerState.v8`, `GK2Coop.TutorialHints.v1`.
 
 ## Settings
 

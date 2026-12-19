@@ -30,18 +30,22 @@ namespace GK2Coop
     internal static class CoopZombieSync
     {
         internal const string PresenceMessage = "GK2Coop.Zombie.Presence.v1";
-        internal const string MotionMessage = "GK2Coop.Zombie.Motion.v1";
+        internal const string MotionMessage = "GK2Coop.Zombie.Motion.v2";
 
         private const byte KindPlace = 0;
         private const byte KindPickUp = 1;
         private const byte KindAttach = 2;
         private const float MotionInterval = 0.25f;
+        private const int MotionBatchSize = 48;
+        private static readonly FieldInfo AnimationField = AccessTools.Field(typeof(ZombieWgoData), "curAnimState");
+        private static readonly FieldInfo MovementSpeedField = AccessTools.Field(typeof(MovementComponent), "speed");
 
         private sealed class Motion
         {
             internal Vector3 Position;
             internal Vector2 Direction;
-            internal int Anim;
+            internal AnimationState Animation;
+            internal float WalkSpeed;
         }
 
         private static ManualLogSource log;
@@ -133,6 +137,12 @@ namespace GK2Coop
                         transpiler: new HarmonyMethod(typeof(CoopZombieSync), nameof(GuardPickupZone)));
                 }
                 catch (Exception ex) { log.LogWarning("Zombie pickup zone hook unavailable: " + Plugin.Unwrap(ex).Message); }
+                try
+                {
+                    harmony.Patch(AccessTools.DeclaredMethod(typeof(UICraftHintWidget), "TryUpdateZombieNotEnoughMasteryStatusIcon"),
+                        transpiler: new HarmonyMethod(typeof(CoopZombieSync), nameof(UseDisplayedCraftForMastery)));
+                }
+                catch (Exception ex) { log.LogWarning("Zombie craft indicator hook unavailable: " + Plugin.Unwrap(ex).Message); }
                 log.LogInfo("Zombie sync: zombies are placed for everyone and run by the host.");
             }
             catch (Exception ex)
@@ -140,6 +150,28 @@ namespace GK2Coop
                 Enabled = false;
                 log.LogWarning("Zombie sync disabled: " + ex.Message);
             }
+        }
+
+        private static IEnumerable<CodeInstruction> UseDisplayedCraftForMastery(IEnumerable<CodeInstruction> instructions)
+        {
+            var native = AccessTools.DeclaredMethod(typeof(ZombieWgoData), nameof(ZombieWgoData.CrafterIsEnoughMastery));
+            var displayed = AccessTools.DeclaredMethod(typeof(CoopZombieSync), nameof(HasMasteryForDisplayedCraft));
+            foreach (var instruction in instructions)
+            {
+                if (instruction.Calls(native))
+                {
+                    instruction.opcode = OpCodes.Call;
+                    instruction.operand = displayed;
+                }
+                yield return instruction;
+            }
+        }
+
+        private static bool HasMasteryForDisplayedCraft(ZombieWgoData zombie, WgoData station)
+        {
+            // The station and the zombie arrive independently. The station widget already has the recipe it displays.
+            var recipe = station?.CraftComponent?.CurrentCraftElement?.Def;
+            return recipe == null || zombie.HasEnoughMasteryForCraft(station, recipe);
         }
 
         private static IEnumerable<CodeInstruction> GuardPickupZone(IEnumerable<CodeInstruction> instructions)
@@ -347,13 +379,15 @@ namespace GK2Coop
         internal static void ResetJournal()
         {
             journal.Clear();
+            lastSent.Clear();
+            nextMotion = 0f;
         }
 
         /// <summary>The join snapshot: this session's zombie changes, to one joiner, in order.</summary>
         internal static int SendSnapshotTo(ulong clientId)
         {
             NetworkManager netcode = NetworkManager.Singleton;
-            if (!Enabled || netcode == null || !netcode.IsHost || journal.Count == 0)
+            if (!Enabled || netcode == null || !netcode.IsHost)
             {
                 return 0;
             }
@@ -368,6 +402,7 @@ namespace GK2Coop
                     netcode.CustomMessagingManager.SendNamedMessage(PresenceMessage, clientId, writer, NetworkDelivery.ReliableFragmentedSequenced);
                 }
             }
+            SendMotion(netcode, CollectMotion(includeUnchanged: true), clientId);
             return journal.Count;
         }
 
@@ -506,6 +541,8 @@ namespace GK2Coop
                     adjusted = true;
                 }
             }
+            // The placement may have been sent before the host granted or spent points.
+            CoopZombieProgress.PreserveOnPlacement(received, system.GetZombie(received.UniqueId), NetworkManager.Singleton.IsHost);
             // As every stored zombie is set up when a save loads (see CoopBuildSync.Place).
             received.GetType().GetMethod("PrepareForGame", Type.EmptyTypes)?.Invoke(received, null);
             object guid = CoopDiagnostics.GetMember(received, "UniqueId");
@@ -671,38 +708,7 @@ namespace GK2Coop
             nextMotion = Time.unscaledTime + MotionInterval;
             try
             {
-                object system = SystemData();
-                if (system == null || !(CoopDiagnostics.GetMember(system, "zombieOnSceneWgoIds") is IList onScene) || onScene.Count == 0)
-                {
-                    return;
-                }
-                var changed = new List<KeyValuePair<string, Motion>>();
-                foreach (object guid in onScene)
-                {
-                    object zombie = system.GetType().GetMethod("GetZombie").Invoke(system, new[] { guid });
-                    if (zombie == null)
-                    {
-                        continue;
-                    }
-                    string id = IdOf(zombie);
-                    var now = new Motion
-                    {
-                        Position = (Vector3)CoopDiagnostics.GetMember(zombie, "Position"),
-                        Direction = CoopDiagnostics.GetMember(CoopDiagnostics.GetMember(zombie, "direction"), "Value") is Vector2 d ? d : Vector2.zero,
-                        Anim = Convert.ToInt32(AccessTools.Field(zombie.GetType(), "curAnimState")?.GetValue(zombie) ?? 0)
-                    };
-                    if (lastSent.TryGetValue(id, out Motion before) && (before.Position - now.Position).sqrMagnitude < 0.0001f &&
-                        before.Direction == now.Direction && before.Anim == now.Anim)
-                    {
-                        continue;
-                    }
-                    lastSent[id] = now;
-                    changed.Add(new KeyValuePair<string, Motion>(id, now));
-                }
-                if (changed.Count > 0)
-                {
-                    SendMotion(netcode, changed);
-                }
+                SendMotion(netcode, CollectMotion(includeUnchanged: false));
             }
             catch (Exception ex)
             {
@@ -711,25 +717,61 @@ namespace GK2Coop
             }
         }
 
-        private static void SendMotion(NetworkManager netcode, List<KeyValuePair<string, Motion>> motions)
+        private static List<KeyValuePair<string, Motion>> CollectMotion(bool includeUnchanged)
         {
-            using (var writer = new FastBufferWriter(8 + motions.Count * 96, Allocator.Temp))
+            var changes = new List<KeyValuePair<string, Motion>>();
+            var system = MainGame.Instance?.GameSave?.zombieSystemData;
+            if (system == null) return changes;
+            foreach (SGuid guid in system.zombieOnSceneWgoIds)
             {
-                writer.WriteValueSafe(motions.Count);
-                foreach (KeyValuePair<string, Motion> entry in motions)
+                var zombie = system.GetZombie(guid);
+                if (zombie == null) continue;
+                var movement = zombie.MovementComponent;
+                bool walking = movement.IsMoving && !movement.IsPaused;
+                // Native path callbacks start the walk clip without changing the zombie's work pose.
+                var now = new Motion
                 {
-                    writer.WriteValueSafe(new FixedString64Bytes(entry.Key));
-                    writer.WriteValueSafe(entry.Value.Position);
-                    writer.WriteValueSafe(entry.Value.Direction);
-                    writer.WriteValueSafe(entry.Value.Anim);
-                }
-                NetworkDelivery delivery = writer.Length > 1000 ? NetworkDelivery.ReliableFragmentedSequenced : NetworkDelivery.ReliableSequenced;
-                foreach (ulong clientId in netcode.ConnectedClientsIds)
+                    Position = zombie.Position,
+                    Direction = zombie.MovableDirection,
+                    Animation = walking ? AnimationState.Walk : ReadAnimation(zombie),
+                    WalkSpeed = walking && MovementSpeedField?.GetValue(movement) is float speed ? speed : 1.5f
+                };
+                string id = guid.Id;
+                if (!includeUnchanged && lastSent.TryGetValue(id, out Motion before) &&
+                    (before.Position - now.Position).sqrMagnitude < 0.0001f && before.Direction == now.Direction &&
+                    before.Animation == now.Animation && before.WalkSpeed == now.WalkSpeed) continue;
+
+                if (!includeUnchanged) lastSent[id] = now;
+                changes.Add(new KeyValuePair<string, Motion>(id, now));
+            }
+            return changes;
+        }
+
+        private static AnimationState ReadAnimation(ZombieWgoData zombie) =>
+            AnimationField?.GetValue(zombie) is AnimationState animation ? animation : AnimationState.Idle;
+
+        private static void SendMotion(NetworkManager netcode, List<KeyValuePair<string, Motion>> motions, ulong? peer = null)
+        {
+            for (int offset = 0; offset < motions.Count; offset += MotionBatchSize)
+            {
+                int count = Math.Min(MotionBatchSize, motions.Count - offset);
+                using (var writer = new FastBufferWriter(8 + count * 96, Allocator.Temp))
                 {
-                    if (clientId != netcode.LocalClientId)
+                    writer.WriteValueSafe(count);
+                    for (int index = offset; index < offset + count; index++)
                     {
-                        netcode.CustomMessagingManager.SendNamedMessage(MotionMessage, clientId, writer, delivery);
+                        var entry = motions[index];
+                        writer.WriteValueSafe(new FixedString64Bytes(entry.Key));
+                        writer.WriteValueSafe(entry.Value.Position);
+                        writer.WriteValueSafe(entry.Value.Direction);
+                        writer.WriteValueSafe((int)entry.Value.Animation);
+                        writer.WriteValueSafe(entry.Value.WalkSpeed);
                     }
+                    // Keep presence, walk and stop messages in order, including for a new guest.
+                    const NetworkDelivery delivery = NetworkDelivery.ReliableFragmentedSequenced;
+                    foreach (ulong clientId in netcode.ConnectedClientsIds)
+                        if (clientId != netcode.LocalClientId && (!peer.HasValue || peer.Value == clientId))
+                            netcode.CustomMessagingManager.SendNamedMessage(MotionMessage, clientId, writer, delivery);
                 }
             }
         }
@@ -737,34 +779,39 @@ namespace GK2Coop
         internal static void ReceiveMotion(ulong sender, FastBufferReader reader)
         {
             NetworkManager netcode = NetworkManager.Singleton;
-            if (!Enabled || netcode == null || netcode.IsHost || sender != NetworkManager.ServerClientId)
+            if (!Enabled || netcode == null || !netcode.IsListening || netcode.IsHost || sender != NetworkManager.ServerClientId)
             {
                 return;
             }
             try
             {
                 reader.ReadValueSafe(out int count);
-                object system = SystemData();
-                MethodInfo setAnim = Plugin.FindGameType("ZombieWgoData")?.GetMethod("SetCustomAnimationState");
-                Type animType = setAnim?.GetParameters()[0].ParameterType;
-                for (int i = 0; i < count && i < 512; i++)
+                var system = MainGame.Instance?.GameSave?.zombieSystemData;
+                if (system == null || count <= 0 || count > MotionBatchSize) return;
+                for (int i = 0; i < count; i++)
                 {
                     reader.ReadValueSafe(out FixedString64Bytes idText);
                     reader.ReadValueSafe(out Vector3 position);
                     reader.ReadValueSafe(out Vector2 direction);
                     reader.ReadValueSafe(out int anim);
-                    object zombie = FindZombie(system, idText.ToString());
-                    if (zombie == null)
+                    reader.ReadValueSafe(out float speed);
+                    if (!Guid.TryParse(idText.ToString(), out Guid id) || !(position.sqrMagnitude <= 3e10f) ||
+                        !(direction.sqrMagnitude <= 2.01f) || !system.Cache.TryGetValue(id, out var zombie) ||
+                        system.zombieDrops.Contains(zombie)) continue;
+
+                    // Native crafting derives pose IDs from tool types, including values absent from the enum.
+                    var state = anim >= 0 && anim <= 1024 ? (AnimationState)anim : AnimationState.Idle;
+                    zombie.Position = position;
+                    zombie.MovableDirection = direction;
+                    if (ReadAnimation(zombie) != state) zombie.SetCustomAnimationState(state);
+                    var view = GameScene.GetWgoViewGlobal(zombie.UniqueId);
+                    var animation = view?.MainWgoPart?.AnimationComponent;
+                    if (animation?.Animator != null && animation.Animator.isActiveAndEnabled)
                     {
-                        continue;
-                    }
-                    zombie.GetType().GetProperty("Position").SetValue(zombie, position, null);
-                    object facing = CoopDiagnostics.GetMember(zombie, "direction");
-                    facing?.GetType().GetProperty("Value").SetValue(facing, direction, null);
-                    int current = Convert.ToInt32(AccessTools.Field(zombie.GetType(), "curAnimState")?.GetValue(zombie) ?? 0);
-                    if (current != anim && setAnim != null)
-                    {
-                        setAnim.Invoke(zombie, new[] { Enum.ToObject(animType, anim) });
+                        animation.SetDirection(direction);
+                        if (state == AnimationState.Walk)
+                            animation.SetWalkAnimationSpeedMultiplier(speed > 0f && speed <= 100f ? speed : 1.5f);
+                        if (animation.GetState() != state) animation.SetState(state);
                     }
                     motionsApplied++;
                 }

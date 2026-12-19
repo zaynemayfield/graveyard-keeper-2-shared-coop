@@ -6,7 +6,7 @@ Read [architecture](#architecture) first.
 
 ## Current coverage and open issues
 
-**Experimental release 0.66.165 · protocol 108 · game 1.012.7**
+**Experimental build 0.66.189 · protocol 116 · game 1.012.7**
 
 [Installation](install.md) · [Windows headless server setup](headless-server.md) · [Public verification results](verification/README.md)
 
@@ -46,16 +46,16 @@ prerequisites. The rendered delay tests used private copies on one PC.
 | [World objects](world-objects.md) | Cut trees, mined rocks and replaced objects are the same for everyone |
 | [Drops](drops.md) | Items on the ground exist once; only one player picks each up |
 | [Chests](containers.md) | One content per chest for everyone |
-| [Crafting](crafting.md) | Workbenches, ovens, repairs, cleared paths, conveyors |
-| [World settings](world-settings.md) | Host controls for resources, pacing and party rules |
+| [Crafting](crafting.md) | Shared work, F2, guest oven starts, handoffs, repairs and conveyors |
+| [World settings](world-settings.md) | Resources, pacing, party rules, backpack size and bulk stack limits |
 | [Gardens](gardens.md) | A planted seed grows for everyone |
 | [Quests](quests.md) | Quest progress is shared |
-| [Quest checklist](quest-checklist.md) | Completion evidence, playthroughs, and open objectives |
+| [Quest checklist](quest-checklist.md) | Two-player completion evidence and playthrough notes for 562 objectives |
 | [Tech tree, recipes and gems](knowledge.md) | One tech tree; one pool of action gems |
 | [World values](world-values.md) | Town rating, reputation, congregation, sermon readiness |
-| [Vendors](vendors.md) | One stock per vendor |
+| [Vendors](vendors.md) | Shared trades, restocking and optional extra income per guest |
 | [Buildings](buildings.md) | Build mode changes reach everyone |
-| [Zombies](zombies.md) | The host runs the zombies; joiners see them work |
+| [Zombies](zombies.md) | Worker assignments, movement, point grants and shared talent purchases |
 | [Sleep, time, pause and weather](time-and-weather.md) | Shared rest until full energy; one sky |
 | [Story scenes and conversations](scenes.md) | Watch another player's scene; see their conversation |
 | [Fights](fights.md) | The whole party can fight in the same arena |

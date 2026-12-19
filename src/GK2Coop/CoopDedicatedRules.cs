@@ -61,6 +61,16 @@ namespace GK2Coop
             return true;
         }
 
+        internal bool SetAllStacks(int amount)
+        {
+            if (CoopDedicatedLauncher.ReadStatus().Active) return false;
+            if (stacks == null) stacks = CoopInventoryRules.ReadServerStacks(stackPath);
+            var updated = CoopInventoryRules.SetAllStackRules(stacks, amount);
+            if (updated == null) return false;
+            StoreStacks(updated);
+            return true;
+        }
+
         private void StoreStacks(Dictionary<string, int> updated)
         {
             WriteAtomic(stackPath, CoopInventoryRules.SerializeStacks(updated));

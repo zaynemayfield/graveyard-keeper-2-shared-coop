@@ -34,9 +34,8 @@ namespace GK2Coop
     /// corrected by the next one rather than drifting.
     ///
     /// Containers are named by the unique id of the world object that owns them, because that id
-    /// matches across machines for scene-authored objects. The inventory's own item id does not:
-    /// it is generated per machine. The owner is found through a lazily built reverse map, since
-    /// <c>Inventory</c> holds no reference back to its owner.
+    /// matches across machines for scene-authored objects. A local index connects each inventory
+    /// to its world object and updates when world objects or nested inventory items change.
     ///
     /// "id x count" cannot describe an item with state of its own: a body with its organs and
     /// pockets, a worn tool, anything carrying nested items or item properties. Such an item came
@@ -58,6 +57,8 @@ namespace GK2Coop
         private static int richApplied;
 
         private const int MaxStacks = 40;
+        private static readonly FieldInfo inventoryItems = AccessTools.Field(typeof(Item), "inventory");
+        private static readonly MethodInfo recalculateFill = AccessTools.Method(typeof(Item), "CalculateInventoryFillSize");
 
         private static ManualLogSource log;
         private static int requestsSent;
@@ -71,7 +72,11 @@ namespace GK2Coop
         private static readonly Dictionary<string, int> revisions = new Dictionary<string, int>();
         private static readonly HashSet<string> changedOwners = new HashSet<string>();
         private static readonly Dictionary<string, int> lastAppliedRevision = new Dictionary<string, int>();
-        private static readonly Dictionary<string, string> inventoryToOwner = new Dictionary<string, string>();
+        private static readonly Dictionary<string, WgoData> inventoryToOwner = new Dictionary<string, WgoData>();
+        private static readonly Dictionary<WgoData, List<string>> nestedByOwner = new Dictionary<WgoData, List<string>>();
+        private static WorldData indexedWorld;
+        private static WgoDataCache indexedCache;
+        private static bool ownerIndexDirty;
         private static int detailedLogsLeft = 6;
 
         internal static bool Enabled { get; set; }
@@ -119,6 +124,9 @@ namespace GK2Coop
                         prefix: new HarmonyMethod(AccessTools.Method(typeof(CoopContainerSync), nameof(ChangingPrefix))),
                         postfix: new HarmonyMethod(AccessTools.Method(typeof(CoopContainerSync), nameof(ChangedPostfix))));
                 }
+                var changed = new HarmonyMethod(typeof(CoopContainerSync), nameof(WorldInventoryChanged));
+                harmony.Patch(AccessTools.Method(typeof(WgoDataCache), nameof(WgoDataCache.AddWgoDataToCache)), postfix: changed);
+                harmony.Patch(AccessTools.Method(typeof(WgoDataCache), nameof(WgoDataCache.RemoveWgoDataFromCache)), postfix: changed);
                 log.LogInfo("Patched container changes for sharing.");
             }
             catch (Exception ex)
@@ -171,8 +179,8 @@ namespace GK2Coop
             }
             try
             {
-                string ownerId = ResolveOwner(__instance);
-                if (ownerId == null)
+                var owner = ResolveOwner(__instance as Inventory);
+                if (owner == null)
                 {
                     // A player's own backpack or tool belt, not a container in the world. A joiner's
                     // own changes are stored by the host soon (not at the next 30 s upload): a game
@@ -180,6 +188,9 @@ namespace GK2Coop
                     CoopPlayerProfiles.OwnInventoryChanged(__instance);
                     return;
                 }
+                string ownerId = owner.UniqueId.Id;
+                var container = owner.Inventory;
+                RefreshNested(owner, container?.Data);
                 // Noted before the session check: a host that fills a chest before anyone
                 // connects must still include it in a later joiner's snapshot.
                 changedOwners.Add(ownerId);
@@ -191,14 +202,14 @@ namespace GK2Coop
                 }
 
                 bool wasRich = __state != null && __state.Remove(RichMarker);
-                object container = ContainerOf(ownerId);
                 if (container == null)
                 {
                     return;
                 }
                 // A nested inventory (a body's organs) belongs to an item inside the container.
-                if (CoopBodySync.IsSurface(WorldObject(ownerId) as WgoData) && !netcode.IsHost) return;
-                if (wasRich || CoopBodySync.IsSurface(WorldObject(ownerId) as WgoData) ||
+                bool surface = CoopBodySync.IsSurface(owner);
+                if (surface && !netcode.IsHost) return;
+                if (wasRich || surface ||
                     !ReferenceEquals(container, __instance) || IsRich(container))
                 {
                     if (netcode.IsHost)
@@ -609,34 +620,24 @@ namespace GK2Coop
                 log.LogWarning("Rejected malformed container snapshot for " + Shorten(ownerId) + ".");
                 return false;
             }
-            object wgoData = ResolveWgoData(ownerId);
-            object inventory = wgoData == null ? null : CoopDiagnostics.GetMember(wgoData, "Inventory");
+            var inventory = (ResolveWgoData(ownerId) as WgoData)?.Inventory;
             if (inventory == null)
             {
                 unresolved++;
                 return false;
             }
 
-            applyingRemote = true;
             try
             {
-                MethodInfo clear = AccessTools.Method(inventory.GetType(), "Clear");
-                Type itemType = Plugin.FindGameType("Item");
-                MethodInfo add = AccessTools.Method(inventory.GetType(), "AddItemToInventory",
-                    new[] { itemType, itemType, typeof(bool) });
-                if (clear == null || add == null)
-                {
-                    throw new MissingMethodException("Inventory.Clear or AddItemToInventory");
-                }
-                clear.Invoke(inventory, null);
+                var items = new List<Item>(stacks.Count);
                 foreach (SnapshotStack stack in stacks)
                 {
-                    object item = Activator.CreateInstance(itemType, stack.ItemId, stack.Count);
-                    if (!Convert.ToBoolean(add.Invoke(inventory, new[] { item, null, (object)false })))
-                    {
-                        throw new InvalidOperationException("Container cannot accept " + stack.ItemId + " x" + stack.Count);
-                    }
+                    var item = new Item(stack.ItemId, stack.Count);
+                    if (item.Definition == null) throw new InvalidDataException("Unknown container item " + stack.ItemId);
+                    items.Add(item);
                 }
+                // The host already admitted these stacks. Local insert rules can differ when a guest joins.
+                ReplaceContents(inventory, items);
                 if (detailedLogsLeft-- > 0)
                 {
                     log.LogInfo("Applied canonical container state for " + Shorten(ownerId) + ": [" + snapshot + "]");
@@ -646,12 +647,8 @@ namespace GK2Coop
             catch (Exception ex)
             {
                 unresolved++;
-                log.LogWarning("Could not apply a container state: " + ex.Message);
+                log.LogWarning("Could not apply a container state: " + Plugin.Unwrap(ex).Message);
                 return false;
-            }
-            finally
-            {
-                applyingRemote = false;
             }
         }
 
@@ -758,7 +755,7 @@ namespace GK2Coop
             return AccessTools.Field(item.GetType(), "properties")?.GetValue(item) is ICollection properties && properties.Count > 0;
         }
 
-        internal static string OwnerOf(Inventory inventory) => inventory == null ? null : ResolveOwner(inventory);
+        internal static string OwnerOf(Inventory inventory) => ResolveOwner(inventory)?.UniqueId.Id;
         internal static Inventory InventoryOf(string ownerId) => string.IsNullOrEmpty(ownerId) ? null : ContainerOf(ownerId) as Inventory;
         internal static object WorldObject(string ownerId) => string.IsNullOrEmpty(ownerId) ? null : ResolveWgoData(ownerId);
 
@@ -911,27 +908,13 @@ namespace GK2Coop
         /// </summary>
         private static bool ApplyRich(string ownerId, object inventory, byte[] raw)
         {
-            object data = CoopDiagnostics.GetMember(inventory, "Data");
-            FieldInfo itemsField = data == null ? null : AccessTools.Field(data.GetType(), "inventory");
-            if (itemsField == null)
+            if (!(inventory is Inventory container) || container.Data == null)
             {
                 unresolved++;
                 return false;
             }
-            object received = CoopGameSerializer.Deserialize(data.GetType(), raw);
-            object oldItems = itemsField.GetValue(data);
-            object newItems = itemsField.GetValue(received);
-            applyingRemote = true;
-            try
-            {
-                itemsField.SetValue(data, newItems);
-                inventory.GetType().GetMethod("NotifyItemsRemoved")?.Invoke(inventory, new[] { oldItems });
-                inventory.GetType().GetMethod("NotifyItemsAdded")?.Invoke(inventory, new[] { newItems });
-            }
-            finally
-            {
-                applyingRemote = false;
-            }
+            var received = (Item)CoopGameSerializer.Deserialize(container.Data.GetType(), raw);
+            ReplaceContents(container, received.Inventory);
             richApplied++;
             if (detailedLogsLeft-- > 0)
             {
@@ -940,46 +923,50 @@ namespace GK2Coop
             return true;
         }
 
-        // ------------------------------------------------------------------ identity
-
-        /// <summary>
-        /// Maps an inventory back to the world object that owns it. Rebuilt periodically rather
-        /// than cached forever, because objects are created and destroyed during play.
-        /// </summary>
-        private static string ResolveOwner(object inventory)
+        private static void ReplaceContents(Inventory inventory, List<Item> items)
         {
-            object data = CoopDiagnostics.GetMember(inventory, "Data");
-            object guid = data == null ? null : CoopDiagnostics.GetMember(data, "UniqueId");
-            object id = guid == null ? null : CoopDiagnostics.GetMember(guid, "Id");
-            if (id == null)
+            if (items == null) throw new InvalidDataException("Container contents are missing");
+            if (inventoryItems == null || recalculateFill == null) throw new MissingMemberException("Item inventory storage");
+            var data = inventory.Data;
+            var previous = data.Inventory;
+            applyingRemote = true;
+            try
             {
-                return null;
+                inventoryItems.SetValue(data, items);
+                try { recalculateFill.Invoke(data, null); }
+                catch
+                {
+                    inventoryItems.SetValue(data, previous);
+                    recalculateFill.Invoke(data, null);
+                    throw;
+                }
+                inventory.NotifyItemsRemoved(previous);
+                inventory.NotifyItemsAdded(items);
+                if (ResolveOwner(inventory) is WgoData owner) RefreshNested(owner, owner.Inventory?.Data);
             }
-            string inventoryId = id.ToString();
-
-            string owner;
-            if (inventoryToOwner.TryGetValue(inventoryId, out owner))
+            finally
             {
-                return owner;
+                applyingRemote = false;
             }
-            // Inventories once found to be nobody's in the world (a backpack, a tool belt) are not
-            // looked up again. Any other unknown one is: until 0.65.3 the map was rebuilt at most
-            // every 5 seconds, so a chest built and filled within that time was taken for a
-            // backpack and its first contents never reached the other players (found by `mix`).
-            if (notWorldOwned.Contains(inventoryId))
-            {
-                return null;
-            }
-            BuildOwnerMap();
-            if (inventoryToOwner.TryGetValue(inventoryId, out owner))
-            {
-                return owner;
-            }
-            notWorldOwned.Add(inventoryId);
-            return null;
         }
 
-        private static readonly HashSet<string> notWorldOwned = new HashSet<string>();
+        // ------------------------------------------------------------------ identity
+
+        private static WgoData ResolveOwner(Inventory inventory)
+        {
+            string id = inventory?.Data?.UniqueId?.Id;
+            var world = MainGame.Instance?.GameSave?.worldData;
+            if (string.IsNullOrEmpty(id) || world == null) return null;
+            if (ownerIndexDirty || !ReferenceEquals(indexedWorld, world)) BuildOwnerMap(world);
+            return inventoryToOwner.TryGetValue(id, out var owner) ? owner : null;
+        }
+
+        // Crafting creates temporary inventories continuously. A lookup miss is common and
+        // does not imply that a world container changed. Reindex when the world cache changes.
+        private static void WorldInventoryChanged(WgoDataCache __instance)
+        {
+            if (ReferenceEquals(indexedCache, __instance)) ownerIndexDirty = true;
+        }
 
         /// <summary>
         /// At the end of a session, either side. Revision numbers start afresh with the next host:
@@ -991,68 +978,69 @@ namespace GK2Coop
             revisions.Clear();
             changedOwners.Clear();
             lastAppliedRevision.Clear();
-            notWorldOwned.Clear();
             inventoryToOwner.Clear();
+            nestedByOwner.Clear();
+            indexedWorld = null;
+            indexedCache = null;
+            ownerIndexDirty = false;
         }
 
-        private static void BuildOwnerMap()
+        private static void BuildOwnerMap(WorldData world)
         {
             inventoryToOwner.Clear();
-            object worldData = GetWorldData();
-            var scenes = worldData == null ? null : CoopDiagnostics.GetMember(worldData, "gameSceneDataList") as IEnumerable;
-            if (scenes == null)
+            nestedByOwner.Clear();
+            foreach (var scene in world.gameSceneDataList)
             {
-                return;
-            }
-            foreach (object scene in scenes)
-            {
-                var wgos = CoopDiagnostics.GetMember(scene, "wgoDataList") as IEnumerable;
-                if (wgos == null)
-                {
-                    continue;
-                }
-                foreach (object wgo in wgos)
+                foreach (var wgo in scene.wgoDataList)
                 {
                     // Linked access points expose another object's inventory. The underlying
                     // stock keeps its owner even when an additional access point is placed.
-                    if (wgo is WgoData access && access.Definition?.hasRefToOtherWgoInventory == true &&
-                        MainGame.WorldData.GetWgoData(access.Definition.refToOtherWgoInventory) is WgoData storage &&
-                        !ReferenceEquals(access, storage) && ReferenceEquals(access.Inventory, storage.Inventory)) continue;
-                    object ownerGuid = CoopDiagnostics.GetMember(wgo, "UniqueId");
-                    object ownerId = ownerGuid == null ? null : CoopDiagnostics.GetMember(ownerGuid, "Id");
-                    object inventory = CoopDiagnostics.GetMember(wgo, "Inventory");
-                    object data = inventory == null ? null : CoopDiagnostics.GetMember(inventory, "Data");
-                    object invGuid = data == null ? null : CoopDiagnostics.GetMember(data, "UniqueId");
-                    object invId = invGuid == null ? null : CoopDiagnostics.GetMember(invGuid, "Id");
-                    if (ownerId != null && invId != null)
-                    {
-                        inventoryToOwner[invId.ToString()] = ownerId.ToString();
-                        MapNested(data, ownerId.ToString(), 0);
-                    }
+                    if (wgo.Definition == null) continue;
+                    var data = wgo.Inventory?.Data;
+                    if (string.IsNullOrEmpty(data?.UniqueId?.Id)) continue;
+                    if (wgo.Definition.hasRefToOtherWgoInventory &&
+                        world.GetWgoData(wgo.Definition.refToOtherWgoInventory) is WgoData storage &&
+                        !ReferenceEquals(wgo, storage) && ReferenceEquals(data, storage.Inventory?.Data)) continue;
+                    inventoryToOwner[data.UniqueId.Id] = wgo;
+                    RefreshNested(wgo, data);
                 }
             }
+            indexedWorld = world;
+            indexedCache = world.Cache;
+            ownerIndexDirty = false;
         }
 
-        /// <summary>Items inside a container that hold items themselves (a body's organs) map to the container's owner.</summary>
-        private static void MapNested(object item, string ownerId, int depth)
+        private static void RefreshNested(WgoData owner, Item data)
         {
-            if (depth > 3 || !(AccessTools.Field(item.GetType(), "inventory")?.GetValue(item) is IEnumerable children))
+            if (nestedByOwner.TryGetValue(owner, out var previous))
             {
-                return;
+                foreach (string id in previous)
+                {
+                    if (inventoryToOwner.TryGetValue(id, out var current) && ReferenceEquals(current, owner))
+                        inventoryToOwner.Remove(id);
+                }
+                previous.Clear();
             }
-            foreach (object child in children)
+            MapNested(data, owner, 0, ref previous);
+            if (previous?.Count > 0) nestedByOwner[owner] = previous;
+            else nestedByOwner.Remove(owner);
+        }
+
+        /// <summary>A body's organs and other nested contents belong to the container holding the item.</summary>
+        private static void MapNested(Item item, WgoData owner, int depth, ref List<string> mapped)
+        {
+            if (depth > 3 || item?.Inventory == null) return;
+            foreach (var child in item.Inventory)
             {
-                if (child == null || !(AccessTools.Field(child.GetType(), "inventory")?.GetValue(child) is ICollection nested) || nested.Count == 0)
+                if (child?.Inventory == null ||
+                    child.Inventory.Count == 0 && child.InventorySize <= 0 && child.Definition?.isBag != true) continue;
+                string id = child.UniqueId?.Id;
+                if (!string.IsNullOrEmpty(id))
                 {
-                    continue;
+                    inventoryToOwner[id] = owner;
+                    (mapped ??= new List<string>()).Add(id);
                 }
-                object guid = CoopDiagnostics.GetMember(child, "UniqueId");
-                object id = guid == null ? null : CoopDiagnostics.GetMember(guid, "Id");
-                if (id != null)
-                {
-                    inventoryToOwner[id.ToString()] = ownerId;
-                }
-                MapNested(child, ownerId, depth + 1);
+                if (child.Inventory.Count > 0) MapNested(child, owner, depth + 1, ref mapped);
             }
         }
 

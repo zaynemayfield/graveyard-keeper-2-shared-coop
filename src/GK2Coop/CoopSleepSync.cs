@@ -407,7 +407,18 @@ namespace GK2Coop
                 AccessTools.Field(clock.GetType(), "day").SetValue(clock, day); clock.SetTimeOfDay(time);
                 EnvironmentEngine.Instance.SetTimeOfDay(time);
                 if (phase == RestPhase.PutToBed && !LocalAsleep() && !MainGame.PlayerData.energySystem.IsInTransitionBetweenSleep)
-                    MainGame.PlayerData.energySystem.StartSleeping(sleepWithoutSavingGame: true, sleepWithMaxEnergy: true);
+                {
+                    var player = MainGame.PlayerController;
+                    if (player?.FishingComponent?.IsMiniGameActive == true ||
+                        player?.IsControlEnabledByType(TakenControlType.ByFishing) == false)
+                    {
+                        // Treat an active cast or bait selection as declining this bed request.
+                        // The party waits at normal speed until the angler opts in.
+                        SendSleep(false, false, true);
+                        log.LogInfo("Sleep sync: declined the host's bed request while fishing.");
+                    }
+                    else MainGame.PlayerData.energySystem.StartSleeping(sleepWithoutSavingGame: true, sleepWithMaxEnergy: true);
+                }
                 SetSpeed(fastNight ? 50f : 1f);
                 if (phase == RestPhase.Completed) { FinishSleep(); reportedAsleep = reportedFull = false; }
             }

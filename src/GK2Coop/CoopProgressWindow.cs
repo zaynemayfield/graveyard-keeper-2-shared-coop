@@ -43,6 +43,7 @@ namespace GK2Coop
         private static RectTransform bar;
         private static RectTransform barFill;
         private static Button ok;
+        private static Button close;
         private static TextMeshProUGUI okText;
         private static RectTransform okRect;
 
@@ -258,6 +259,8 @@ namespace GK2Coop
                 okClicked = true;
             }
             if (okRect.gameObject.activeSelf != showButton) okRect.gameObject.SetActive(showButton);
+            if (close.gameObject.activeSelf != (showButton || mode == Mode.Done))
+                close.gameObject.SetActive(showButton || mode == Mode.Done);
 
             // Heads and bar take the top 114 units; the text follows, then the action button.
             float textHeight = Mathf.Max(14f, detail.GetPreferredValues(text, Width - 40f, 400f).y);
@@ -274,18 +277,18 @@ namespace GK2Coop
             shade = shadeRect.gameObject.AddComponent<Image>();
             shade.color = new Color(0f, 0f, 0f, 0.4f);
             shade.raycastTarget = true;
-            Button close;
             window = GameUi.NewFrame(layer, out title, out close);
             window.name = "GK2Coop.Status";
             window.anchorMin = window.anchorMax = new Vector2(0.5f, 0.5f);
             window.pivot = new Vector2(0.5f, 0.5f);
             window.anchoredPosition = new Vector2(0f, 30f);
             window.sizeDelta = new Vector2(Width, 170f);
-            if (close != null)
+            close.onClick.AddListener(() =>
             {
-                // The action button offers Cancel during the copy and OK after an error.
-                close.gameObject.SetActive(false);
-            }
+                if (mode == Mode.Done) joining = false;
+                else if (mode == Mode.Failed) okClicked = true;
+                else if (mode == Mode.Working && CoopSaveBootstrap.CanCancel) CoopMenu.CancelJoin();
+            });
 
             RectTransform stage = GameUi.NewRect(window, "Heads");
             stage.anchorMin = stage.anchorMax = new Vector2(0.5f, 1f);

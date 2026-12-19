@@ -27,7 +27,8 @@ namespace GK2Coop
     /// </summary>
     internal static class CoopCraftEndSync
     {
-        internal const string EndMessage = "GK2Coop.CraftEnd.v2";
+        internal const string EndMessage = "GK2Coop.CraftEnd.v3";
+        private const int MaxGrowthBytes = 60 * 1024;
         internal const string QuarryDemolitionScript = "Building_QuarryBlock";
         private const string QuarryDemolitionCraft = "quarry_cave_blocked_work";
         private static readonly Regex ConveyorReplacementCall = new Regex(
@@ -47,8 +48,15 @@ namespace GK2Coop
         internal static void ResetSession() { completed.Clear(); replayedWorldEvents.Clear(); pending = null; applying = false; }
         internal static int SendSnapshotTo(ulong client)
         {
-            foreach (Pending repair in completed.Values) Send(NetworkManager.Singleton, null, repair, client);
-            return completed.Count;
+            int sent = 0;
+            foreach (Pending repair in completed.Values)
+            {
+                if (repair.GrowthResult != null && MainGame.WorldData?.GetWgoData(repair.GrowthResult.UniqueId) != repair.GrowthResult)
+                    continue;
+                Send(NetworkManager.Singleton, null, repair, client);
+                sent++;
+            }
+            return sent;
         }
 
         private sealed class Pending
@@ -57,6 +65,8 @@ namespace GK2Coop
             internal string ObjectType;
             internal string CraftId;
             internal bool QuarryWithoutPresentation;
+            internal bool RandomGrowth;
+            internal WgoData GrowthResult;
         }
 
         [ThreadStatic] private static Pending pending;
@@ -91,7 +101,16 @@ namespace GK2Coop
                 harmony.Patch(onCraftEnd,
                     prefix: new HarmonyMethod(typeof(CoopCraftEndSync).GetMethod(nameof(OnCraftEndPrefix), BindingFlags.Static | BindingFlags.NonPublic)),
                     postfix: new HarmonyMethod(typeof(CoopCraftEndSync).GetMethod(nameof(OnCraftEndPostfix), BindingFlags.Static | BindingFlags.NonPublic)));
-                harmony.Patch(AccessTools.Method(typeof(WorldData), "ReplaceWgoData"), prefix: new HarmonyMethod(typeof(CoopCraftEndSync), nameof(ReplacePrefix)));
+                harmony.Patch(AccessTools.Method(typeof(WorldData), "ReplaceWgoData"),
+                    prefix: new HarmonyMethod(typeof(CoopCraftEndSync), nameof(ReplacePrefix)),
+                    postfix: new HarmonyMethod(typeof(CoopCraftEndSync), nameof(CaptureGrowthResult)));
+                harmony.Patch(AccessTools.DeclaredMethod(typeof(WorldData), nameof(WorldData.RemoveWgoDataFromGameScene),
+                        new[] { typeof(WgoData), typeof(bool) }),
+                    prefix: new HarmonyMethod(typeof(CoopCraftEndSync), nameof(KeepGrowthReplacement)));
+                harmony.Patch(AccessTools.Method(typeof(CraftComponent), nameof(CraftComponent.PreFinishUpdate)),
+                    prefix: new HarmonyMethod(typeof(CoopCraftEndSync), nameof(AllowGrowthCompletion)));
+                harmony.Patch(AccessTools.DeclaredMethod(typeof(WgoDelayedSpawnSystem), "TrySpawn"),
+                    prefix: new HarmonyMethod(typeof(CoopCraftEndSync), nameof(DiscardGuestDelayedGrowth)));
                 harmony.Patch(AccessTools.Method(typeof(GlobalScriptsManager), nameof(GlobalScriptsManager.FireEvent)),
                     prefix: new HarmonyMethod(typeof(CoopCraftEndSync), nameof(QuarryPresentationPrefix)));
                 log.LogInfo("Craft end sync: repairs, cleared blockages and other world-changing crafts finish for everyone.");
@@ -131,7 +150,10 @@ namespace GK2Coop
             if (CoopGardenSync.Enabled && CoopGardenSync.IsPlot(__instance as WgoData)) return;
             string craftId = Convert.ToString(CoopDiagnostics.GetMember(ce, "CraftId"));
             string objectType = Convert.ToString(CoopDiagnostics.GetMember(__instance, "id"));
-            if (CoopDiagnostics.GetMember(ce, "Def") is not CraftDef def || def.GetType() != typeof(CraftDef) ||
+            if (CoopDiagnostics.GetMember(ce, "Def") is not CraftDef def || def.GetType() != typeof(CraftDef)) return;
+            bool randomGrowth = IsRandomGrowth(def);
+            if (randomGrowth && !netcode.IsHost) return;
+            if (!randomGrowth &&
                 (!IsQuarryDemolition(objectType, craftId) && string.IsNullOrEmpty(def.replaceWgoId) &&
                     ConveyorReplacement(def.onCraftEndExpressions, out _) == null && !IsWorldEventRepair(def)))
             {
@@ -146,8 +168,26 @@ namespace GK2Coop
             {
                 WgoId = WgoId(__instance),
                 ObjectType = objectType,
-                CraftId = craftId
+                CraftId = craftId,
+                RandomGrowth = randomGrowth
             };
+        }
+
+        private static bool IsRandomGrowth(CraftDef recipe) => recipe?.onCraftEndExpressions?.Any(expression =>
+            string.Equals(expression?.GetRawExpressionString()?.Trim().TrimEnd(';'), "Spawning()", StringComparison.Ordinal)) == true;
+
+        private static bool AllowGrowthCompletion(CraftComponent __instance) =>
+            !Enabled || NetworkManager.Singleton is not { IsListening: true, IsHost: false } ||
+            !IsRandomGrowth(__instance.CurrentCraftElement?.Def as CraftDef);
+
+        private static bool DiscardGuestDelayedGrowth(SpawnDelayedObject spawnDelayedWgo, ref bool __result)
+        {
+            // A copied save can already contain the host's deferred spawn. The host resolves it
+            // when the area is clear and publishes the result, including to a guest who entered first.
+            if (!Enabled || NetworkManager.Singleton is not { IsListening: true, IsHost: false } ||
+                !IsRandomGrowth(spawnDelayedWgo?.craftElement?.Def as CraftDef)) return true;
+            __result = true;
+            return false;
         }
 
         private static void OnCraftEndPostfix()
@@ -161,6 +201,10 @@ namespace GK2Coop
             }
             try
             {
+                if (done.RandomGrowth)
+                {
+                    if (done.GrowthResult == null || MainGame.WorldData?.GetWgoData(done.GrowthResult.UniqueId) != done.GrowthResult) return;
+                }
                 if (done.QuarryWithoutPresentation && FindWgo(done.WgoId) is WgoData quarry)
                     ApplyQuarryDemolition(quarry);
                 Send(netcode, null, done);
@@ -198,20 +242,35 @@ namespace GK2Coop
             return false;
         }
 
+        private static void CaptureGrowthResult(WgoData wgoData, WgoData __result)
+        {
+            if (pending?.RandomGrowth == true && pending.WgoId == wgoData.UniqueId.Id)
+                pending.GrowthResult = __result;
+        }
+
+        private static bool KeepGrowthReplacement(WgoData wgoData) =>
+            pending?.GrowthResult == null || pending.GrowthResult == wgoData || pending.GrowthResult.UniqueId != wgoData.UniqueId;
+
         private static void Send(NetworkManager netcode, ulong? except, Pending done, ulong? only = null)
         {
-            using (var writer = new FastBufferWriter(384, Allocator.Temp))
+            byte[] growth = done.GrowthResult == null ? Array.Empty<byte>() :
+                Gzip.Compress(CoopGameSerializer.Serialize(done.GrowthResult));
+            if (growth.Length > MaxGrowthBytes) throw new InvalidOperationException("Regrowth snapshot is too large.");
+            using (var writer = new FastBufferWriter(384 + growth.Length, Allocator.Temp))
             {
                 writer.WriteValueSafe(new FixedString64Bytes(done.WgoId));
                 writer.WriteValueSafe(new FixedString128Bytes(done.ObjectType));
                 writer.WriteValueSafe(new FixedString128Bytes(done.CraftId));
+                writer.WriteValueSafe(growth.Length);
+                writer.WriteBytesSafe(growth, growth.Length);
+                var delivery = growth.Length == 0 ? NetworkDelivery.ReliableSequenced : NetworkDelivery.ReliableFragmentedSequenced;
                 if (netcode.IsHost)
                 {
                     foreach (ulong clientId in netcode.ConnectedClientsIds)
                     {
                         if (clientId != netcode.LocalClientId && clientId != except && (!only.HasValue || clientId == only.Value))
                         {
-                            netcode.CustomMessagingManager.SendNamedMessage(EndMessage, clientId, writer, NetworkDelivery.ReliableSequenced);
+                            netcode.CustomMessagingManager.SendNamedMessage(EndMessage, clientId, writer, delivery);
                         }
                     }
                 }
@@ -235,7 +294,15 @@ namespace GK2Coop
                 reader.ReadValueSafe(out FixedString64Bytes wgoText);
                 reader.ReadValueSafe(out FixedString128Bytes typeText);
                 reader.ReadValueSafe(out FixedString128Bytes craftText);
+                reader.ReadValueSafe(out int growthLength);
+                if (growthLength < 0 || growthLength > MaxGrowthBytes) return;
                 var done = new Pending { WgoId = wgoText.ToString(), ObjectType = typeText.ToString(), CraftId = craftText.ToString() };
+                if (growthLength > 0)
+                {
+                    if (!netcode.IsHost) ApplyGrowth(done, reader, growthLength);
+                    return;
+                }
+                if (IsRandomGrowth(GameBalance.GetCraftDefBase(done.CraftId) as CraftDef)) return;
                 if (netcode.IsHost)
                 {
                     // Conveyor repairs go through the host's craft queue and pay there.
@@ -254,6 +321,25 @@ namespace GK2Coop
             {
                 log.LogWarning("Craft end sync: could not apply a finished craft from " + sender + ": " + Plugin.Unwrap(ex).Message);
             }
+        }
+
+        private static void ApplyGrowth(Pending done, FastBufferReader reader, int length)
+        {
+            var world = MainGame.WorldData;
+            var previous = world?.GetWgoData(SGuid.Parse(done.WgoId));
+            if (previous == null || !IsRandomGrowth(GameBalance.GetCraftDefBase(done.CraftId) as CraftDef)) return;
+            var stage = previous.SpawnWGOComponent?.FindStageById(done.CraftId);
+            if (stage == null) return;
+            var payload = new byte[length];
+            reader.ReadBytesSafe(ref payload, length);
+            var result = CoopGameSerializer.Deserialize(typeof(WgoData), Gzip.Decompress(payload)) as WgoData;
+            if (result == null || result.UniqueId != previous.UniqueId || result.WorldId != previous.WorldId ||
+                result.Position != previous.Position || !stage.variations.Any(variation => variation.wgoPartId == result.id) ||
+                (previous.id == result.id && previous.CraftComponent.CurrentCraftElement?.CraftId == result.CraftComponent.CurrentCraftElement?.CraftId)) return;
+            result.PrepareForGame();
+            world.RemoveWgoDataFromGameScene(previous);
+            world.AddWgoData(result);
+            applied++;
         }
 
         private static void Apply(Pending done)

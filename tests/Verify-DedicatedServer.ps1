@@ -437,6 +437,8 @@ RelaxStartupGate = true
         Assert ((Probe Client 'server-operator|give-without-permission|SecondGuest|stick|4') -eq 'OP sent=True') 'The permission regression did not send a request.'
         Wait-For 10 'server rejection of the unauthorized grant' { (Probe Client 'server-operator|item-feedback') -match 'Could not give items' }
         Assert ((Get-Sticks Third) -eq $secondCount) 'A save-only operator gave items.'
+        Assert ((Probe Client 'server-operator|give-without-permission|SecondGuest|box_fabric|2') -eq 'OP sent=True') 'Could not test unauthorized nearby delivery.'
+        Wait-For 10 'server rejection of the unauthorized nearby grant' { (Probe Client 'server-operator|item-feedback') -match 'Could not give items' }
         Set-ClientPermissions 'GiveItems' 16
         Choose-OperatorButton 'Give items'
         Wait-For 10 'named recipients' {
@@ -477,6 +479,25 @@ RelaxStartupGate = true
         Wait-For 10 'duplicate medallion feedback' { (Probe Client 'server-operator|item-feedback') -match 'already has the Inquisitor' }
         Assert ((Probe Third 'medallion-state') -match 'count=1 claim=1') 'A repeat request duplicated the medallion.'
         Record 'PASS authorized medallion recovery and duplicate protection on the headless server'
+        Probe Third 'teleport-wgo|scene:Prison' | Out-Null
+        Wait-For 20 'recipient in a different scene from the operator' {
+            (Probe Third 'meeting-state') -match 'scene=Prison ' -and (Probe Client 'meeting-state') -match 'scene=RuinedTemple '
+        }
+        $spot = [regex]::Match((Probe Third 'meeting-state'), 'MEETING scene=(\S+) x=(\S+) y=(\S+) z=(\S+)')
+        Assert $spot.Success 'The recipient position is unavailable.'
+        $nearby = "audit-harvest|nearby-drops|$($spot.Groups[1].Value);$($spot.Groups[2].Value);$($spot.Groups[3].Value);$($spot.Groups[4].Value)"
+        $beforeCrates = @((Probe Third $nearby | ConvertFrom-Csv -Delimiter "`t") | Where-Object id -eq 'box_fabric').drop
+        Assert ((Probe Client 'server-operator|give-items|SecondGuest|box_fabric|2') -eq 'OP sent=True') 'Could not send the nearby grant.'
+        Wait-For 10 'nearby drop result' { (Probe Client 'server-operator|item-feedback') -match 'Items placed beside the player' }
+        Wait-For 10 'same two new crates in all copies' {
+            $dropIds = foreach ($peer in $slots) {
+                $newCrates = @((Probe $peer $nearby | ConvertFrom-Csv -Delimiter "`t") |
+                    Where-Object { $_.id -eq 'box_fabric' -and $_.count -eq 1 -and $_.size -eq 'Big' -and $_.drop -notin $beforeCrates })
+                if ($newCrates.Count -eq 2) { ($newCrates.drop | Sort-Object) -join ',' }
+            }
+            @($dropIds).Count -eq 3 -and @($dropIds | Select-Object -Unique).Count -eq 1
+        }
+        Record 'PASS the headless operator placed two separate Supply: Fabric crates beside the selected guest in another scene'
         Stop-Server
         Stop-Copies
         Start-Server
@@ -536,13 +557,13 @@ RelaxStartupGate = true
         Probe Client 'server-operator|force-option|BerryDays|5' | Out-Null
         Start-Sleep -Seconds 2
         Assert ((Probe Host 'world-option|BerryDays') -ne 'OPTION BerryDays=5') 'The server accepted a settings request from a save-only operator.'
-        Set-ClientPermissions 'All' 63
+        Set-ClientPermissions 'All' 127
         $second = & $launcher -Action GrantOperator -Operator SecondGuest -Permissions All -ConfigPath $config
         Wait-For 10 'second owner pairing command' { !(Test-Path -LiteralPath "$config.operator-command") }
         Set-Content -LiteralPath (Join-Path $evidence 'Third/pairing-test.txt') -Value $second.PairingCode
         Remove-Variable second
         Probe Third 'server-operator|pair' | Out-Null
-        Wait-For 15 'second operator receives identical full permissions' { (Probe Third 'server-operator|permissions') -eq 'OP permissions=63' }
+        Wait-For 15 'second operator receives identical full permissions' { (Probe Third 'server-operator|permissions') -eq 'OP permissions=127' }
         Record 'PASS save-only UI and host checks, live promotion, and matching access for a second operator'
     }
     Wait-For 10 'operator server administration UI' { (Probe Client 'world-ui|inspect') -match 'Operator access active.*Save world.*World settings.*Manage players' }
@@ -584,6 +605,14 @@ RelaxStartupGate = true
             @($slots | Where-Object { (Probe $_ 'inventory-rules|audit-multiplier|10|stick|120') -notmatch 'incorrect=0' }).Count -eq 0
         }
         Record 'PASS bulk stack limits reach the headless server and both guests while the pinned stick limit stays at 120'
+        Wait-For 8 'fixed stack amount typed by the operator' {
+            (Probe Client 'pause-coop|draft|100') -match 'draft entered'
+        }
+        Choose-OperatorButton 'Apply amount to all'
+        Wait-For 20 'operator fixed amount including the server pin' {
+            @($slots | Where-Object { (Probe $_ 'inventory-rules|audit-amount|100|stick|120') -notmatch 'incorrect=0' }).Count -eq 0
+        }
+        Record 'PASS the fixed limit reaches the headless server and both guests while the pinned stick limit stays at 120'
     }
     Choose-OperatorButton 'Back'
     Wait-For 10 'back to player settings' { (Probe Client 'world-ui|inspect') -match 'Inventory slots.*Item stack limits' }
@@ -664,7 +693,7 @@ RelaxStartupGate = true
         Stop-Copies
         $registry = "$config.operators"
         # SecondGuest keeps their original ID and credential in a pre-permission record.
-        $legacy = Get-Content -LiteralPath $registry | ForEach-Object { $_ -replace '(\|SecondGuest\|[^|]+)\|63$', '$1' }
+        $legacy = Get-Content -LiteralPath $registry | ForEach-Object { $_ -replace '(\|SecondGuest\|[^|]+)\|127$', '$1' }
         [IO.File]::WriteAllLines($registry, [string[]]$legacy)
         Start-Server
         Start-Guest Client

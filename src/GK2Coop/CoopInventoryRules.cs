@@ -173,18 +173,38 @@ namespace GK2Coop
             return updated != null && StoreStackRules(updated, lobby);
         }
 
+        internal static bool SetAllStacks(int amount, bool lobby)
+        {
+            var updated = SetAllStackRules(EditableRules(lobby), amount, lobby ? null : CoopDedicatedHost.PinnedItems);
+            return updated != null && StoreStackRules(updated, lobby);
+        }
+
         internal static Dictionary<string, int> MultiplyStackRules(Dictionary<string, int> current, int multiplier,
             ISet<string> pinned = null)
         {
-            if (!stackEnabled || current == null || multiplier < MinMultiplier || multiplier > MaxMultiplier) return null;
+            if (multiplier < MinMultiplier || multiplier > MaxMultiplier) return null;
+            return ReplaceStackRules(current, native => Math.Max(native, (int)Math.Min(MaxStack, (long)native * multiplier)), pinned);
+        }
+
+        internal static Dictionary<string, int> SetAllStackRules(Dictionary<string, int> current, int amount,
+            ISet<string> pinned = null)
+        {
+            if (amount < 1 || amount > MaxStack) return null;
+            return ReplaceStackRules(current, _ => amount, pinned);
+        }
+
+        private static Dictionary<string, int> ReplaceStackRules(Dictionary<string, int> current, Func<int, int> getLimit,
+            ISet<string> pinned)
+        {
+            if (!stackEnabled || current == null) return null;
             var updated = new Dictionary<string, int>(current, StringComparer.Ordinal);
             foreach (var entry in catalog)
             {
                 string id = entry.Key;
                 if (!CanEdit(id) || pinned?.Contains(id) == true) continue;
                 int native = entry.Value.native;
-                int limit = (int)Math.Min(MaxStack, (long)native * multiplier);
-                if (limit > native) updated[id] = limit;
+                int limit = getLimit(native);
+                if (limit != native) updated[id] = limit;
                 else updated.Remove(id);
             }
             return updated;

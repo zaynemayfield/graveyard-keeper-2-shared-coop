@@ -18,6 +18,8 @@ customization during a session; the others see the new look.
 - Every machine draws each remote body with that player's preset and colour palette. A new body,
   room change or replacement of its skin preset triggers a redraw. An unavailable renderer
   retries with increasing delays up to eight seconds between attempts.
+- A redraw uses the atlas name for a keeper sprite that has already been replaced by a
+  runtime copy. This keeps arms and the rest of the outfit visible on subsequent redraws.
 - A returning joiner's look is part of their [profile](player-profiles.md).
 
 ## Files
@@ -39,4 +41,6 @@ Regression run `rejoin` (Full). The rendered everyday action checks compare the 
 rendered palette, capture the acting keeper and the observer, and check both roles and guest to guest.
 The delayed three-player test verifies that a returning guest draws the other
 guest's latest hairstyle and color after copying the world again.
+The two-player arms check redraws both keepers with and without armor and verifies that
+the observers still see the correct arm sprites.
 [0.66.64 evidence](testing.md#everyday-animation-and-appearance).

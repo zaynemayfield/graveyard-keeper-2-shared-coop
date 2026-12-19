@@ -20,7 +20,7 @@ namespace GK2Coop
         /// Bumped whenever the wire format of any GK2Coop message changes. Two builds with
         /// different values must not play together, even if the plugin version happens to match.
         /// </summary>
-        internal const int ProtocolVersion = 108;
+        internal const int ProtocolVersion = 116;
 
         /// <summary>Tells a client that another client exists, so it can create a body for it.</summary>
         internal const string PeerMessage = "GK2Coop.Peer.v1";
@@ -260,6 +260,8 @@ namespace GK2Coop
             messaging.RegisterNamedMessageHandler(CoopFightSync.FightMessage, CoopFightSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopZombieSync.PresenceMessage, CoopZombieSync.ReceivePresence);
             messaging.RegisterNamedMessageHandler(CoopZombieSync.MotionMessage, CoopZombieSync.ReceiveMotion);
+            messaging.RegisterNamedMessageHandler(CoopZombieProgress.BuyMessage, CoopZombieProgress.ReceiveBuy);
+            messaging.RegisterNamedMessageHandler(CoopZombieProgress.ProgressMessage, CoopZombieProgress.ReceiveProgress);
             messaging.RegisterNamedMessageHandler(CoopWeatherSync.WeatherMessage, CoopWeatherSync.Receive);
             messaging.RegisterNamedMessageHandler(CoopSharedGems.GemsMessage, CoopSharedGems.Receive);
             messaging.RegisterNamedMessageHandler(CoopChat.ChatMessage, CoopChat.Receive);
@@ -354,6 +356,8 @@ namespace GK2Coop
                 messaging.UnregisterNamedMessageHandler(CoopFightSync.FightMessage);
                 messaging.UnregisterNamedMessageHandler(CoopZombieSync.PresenceMessage);
                 messaging.UnregisterNamedMessageHandler(CoopZombieSync.MotionMessage);
+                messaging.UnregisterNamedMessageHandler(CoopZombieProgress.BuyMessage);
+                messaging.UnregisterNamedMessageHandler(CoopZombieProgress.ProgressMessage);
                 messaging.UnregisterNamedMessageHandler(CoopWeatherSync.WeatherMessage);
                 messaging.UnregisterNamedMessageHandler(CoopSharedGems.GemsMessage);
                 messaging.UnregisterNamedMessageHandler(CoopChat.ChatMessage);

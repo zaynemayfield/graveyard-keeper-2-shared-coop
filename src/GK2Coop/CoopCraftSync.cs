@@ -55,7 +55,8 @@ namespace GK2Coop
             Start = 4,
             CollectAuto = 5,
             MixAlchemy = 6,
-            CollectWell = 7
+            CollectWell = 7,
+            StartQueuedAuto = 8
         }
 
         private sealed class Owner
@@ -125,6 +126,7 @@ namespace GK2Coop
                 harmony.Patch(AccessTools.Method(component, "AddToQueue"),
                     postfix: new HarmonyMethod(typeof(CoopCraftSync), nameof(ContributionQueued)));
                 Patch(harmony, AccessTools.Method(component, "TryStartCraft"), nameof(TryStartPrefix));
+                Patch(harmony, AccessTools.Method(component, nameof(CraftComponent.TryStartCurCraft)), nameof(StartQueuedAutoPrefix));
                 Patch(harmony, AccessTools.Method(typeof(UIAlchemyWindow), "OnStartMix"), nameof(MixAlchemyPrefix));
                 Patch(harmony, AccessTools.Method(component, "RemoveFromQueue"), nameof(RemoveFromQueuePrefix));
                 harmony.Patch(AccessTools.Method(component, "Cancel"),
@@ -394,10 +396,18 @@ namespace GK2Coop
                 !owners.TryGetValue(craftElement, out Owner owner) || __instance.CraftableObject.CraftableAttachedWorker is ZombieWgoData)
                 return true;
 
+            // Unstarted work has yet to take ingredients. Let the current worker take it over.
+            if (!NetworkManager.Singleton.ConnectedClientsIds.Contains(owner.ClientId)) return true;
+
             var player = CoopDropSync.ResolvePlayerDataFor(owner.ClientId) as PlayerData;
+            if (player == null)
+            {
+                __result = CraftStatus.Other;
+                return false;
+            }
             if (CoopPlayerContext.IsActive)
             {
-                if (player != null && ReferenceEquals(MainGame.PlayerData, player))
+                if (ReferenceEquals(MainGame.PlayerData, player))
                 {
                     multiInventory = null; // The caller may have built its bag list for a different player.
                     return true;
@@ -422,6 +432,23 @@ namespace GK2Coop
             if (canStart) SendRequest(Op.Start, wgo, craftElement.CraftId, craftElement.Count, false, -1, CraftSubject((WgoData)wgo, craftElement));
             return false;
         }
+
+        private static bool StartQueuedAutoPrefix(CraftComponent __instance, bool forceStart, IWorker starter)
+        {
+            // F starts a queued timed job through TryStartCurCraft. The normal client-side
+            // simulation guard stops TryContinueFromQueue, so this action needs its own request.
+            if (!forceStart || starter != null || !NeedsTimedStart(__instance) ||
+                !JoinerMustForward(__instance, out object wgo)) return true;
+            var craft = __instance.CurrentCraftElement;
+            SendRequest(Op.StartQueuedAuto, wgo, craft.CraftId, craft.Count, false,
+                QueueIndex(__instance, craft), CraftSubject((WgoData)wgo, craft));
+            return false;
+        }
+
+        private static bool NeedsTimedStart(CraftComponent component) =>
+            component?.CraftableObject is WgoData wgo && wgo.Definition.isAutoCrafter &&
+            wgo.Definition.conveyorType != ConveyorElementType.Workbench &&
+            !component.IsDestroyingCraftActive && component.NeedsZombieOperatorToStartCraft;
 
         private static bool AddToQueuePrefix(CraftComponent __instance, CraftElementBase craftElement, bool addToQueueTop, int queueIdx,
             ref CraftElementBase __result)
@@ -710,7 +737,8 @@ namespace GK2Coop
             NetworkManager netcode = NetworkManager.Singleton;
             // The host takes ingredients from its copy of this player; make that copy current first.
             // Same delivery channel, so the upload arrives before the request.
-            if (op == Op.Add || op == Op.Start || op == Op.MixAlchemy || (op == Op.Work && Time.unscaledTime >= nextWorkUpload))
+            if (op == Op.Add || op == Op.Start || op == Op.StartQueuedAuto || op == Op.MixAlchemy ||
+                (op == Op.Work && Time.unscaledTime >= nextWorkUpload))
             {
                 CoopPlayerProfiles.UploadNow("craft request");
                 nextWorkUpload = Time.unscaledTime + 5f;
@@ -1133,6 +1161,13 @@ namespace GK2Coop
                             }
                         });
                         break;
+                    case Op.StartQueuedAuto:
+                        var queued = component.CurrentCraftElement;
+                        if (!NeedsTimedStart(component) || !CanReach(sender, wgo) ||
+                            queued.CraftId != craftId || queued.Count != count ||
+                            QueueIndex(component, queued) != queueIdx || CraftSubject(wgo, queued) != itemText.ToString() ||
+                            !StartQueuedAuto(netcode, wgo, queued, sender)) return;
+                        break;
                     case Op.Cancel:
                         if (CoopDiagnostics.GetMember(component, "CurrentCraftElement") != null)
                         {
@@ -1151,6 +1186,36 @@ namespace GK2Coop
             {
                 log.LogWarning("Craft sync: could not apply a craft request from client " + sender + ": " + Plugin.Unwrap(ex).Message);
             }
+        }
+
+        private static bool StartQueuedAuto(NetworkManager net, WgoData station, CraftElementBase queued, ulong starter)
+        {
+            // The recipe already has an owner. Starting it from another player's screen
+            // must use the same supplies as starting it from the orderer's screen.
+            ulong payer = owners.TryGetValue(queued, out Owner owner) ? owner.ClientId : net.LocalClientId;
+            if (owner != null && !net.ConnectedClientsIds.Contains(payer)) payer = starter;
+            var craft = station.CraftComponent;
+            bool started = false;
+            void Start()
+            {
+                var worker = MainGame.PlayerController;
+                if (worker == null || (station.Worker != null && !ReferenceEquals(station.Worker, worker))) return;
+                bool temporaryWorker = station.Worker == null;
+                if (temporaryWorker && !station.TrySetWorker(worker)) return;
+                try
+                {
+                    if (craft.CurrentCraftElement != queued || craft.GetStartCraftStatusFor(null) != CraftStatus.OK) return;
+                    craft.TryStartCurCraft(forceStart: true);
+                    started = craft.CurrentCraftElement?.IsStarted == true;
+                }
+                finally
+                {
+                    if (temporaryWorker) station.ClearWorker();
+                }
+            }
+            if (payer == net.LocalClientId) Start();
+            else RunAsClient(payer, station, "start queued timed craft", false, Start);
+            return started;
         }
 
         private static CraftElementBase AutopsyElement(WgoData table, string recipeId, string subject)
@@ -1265,6 +1330,14 @@ namespace GK2Coop
         private static void StartPrefix(object craftElement)
         {
             startingOwner = craftElement != null && owners.TryGetValue(craftElement, out Owner owner) ? owner : null;
+            var net = NetworkManager.Singleton;
+            if (startingOwner != null && net?.IsHost == true && !net.ConnectedClientsIds.Contains(startingOwner.ClientId))
+            {
+                // This batch belongs to the player starting it. Route their inventory debit through the normal receipt path.
+                startingOwner = CoopPlayerContext.IsActive && CoopHud.TryResolveClientId(MainGame.PlayerData, out ulong starter)
+                    ? new Owner { ClientId = starter }
+                    : null;
+            }
             if (startingOwner != null && ingredientLogsLeft > 0)
             {
                 log.LogInfo("Craft sync: starting a craft ordered by client " + startingOwner.ClientId + ".");

@@ -1,7 +1,9 @@
 using System;
 using System.Reflection;
 using BepInEx.Logging;
+using HarmonyLib;
 using Unity.Netcode;
+using Unity.Netcode.Transports.UTP;
 using UnityEngine;
 
 namespace GK2Coop
@@ -30,6 +32,7 @@ namespace GK2Coop
     internal static class CoopTransportGuard
     {
         private const float RebindDelaySeconds = 1f;
+        private const int CoopPacketQueueSize = 4096;
 
         private static ManualLogSource log;
         private static int lastRemoteCount = -1;
@@ -44,6 +47,26 @@ namespace GK2Coop
         internal static void Init(ManualLogSource source)
         {
             log = source;
+        }
+
+        internal static void Install(Harmony harmony)
+        {
+            try
+            {
+                var prefix = new HarmonyMethod(typeof(CoopTransportGuard), nameof(ProvidePacketHeadroom));
+                harmony.Patch(AccessTools.DeclaredMethod(typeof(UnityTransport), nameof(UnityTransport.StartServer)), prefix: prefix);
+                harmony.Patch(AccessTools.DeclaredMethod(typeof(UnityTransport), nameof(UnityTransport.StartClient)), prefix: prefix);
+            }
+            catch (Exception ex) { log.LogWarning("Could not configure UDP packet queues: " + Plugin.Unwrap(ex).Message); }
+        }
+
+        private static void ProvidePacketHeadroom(UnityTransport __instance)
+        {
+            // Several peers can receive their world updates in the same frame after sleep or a join.
+            if (__instance.MaxPacketQueueSize >= CoopPacketQueueSize) return;
+            int previous = __instance.MaxPacketQueueSize;
+            __instance.MaxPacketQueueSize = CoopPacketQueueSize;
+            log.LogInfo($"Transport: raised the UDP packet queue from {previous} to {CoopPacketQueueSize} before opening the connection.");
         }
 
         internal static void Tick()

@@ -126,7 +126,7 @@ namespace GK2Coop
                     prefix: new HarmonyMethod(typeof(CoopBattleRallies), nameof(CoopBattleRallies.DetachReplicatedBanner)),
                     postfix: new HarmonyMethod(typeof(CoopPartyCombat), nameof(StopPostfix)));
                 harmony.Patch(AccessTools.Method(typeof(FightingGameController), "Update"), prefix: new HarmonyMethod(typeof(CoopPartyCombat), nameof(UpdatePrefix)));
-                harmony.Patch(AccessTools.Method(typeof(FightingLevel), "SpawnAllies"), prefix: new HarmonyMethod(typeof(CoopPartyCombat), nameof(HostSimulationPrefix)));
+                harmony.Patch(AccessTools.Method(typeof(FightingLevel), "SpawnAllies"), prefix: new HarmonyMethod(typeof(CoopPartyCombat), nameof(SpawnAlliesPrefix)));
                 harmony.Patch(AccessTools.Method(typeof(FightingAgent), "CustomUpdate"), prefix: new HarmonyMethod(typeof(CoopPartyCombat), nameof(HostSimulationPrefix)));
                 harmony.Patch(AccessTools.Method(typeof(FightingGameController), nameof(FightingGameController.FinishAsWon)),
                     prefix: new HarmonyMethod(typeof(CoopPartyCombat), nameof(HostSimulationPrefix)));
@@ -242,6 +242,28 @@ namespace GK2Coop
             waitingForPlay = true;
         }
         private static bool HostSimulationPrefix() => !Guest;
+
+        private static bool SpawnAlliesPrefix(FightingLevel __instance)
+        {
+            if (Guest) return false;
+            if (!Session || !NetworkManager.Singleton.IsHost) return true;
+
+            var military = MainGame.Instance.GameSave.militaryBaseData;
+            var roster = military.fighterContainersSelectedForFight;
+            var definition = GameBalance.Me.GetDataOrNull<FightDef>(__instance.id);
+            // A scripted start can reach deployment with no planner selection. For regular
+            // battles with a defence requirement, a paid squad must occupy its reserved slot.
+            if (military.IsMercenaryPayed && roster.Count == 0 &&
+                definition is { defencePowerLock: > 0, squads: > 0 } && __instance.AlliesSpawns.Count > 0 &&
+                !SGuid.IsNullOrEmpty(military.MercenaryContainerId) &&
+                MainGame.WorldData.GetWgoData(military.MercenaryContainerId) != null)
+                roster.Add(military.MercenaryContainerId);
+
+            if (CoopDiagnostics.Detailed)
+                log.LogInfo($"Party combat: deploying {roster.Count} squad(s) for {__instance.id}; mercenary contract paid={military.IsMercenaryPayed}.");
+            return true;
+        }
+
         // The native cleanup can still hold a banner controller after its replicated
         // view has been destroyed. Let the rest of arena cleanup run in that case.
         private static bool FlagTogglePrefix(AgentsGroupFlagController __instance) => !Session || __instance != null;

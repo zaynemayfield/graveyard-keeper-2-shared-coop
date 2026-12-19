@@ -34,8 +34,15 @@ otherwise. Bump the protocol whenever any `GK2Coop.*` message changes what it ca
 The Shared Co-op fork publishes its experimental ZIP with
 `scripts\Build-SharedPackage.ps1`. It builds Release and writes
 `dist\GK2SharedCoop-<version>-experimental.zip`. The archive contains the mod
-DLL, notices, version metadata, credits, changelog, installation guide, and optional Epic overlay helper. The
-destination game needs BepInEx 5. Keep the host and guests on the same build.
+DLL, notices, version metadata, credits, changelog, installation guide, Windows
+server launcher, sample server config, server guide and optional Epic overlay helper.
+The packaged Markdown links to the matching GitHub tag for source and feature guides.
+The destination game needs BepInEx 5. Keep the host, dedicated server and guests on the same build.
+
+Before publishing, run both offline checks in [Testing](testing.md), regenerate the
+guides, and check the version, protocol, feature notes and upgrade steps in the
+README, changelog, install guide, session page and server guide. Attach the same
+verified ZIP to both releases and include its SHA-256 checksum on GitHub.
 
 ### Inherited packaging and Workshop tooling
 

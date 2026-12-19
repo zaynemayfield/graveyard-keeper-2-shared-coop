@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using BepInEx.Logging;
 using HarmonyLib;
@@ -12,13 +13,30 @@ namespace GK2Coop
     /// <summary>Current pose and logical scene travel together, including when a player is idle.</summary>
     internal static class CoopSceneSync
     {
-        internal const string SceneMessage = "GK2Coop.PlayerState.v7";
+        internal const string SceneMessage = "GK2Coop.PlayerState.v8";
         private const float SendInterval = 0.08f;
         private const float IdleInterval = 1f;
         private const float SnapDistanceSquared = 16f;
         private const int MaxCarrySlots = 16;
         private const int MaxCarryBytes = 509;
         private const char CarrySeparator = ';';
+        private const char ZombieSkinSeparator = ':';
+        private const string ZombieItemId = "body_zombie";
+        private const string CorpseItemId = "body_corpse";
+
+        // These items only go to the remote renderers. The corpse definition gives the
+        // native renderer a valid fallback if the zombie hook or skin is unavailable.
+        private sealed class ZombieCarryVisual : Item
+        {
+            internal readonly string Head;
+            internal readonly string Palette;
+
+            internal ZombieCarryVisual(int head, string palette) : base(CorpseItemId, 1)
+            {
+                Head = head.ToString("D4", CultureInfo.InvariantCulture);
+                Palette = palette;
+            }
+        }
 
         private struct Pose
         {
@@ -100,7 +118,34 @@ namespace GK2Coop
             {
                 log.LogWarning("Remote work animations unavailable: " + Plugin.Unwrap(ex).Message);
             }
+            try
+            {
+                harmony.Patch(AccessTools.Method(typeof(AnimationComponentBase), "ApplyOverheadItemToView"),
+                    prefix: new HarmonyMethod(typeof(CoopSceneSync), nameof(DrawZombieCarry)));
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning("Remote zombie carry appearance unavailable: " + Plugin.Unwrap(ex).Message);
+            }
             CoopPlayerActions.Install(harmony, log);
+        }
+
+        private static bool DrawZombieCarry(DropViewAtomMesh view, Item item)
+        {
+            if (view == null || !(item is ZombieCarryVisual zombie)) return true;
+            Texture2D palette = null;
+            if (!string.IsNullOrEmpty(zombie.Palette))
+            {
+                try
+                {
+                    palette = ZombieCustomizationConfig.GetHeadTextureByName(
+                        ZombieSkinHelper.ZOMBIE_WORKER_DATA_ID, zombie.Palette);
+                }
+                catch (KeyNotFoundException) { }
+            }
+            view.isOverhead = true;
+            view.ActivateZombie(zombie.Head, palette);
+            return view.MeshElement == null || !view.MeshElement.gameObject.activeSelf;
         }
 
         // The game's callback looks up MainGame.PlayerController even on someone else's body.
@@ -397,30 +442,54 @@ namespace GK2Coop
 
         private static string PackCarriedItems(PlayerData data)
         {
-            if (data.OverheadCount <= 1) return data.overheadItem?.id ?? string.Empty;
+            if (data.OverheadCount == 0) return string.Empty;
+            if (data.OverheadCount == 1) return PackCarriedItem(data.overheadItem);
             var items = new StringBuilder();
             int bytes = 0, count = 0;
             foreach (var item in data.OverheadItems)
             {
                 if (item == null || item.IsEmpty) continue;
-                int length = Encoding.UTF8.GetByteCount(item.id) + (count > 0 ? 1 : 0);
+                string entry = PackCarriedItem(item);
+                int length = Encoding.UTF8.GetByteCount(entry) + (count > 0 ? 1 : 0);
                 if (count >= MaxCarrySlots || bytes + length > MaxCarryBytes) break;
                 if (count > 0) items.Append(CarrySeparator);
-                items.Append(item.id);
+                items.Append(entry);
                 bytes += length;
                 count++;
             }
             return items.ToString();
         }
 
+        private static string PackCarriedItem(Item item)
+        {
+            if (item == null || item.IsEmpty) return string.Empty;
+            if (item.id == ZombieItemId && MainGame.ZombieSystemData?.GetZombie(item.UniqueId) is ZombieWgoData zombie)
+            {
+                int head = zombie.GetGameResInt("zombie_head_id");
+                string palette = zombie.GameResStr.Get("zombie_head_lut") ?? string.Empty;
+                if (head > 0 && head <= 9999 && palette.Length <= 64 &&
+                    palette.IndexOf(CarrySeparator) < 0 && palette.IndexOf(ZombieSkinSeparator) < 0)
+                    return item.id + ZombieSkinSeparator + head.ToString(CultureInfo.InvariantCulture) + ZombieSkinSeparator + palette;
+            }
+            return item.id;
+        }
+
+        private static bool TryParseZombieCarry(string entry, out int head, out string palette)
+        {
+            var fields = entry.Split(ZombieSkinSeparator);
+            head = 0;
+            palette = fields.Length == 3 ? fields[2] : string.Empty;
+            return fields.Length == 3 && fields[0] == ZombieItemId && palette.Length <= 64 &&
+                int.TryParse(fields[1], NumberStyles.None, CultureInfo.InvariantCulture, out head) && head > 0 && head <= 9999;
+        }
+
         private static bool ValidCarriedItems(string packed)
         {
             if (packed.Length == 0) return true;
-            if (packed.IndexOf(CarrySeparator) < 0) return CoopDropSync.IsOverheadItem(packed);
             var items = packed.Split(CarrySeparator);
             if (items.Length > MaxCarrySlots) return false;
             foreach (string item in items)
-                if (!CoopDropSync.IsOverheadItem(item)) return false;
+                if (!CoopDropSync.IsOverheadItem(item) && !TryParseZombieCarry(item, out _, out _)) return false;
             return true;
         }
 
@@ -503,7 +572,13 @@ namespace GK2Coop
                     if (carrying)
                     {
                         var items = new List<Item>();
-                        foreach (string id in pose.CarriedItems.Split(CarrySeparator)) items.Add(new Item(id, 1));
+                        foreach (string entry in pose.CarriedItems.Split(CarrySeparator))
+                        {
+                            if (TryParseZombieCarry(entry, out int head, out string palette))
+                                items.Add(new ZombieCarryVisual(head, palette));
+                            else
+                                items.Add(new Item(entry == ZombieItemId ? CorpseItemId : entry, 1));
+                        }
                         controller.SetOverheadItems(items);
                     }
                     else controller.RemoveOverheadItem();

@@ -45,7 +45,7 @@ Check (Wait-ForRule 5 { (Probe 0 'world-ui|inspect') -match ([regex]::Escape("<$
 Probe 0 "shot|$evidence\stack-editor.png" | Out-Null
 Check ((Probe 0 "world-ui|choose|$button") -match 'chose') 'The same item button closes its inline editor'
 Check (Wait-ForRule 5 { (Probe 0 'world-ui|inspect') -notmatch '<Apply>' }) 'The item editor collapses without leaving the list'
-Check ((Probe 1 'world-ui|inspect') -notmatch 'Stack multiplier|Apply to all') 'Guests see the stack catalog without bulk edit controls'
+Check ((Probe 1 'world-ui|inspect') -notmatch 'Stack multiplier|Apply to all|Fixed stack limit|Apply amount to all') 'Guests see the stack catalog without bulk edit controls'
 Check ((Probe 0 'inventory-rules|multiplier-cap') -match 'STACK-CAP 9999') 'A stack that would exceed the bulk cap stops at 9999'
 Check (Select-InventoryControl 0 '2×  v' '<10×>') 'The multiplier dropdown opens'
 Check (Wait-ForRule 5 {
@@ -77,6 +77,23 @@ foreach ($peer in 0,1) {
 }
 Probe 0 'world-option-reload' | Out-Null
 Check ((Probe 0 'inventory-rules|audit-multiplier|3') -match 'incorrect=0') 'The complete 3x edit is saved for the world'
+
+Check (Wait-ForRule 5 {
+    (Probe 0 'pause-coop|draft|10000') -match 'draft entered'
+}) 'The host can type a fixed stack amount'
+Probe 0 'world-ui|choose|Apply amount to all' | Out-Null
+Check ((Probe 0 'inventory-rules|audit-multiplier|3') -match 'incorrect=0') 'An amount over 9999 does not change stack limits'
+Probe 0 'pause-coop|draft|100' | Out-Null
+Check (Wait-ForRule 5 { (Probe 0 'world-ui|inspect') -match 'Fixed stack limit.*\{100\}.*<Apply amount to all>' }) 'The editor displays the typed amount beside Apply amount to all'
+Probe 0 "screenshot|$evidence\stack-amount.png" | Out-Null
+Check (Wait-ForRule 12 {
+    if ((Probe 0 'inventory-rules|audit-amount|100') -match 'incorrect=0') { return $true }
+    Probe 0 'world-ui|choose|Apply amount to all' | Out-Null
+    return $false
+}) 'The host can apply a fixed stack amount of 100'
+Check (Wait-ForRule 12 { (Probe 1 'inventory-rules|audit-amount|100') -match 'incorrect=0' }) 'All editable items match across both peers, including items outside the search'
+Probe 0 'world-option-reload' | Out-Null
+Check ((Probe 0 'inventory-rules|audit-amount|100') -match 'incorrect=0') 'The fixed amount is saved for the world'
 foreach ($peer in 0,1) { Probe $peer 'world-ui|close' | Out-Null }
 
 Check ((Probe 1 'inventory-rules|stack|1h_stone|99') -match 'set=False') 'The guest cannot set a stack limit'

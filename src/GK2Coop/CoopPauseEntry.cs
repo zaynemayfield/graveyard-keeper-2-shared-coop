@@ -15,7 +15,7 @@ namespace GK2Coop
     /// </summary>
     internal static class CoopPauseEntry
     {
-        private enum Page { Root, Messages, Party, World, WorldSettings, SaveQuit, Appearance, Help, ControlHelp, Recovery, Tests, Server, ServerPlayers, Kick, Crew, ServerStop, ServerItems, ServerStory, RecoverGate, RecoverQuest, StoryMarkers, Contributions, Cutscenes }
+        private enum Page { Root, Messages, Party, World, WorldSettings, SaveQuit, Appearance, Help, ControlHelp, Recovery, Tests, Server, ServerPlayers, Kick, Crew, ServerStop, ServerItems, ServerStory, RecoverGate, RecoverQuest, StoryMarkers, Contributions, Cutscenes, ZombiePoints }
 
         private static ManualLogSource log;
         private static GameObject entry;
@@ -24,6 +24,7 @@ namespace GK2Coop
         private static bool open;
         private static Page page;
         private static Page worldSettingsParent;
+        private static Page itemPickerParent;
         private static string messageDraft = string.Empty;
         private static string pairingDraft = string.Empty;
         private static bool pairingFormatError;
@@ -41,9 +42,9 @@ namespace GK2Coop
         internal static bool IsOpen => open;
         internal static bool ShowingServerAdministration => open && (page == Page.Server || page == Page.ServerStop ||
             page == Page.ServerItems || page == Page.ServerStory || page == Page.RecoverGate || page == Page.RecoverQuest ||
-            page == Page.StoryMarkers);
+            page == Page.StoryMarkers || page == Page.ZombiePoints);
         internal static bool TypingMessage => open && (page == Page.Messages || page == Page.Server || page == Page.ServerItems ||
-            page == Page.RecoverQuest) && panel.InputHasFocus;
+            page == Page.RecoverQuest || page == Page.ZombiePoints) && panel.InputHasFocus;
 
         /// <summary>From the plugin's Update.</summary>
         internal static void Update(bool inSession)
@@ -180,6 +181,7 @@ namespace GK2Coop
                 case Page.ServerStop: return L.T("Save and stop server");
                 case Page.ServerPlayers: return L.T("Manage players");
                 case Page.ServerItems: return L.T("Give items");
+                case Page.ZombiePoints: return L.T("Grant zombie points");
                 case Page.ServerStory: return L.T("Story recovery");
                 case Page.RecoverGate: return L.T("Recover town gate");
                 case Page.RecoverQuest: return L.T("Advance quest step");
@@ -205,8 +207,13 @@ namespace GK2Coop
                 pairingFormatError = false;
             }
             if (next != Page.Kick) kickTarget = null;
-            if (next == Page.ServerItems) CoopOperatorItemsMenu.Open();
+            if (next == Page.ServerItems && page != Page.ServerItems)
+            {
+                itemPickerParent = page;
+                CoopOperatorItemsMenu.Open();
+            }
             if (next == Page.Contributions) CoopContributionStats.Open();
+            if (next == Page.ZombiePoints && page != Page.ZombiePoints) CoopZombiePointsMenu.Open();
             if (next == Page.RecoverQuest) CoopQuestRecoveryMenu.Open();
             if (next == Page.WorldSettings && page != Page.WorldSettings) worldSettingsParent = page;
             page = next;
@@ -221,7 +228,8 @@ namespace GK2Coop
                 case Page.Contributions: return Page.Crew;
                 case Page.SaveQuit: return Page.World;
                 case Page.ServerPlayers: return Page.Server;
-                case Page.ServerItems:
+                case Page.ServerItems: return itemPickerParent;
+                case Page.ZombiePoints: return CoopServerOperators.CanUseHostTools ? Page.World : Page.Server;
                 case Page.ServerStory: return CoopServerOperators.CanUseHostTools ? Page.World : Page.Server;
                 case Page.RecoverGate: return Page.ServerStory;
                 case Page.RecoverQuest: return Page.ServerStory;
@@ -246,7 +254,7 @@ namespace GK2Coop
             bool compactSettings = settings && GameUi.Layer.rect.width < 485f;
             bool serverPage = current == Page.Server || current == Page.ServerPlayers || current == Page.Kick ||
                 current == Page.ServerStop || current == Page.ServerItems || current == Page.ServerStory || current == Page.RecoverGate ||
-                current == Page.RecoverQuest || current == Page.StoryMarkers;
+                current == Page.RecoverQuest || current == Page.StoryMarkers || current == Page.ZombiePoints;
             float maxWidth = current == Page.Contributions ? 440f : serverPage ? 420f : current == Page.Messages || current == Page.Recovery ? 410f :
                 current == Page.Root ? 250f : 300f;
             bool began = settings
@@ -298,6 +306,9 @@ namespace GK2Coop
                     break;
                 case Page.ServerItems:
                     CoopOperatorItemsMenu.Draw(panel);
+                    break;
+                case Page.ZombiePoints:
+                    CoopZombiePointsMenu.Draw(panel);
                     break;
                 case Page.ServerStory:
                     DrawServerStory();
@@ -361,16 +372,18 @@ namespace GK2Coop
                 current != Page.Server && current != Page.Kick && current != Page.ServerStop)
                 back = panel.Button(L.T("Back"));
             panel.End();
-            bool close = panel.CloseClicked();
             bool controllerBack = panel.BackPressed();
-            if (close || !open || current == Page.Root && controllerBack)
+            if (panel.CloseClicked() || !open || current == Page.Root && controllerBack)
             {
                 open = false;
+                panel.Hide();
                 OpenPage(Page.Root);
             }
             else if (back || controllerBack && (!settings || !CoopWorldSettingsMenu.CloseStackLimits(worldSettingsUi)))
             {
-                if (current != Page.Contributions || !CoopContributionStats.CloseDetail()) OpenPage(ParentPage(current));
+                if (current == Page.ServerItems && CoopOperatorItemsMenu.Back()) panel.ResetNavigation();
+                else if (current == Page.ZombiePoints && CoopZombiePointsMenu.Back()) panel.ResetNavigation();
+                else if (current != Page.Contributions || !CoopContributionStats.CloseDetail()) OpenPage(ParentPage(current));
             }
         }
 
@@ -459,6 +472,7 @@ namespace GK2Coop
                 if (CoopServerOperators.CanManagePlayers && panel.Button(L.T("Manage players"))) OpenPage(Page.ServerPlayers);
                 if (compact) panel.EndRow();
                 if (CoopServerOperators.CanGiveItems && panel.Button(L.T("Give items"))) OpenPage(Page.ServerItems);
+                if (CoopServerOperators.CanGrantZombiePoints && panel.Button(L.T("Grant zombie points"))) OpenPage(Page.ZombiePoints);
                 if (CoopServerOperators.CanRecoverStory && panel.Button(L.T("Story recovery"))) OpenPage(Page.ServerStory);
                 if (CoopServerOperators.CanStop)
                 {
@@ -609,6 +623,7 @@ namespace GK2Coop
             if (CoopServerOperators.CanUseHostTools)
             {
                 if (panel.Button(L.T("Give items"))) OpenPage(Page.ServerItems);
+                if (CoopServerOperators.CanGrantZombiePoints && panel.Button(L.T("Grant zombie points"))) OpenPage(Page.ZombiePoints);
                 if (panel.Button(L.T("Story recovery"))) OpenPage(Page.ServerStory);
             }
         }

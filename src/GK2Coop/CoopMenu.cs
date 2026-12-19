@@ -119,6 +119,7 @@ namespace GK2Coop
         private static string entryLanguage;
         private static bool entryClicked;
         private static bool reportedGameUi;
+        private static string dismissedNotice;
         private static Page shownPage = Page.Closed;
 
         /// <summary>
@@ -185,19 +186,20 @@ namespace GK2Coop
             {
                 gameUi.Panel.Hide();
                 HideMenuShade();
-                bool noticeWanted = !string.IsNullOrEmpty(CoopWorkshopUpdater.Notice);
+                string notice = CoopWorkshopUpdater.Notice;
+                bool noticeWanted = !string.IsNullOrEmpty(notice) && notice != dismissedNotice;
                 if (!entryShown || noticeWanted)
                 {
                     // Without the main menu's list (a changed menu), this small window opens it.
                     if (noticePanel.Begin(L.T("Co-op"), new Vector2(12f, 32f), 220f))
                     {
-                        if (noticeWanted) noticePanel.Label(CoopWorkshopUpdater.Notice, GameUi.TextKind.Notice);
+                        if (noticeWanted) noticePanel.Label(notice, GameUi.TextKind.Notice);
                         if (!entryShown && noticePanel.Button(CurrentModeLabel()))
                         {
                             OpenChooser();
                         }
                         noticePanel.End();
-                        noticePanel.CloseClicked();
+                        if (noticePanel.CloseClicked()) dismissedNotice = notice;
                     }
                 }
                 else
@@ -227,6 +229,9 @@ namespace GK2Coop
             if (gameUi.Panel.CloseClicked())
             {
                 page = Page.Closed;
+                gameUi.Panel.Hide();
+                HideMenuShade();
+                return;
             }
             if (gameUi.Panel.BackPressed() && (page != Page.WorldSettings || !CoopWorldSettingsMenu.CloseStackLimits(gameUi)))
             {
@@ -538,6 +543,11 @@ namespace GK2Coop
             float height = Mathf.Min(drawingPage == Page.Root ? 230f : 620f, screenHeight - 24f);
             var area = new Rect((screenWidth - width) * 0.5f, (screenHeight - height) * 0.5f, width, height);
             GUI.Box(area, GUIContent.none, panelStyle);
+            if (GUI.Button(new Rect(area.xMax - 40f, area.y + 8f, 32f, 30f), "X"))
+            {
+                page = Page.Closed;
+                return;
+            }
             imgui.ContentWidth = area.width - 28f;
             GUILayout.BeginArea(new Rect(area.x + 14f, area.y + 12f, area.width - 28f, area.height - 24f));
             GUILayout.Label(MenuHeading(drawingPage), titleStyle);

@@ -15,10 +15,17 @@ either participant is in a scene, a fight or sleep. Denied requests show an in-g
 Right-click inventory items to give a chosen quantity to a nearby player; quest/protected
 items stay with their owner. Transfer notices and these controls follow the game language.
 
+To clear out spare rusty equipment, right-click it in your backpack and choose **Destroy**.
+The action is available when your backpack or tool belt holds another piece of the same kind.
+
 The Co-op menu on the main menu, the status panel and name tags in the game, a Co-op entry in
 the pause menu, full controller support, and every text in the game's eleven languages.
 
 ## Co-op menu
+
+Click the **X** in the top-right corner of a co-op window to close it from any page.
+Use **Back** to move up one level in a submenu. The connection window's **X** cancels
+the join while **Cancel** is available.
 
 [CoopMenu.cs](../src/GK2Coop/CoopMenu.cs). The main menu's **Co-op** button opens a centered window
 that spans 75% of the view. **Host a game** and **Join a game** stay visible side by side at the top
@@ -84,6 +91,13 @@ placeholders. Developer-only screens (F8, test tools) stay English.
 (F6), `ShowNameTags` (true), `NameTagKey` (F7), `InviteKey` (F10), `ChangeLookKey` (F11),
 `ChatKey` (T), `OverlayKey` (F8, [diagnostics](diagnostics.md)); `[Coop] RecentAddresses`.
 
+**F2** holds the work input for the job you're facing. Face a station with a manual recipe
+queued, or an eligible harvest target, then tap **F2**. Tap it again to release, or move
+away. Repeatable deposits such as sand and clay keep working through each refill.
+The hold releases when a job runs out of work, a menu or scene takes control, or the game
+loses focus. To change the shortcut, set `[UI] WorkHoldKey` in the mod config to an unused
+key. Set it to `None` to disable it.
+
 **Control Help** defaults to off (`[UI] ControlHelp`). Turn it on in **Pause → Co-op → Help & Recovery**
 to see brief hints for blocked movement, interaction, and work. Choose **Open Control Help** or press
 **F5** during play to inspect the current input lock. Use the displayed recovery action or press
@@ -93,3 +107,6 @@ F5 again when recovery is available. F9 includes the last detected reason.
 
 Regression runs `menu`, `plain`, `nav`, `pause`, `prompt`, `tabs`, `tagtrace`, `world` (HUD
 look); `surveys` (every language, resolutions).
+
+`tests/Verify-Reliability.ps1 -PlayerCount 2 -WorkHoldOnly` checks repeated crafting as host
+and guest, repeatable sand and clay work, shared progress, item delivery, and cancellation by toggling off or moving.

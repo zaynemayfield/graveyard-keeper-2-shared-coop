@@ -1,6 +1,8 @@
 # Windows headless server preview
 
-Use Windows x64, a local installation of Graveyard Keeper 2 1.012.7, BepInEx 5, and Shared Co-op 0.66.155. Install the same game and mod version on the server and every guest. The server runs the retail game with Unity's null graphics device and keeps the native world simulation, save system, and co-op transport.
+Use Windows x64, a local installation of Graveyard Keeper 2 1.012.7, BepInEx 5, and Shared Co-op 0.66.189 (protocol 116). Install the same game and mod version on the server and every guest. The server runs the retail game with Unity's null graphics device and keeps the native world simulation, save system, and co-op transport.
+
+To update, use **Save and stop server** and wait for shutdown. Back up the server world, guest profiles, world rules and operator registry. Extract the release into the game folder and keep your customized `GK2Server.cfg`. Restart the server before guests reconnect. To let an existing operator grant points, enable **Grant zombie points** in that operator's permissions.
 
 ## Start from the main menu
 
@@ -94,10 +96,11 @@ online, when the world last saved, and which actions are available.
 | `WorldSettings` | **World settings** changes live, unpinned rules for everyone. |
 | `ManagePlayers` | **Manage players** disconnects a selected guest after confirmation. That player can rejoin. |
 | `StopServer` | **Save and stop server** confirms shutdown, waits for a successful save, and disconnects everyone. The final save is part of shutdown. |
-| `GiveItems` | **Give items** puts items directly in a connected player's backpack. |
+| `GiveItems` | **Give items** delivers backpack items or places large items beside a connected player. |
+| `GrantZombiePoints` | **Grant zombie points** grants red, green, and blue points to a selected zombie. |
 | `StoryRecovery` | **Story recovery** continues server dialogue, retries active quest steps, and regroups the party at a completed scene. |
 
-`All` grants all six permissions. Grants without `-Permissions` receive
+`All` grants all seven permissions. Grants without `-Permissions` receive
 `Save,WorldSettings,ManagePlayers`. Existing operators keep their saved
 permissions. To enable item grants for an existing operator, edit their
 permissions under **Co-op → Dedicated server → Server operators** and turn on
@@ -106,11 +109,20 @@ Operators without `WorldSettings` can still view **World rules**. The server
 owner retains control of pairing, revocation, startup, and backups.
 
 In **Pause → Co-op → Server administration → Give items**, select a connected
-player, find an item by name, enter the quantity, and select **Give items**.
-The recipient gets a notification when the items arrive. The menu includes
-ordinary backpack items and equipment plus the Inquisitor’s Medallion for
+player, find an item by name, and enter the quantity. Choose **Give items** for
+backpack items or **Place nearby** for large items such as supply crates and logs.
+Nearby delivery uses shared drops and can place up to 16 items per request.
+The picker shows each variant's quality and accepts searches such as `skull silver`.
+**Back** returns to the previous step. Reopening the picker keeps the search.
+The recipient gets a notification for a backpack delivery. The menu includes
+ordinary backpack items, equipment, Dynamite, and the Inquisitor’s Medallion for
 story recovery. The operator can give one medallion to a player who does not
 already carry one.
+
+Turn on **Grant zombie points** in the operator's permissions to give access to that page under
+**Pause → Co-op → Server administration**. Choose a zombie and enter up to 9,999 points per
+color per grant. The native zombie window shows the updated balance. Perk costs, prerequisites,
+and red skull slots apply when players buy talents.
 
 ### Story leader
 

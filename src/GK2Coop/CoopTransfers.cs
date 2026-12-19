@@ -327,6 +327,15 @@ namespace GK2Coop
         {
             if (bag.BlocksPlayerItemInsert || bag.Data.CanAddItemCountToInventory(grant, grant.Count) < grant.Count)
                 return 0;
+
+            if (grant.Definition.stackCount == 1 && grant.Count > 1)
+            {
+                // The native insert accepts one piece of equipment per call and keeps its identity.
+                int added = 0;
+                while (added < grant.Count && bag.AddItemToInventory(new Item(grant.id))) added++;
+                return added;
+            }
+
             Item copy = Item.Copy(grant);
             bag.AddItemToInventory(copy);
             return grant.Count - copy.Count;

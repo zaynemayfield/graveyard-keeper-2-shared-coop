@@ -1,6 +1,126 @@
 # Changelog
 
-Versions below record the Shared Co-op development builds. Version 0.66.165 includes the changes since the previous public release, 0.66.127. [Download the release](https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/releases/tag/v0.66.165)
+**[Download 0.66.189](https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/releases/tag/v0.66.189)** · Windows x64 · Graveyard Keeper 2 1.012.7 · BepInEx 5 · Protocol 116
+
+This experimental release includes builds **0.66.166 through 0.66.189**. Update the host or dedicated server and all guests together. Back up your world and keep your customized `GK2Server.cfg` when extracting the ZIP.
+
+### Since the previous public release, 0.66.165
+
+- **Zombie workers** gain a points menu, synchronized talent purchases, and more accurate walking, working and carrying animations. Hosting also restores missing Zombie Digging research access after both Old Mine passages are clear.
+- **Shared work** gets an F2 toggle, guest oven starts, takeover of unstarted orders after a disconnect, and first claim on a harvest for the player who finishes it.
+- **World settings** can set one stack limit across eligible items and scale vendor income alongside stock. The item picker distinguishes quality levels and can place large supplies beside a player.
+- **Party play** gets individual waystone travel, a fishing rod for each eligible player, and uninterrupted fishing during a sleep request.
+- **Existing worlds** benefit from morgue slot recovery, improved shop capacity, synchronized tree and bush regrowth, and fewer inventory scans during work.
+
+[Compare the releases](https://github.com/zaynemayfield/graveyard-keeper-2-shared-coop/compare/v0.66.165...v0.66.189)
+
+## 0.66.189
+
+- **Grant zombie points** lets the co-op host or an authorized dedicated-server operator choose a zombie and grant red, green, and blue points in one action.
+- Zombie point balances and talent purchases synchronize through the host, even when two players buy the same talent together.
+- Protocol 116 requires hosts, servers, and guests to use the same version.
+
+## 0.66.188
+
+- Hosted saves automatically reclaim stale morgue slots. The count preserves bodies on pallets, tables, the ground and in players' carried items. Guests receive the corrected count.
+
+## 0.66.187
+
+- Reduces stutter during crafting and zombie work by indexing container inventories and updating the index when containers or nested items change.
+
+## 0.66.186
+
+- Restores the Zombie Digging and other zombie-gathering research unlocks when both Old Mine passages are already cleared in a hosted save.
+
+## 0.66.185
+
+- The inventory's **Destroy** action works on spare rusty axes, pickaxes, hammers, shovels, swords, and armor when you own another piece of the same kind.
+
+## 0.66.184
+
+- **Give items** delivers the requested number of armor pieces, weapons, and other non-stackable items when the selected backpack has room.
+- The **X** in the top-right corner closes the co-op menu from any page. It also cancels a connection while cancellation is available.
+
+## 0.66.183
+
+- Deploys the paid mercenary squad when a battle with a defence requirement reaches the arena with an empty roster.
+
+## 0.66.182
+
+- **Give items** lets hosts and server operators give Dynamite to the selected player.
+
+## 0.66.181
+
+- F2 keeps digging through the refill between yields at repeatable deposits such as sand and clay.
+
+## 0.66.180
+
+- **Give items** can place large items such as Supply: Fabric on the ground beside the selected player.
+
+## 0.66.179
+
+- World Settings can apply one fixed stack limit to every editable item at once.
+
+## 0.66.178
+
+- Tutorial recovery waits for the host world and player to finish loading.
+- The host shares the exact tree and bush growth stage and its next growth job.
+- Conversation replays restore the starting NPC position when the viewer still has the actor in another area.
+
+## 0.66.177
+
+- Waystones move the player who uses them without sending cutscene invites to the party.
+- Another player can take over a queued craft if the original orderer disconnects before it starts.
+- Guest zombie work indicators use the recipe shown at the station, including while the assignment is catching up.
+- Guests apply complete host container inventories even when their local stack rules differ.
+- The direct IP transport allows larger bursts of world updates during joins and shared sleep.
+
+## 0.66.176
+
+- Reserves harvest drops for the player whose final hit produced them, including when the drop spawns after a delayed harvest animation.
+
+## 0.66.175
+
+- Restores stock expansion in existing shops so players can sell goods such as burial certificates and wheat when the vendor has the money.
+- Keeps keeper sprites visible when their outfits are redrawn, including the arms when switching between armor and regular clothes.
+
+## 0.66.174
+
+- Guests see zombies play their walk animation at the host's pace and facing. When a zombie stops or starts working, guests see the pose change.
+
+## 0.66.173
+
+- Other players see the carried zombie's head and colors when someone picks it up.
+
+## 0.66.172
+
+- The shop stock setting also scales daily vendor income per guest. Vendors receive the extra coins after buying stock, giving them cash to buy from players.
+
+## 0.66.171
+
+- Guests can use **F Work** to start a queued batch at an oven or another eligible timed station. Starting a batch keeps its original ingredient payer.
+- Host-requested sleep leaves active fishing alone. The party waits at normal speed until the angler goes to bed.
+
+## 0.66.170
+
+- Completing Jeffry's pottery trade gives a basic fishing rod to every player who needs one. Players can claim it once per world, including after joining a world that already completed the quest.
+
+## 0.66.169
+
+- **F2** toggles holding the work input at your current job. It uses the game's normal tools and energy and switches off when you move, finish the job, or lose control.
+
+## 0.66.168
+
+- Red, green, and blue tech orbs are picked up in full even at the game's point cap. The balance gains only what fits and the excess is discarded.
+
+## 0.66.167
+
+- Give Items shows star quality in the picker and quantity screen. Skull variants also show their red and white counts. Search for an item and quality together, such as `skull silver`.
+- Back moves one step at a time through Give Items. The search stays in place when you go back or reopen the menu.
+
+## 0.66.166
+
+- Red, green, and blue tech-point drops cannot push keepers. At the game's point cap, the drop waits on the ground. A pickup adds the amount that fits and leaves the rest available to collect after spending points.
 
 ## 0.66.165
 

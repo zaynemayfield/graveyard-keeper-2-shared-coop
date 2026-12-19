@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using BepInEx.Logging;
 using HarmonyLib;
 using LazyBearTechnology;
@@ -64,6 +65,8 @@ namespace GK2Coop
         private static int detailedLogsLeft = 12;
         [ThreadStatic] private static Item absorbingDrop;
         private static readonly string[] TechDropIds = { "game_res_tech_red", "game_res_tech_green", "game_res_tech_blue" };
+        private static readonly ConditionalWeakTable<DropView, CapsuleCollider> techDropColliders =
+            new ConditionalWeakTable<DropView, CapsuleCollider>();
         private static readonly FieldInfo dropCollectedEvent = AccessTools.Field(typeof(PlayerData), nameof(PlayerData.OnDropCollected));
 
         internal static bool Enabled { get; set; }
@@ -146,7 +149,13 @@ namespace GK2Coop
                 harmony.Patch(AccessTools.Method(typeof(DropCollector), "TryCollectDrop"),
                     prefix: new HarmonyMethod(typeof(CoopDropSync), nameof(CanAttractDrop)));
                 harmony.Patch(AccessTools.Method(typeof(DropCollector), nameof(DropCollector.CanCollectDrop)),
-                    postfix: new HarmonyMethod(typeof(CoopDropSync), nameof(CheckRewardMagnet)));
+                    postfix: new HarmonyMethod(typeof(CoopDropSync), nameof(CheckPickupEligibility)));
+                harmony.Patch(AccessTools.Method(typeof(DropView), nameof(DropView.MoveToCollectorTimed)),
+                    prefix: new HarmonyMethod(typeof(CoopDropSync), nameof(CanMoveTimedTechDrop)));
+                harmony.Patch(AccessTools.Method(typeof(DropView), "UpdateView"),
+                    postfix: new HarmonyMethod(typeof(CoopDropSync), nameof(FilterTechDropCollision)));
+                harmony.Patch(AccessTools.Method(typeof(DropView), "PrepareForRelease"),
+                    prefix: new HarmonyMethod(typeof(CoopDropSync), nameof(RestoreDropCollision)));
                 MethodInfo collect = playerData == null ? null : AccessTools.Method(playerData, "CollectDrop");
                 if (collect != null)
                 {
@@ -325,10 +334,33 @@ namespace GK2Coop
             return owner == NoRewardOwner || owner == player;
         }
 
-        private static void CheckRewardMagnet(DropView dropView, ref bool __result)
+        private static void CheckPickupEligibility(DropView dropView, ref bool __result)
         {
-            if (__result && NetworkManager.Singleton is { IsListening: true } net)
-                __result = CanPickUpReward(dropView?.Data?.UniqueId.Id, net.LocalClientId);
+            if (__result && Enabled && NetworkManager.Singleton is { IsListening: true } net)
+                __result = CanAttractDrop() && CanPickUpReward(dropView?.Data?.UniqueId.Id, net.LocalClientId);
+        }
+
+        private static bool CanMoveTimedTechDrop(DropView __instance) =>
+            !Enabled || !SessionIsLive(NetworkManager.Singleton) || !IsTechDrop(__instance.Data?.Id) || CanAttractDrop();
+
+        private static void FilterTechDropCollision(DropView __instance, CapsuleCollider ___smallItemCollider)
+        {
+            if (!Enabled || ___smallItemCollider == null || !IsTechDrop(__instance.Data?.Id)) return;
+            int excluded = ___smallItemCollider.excludeLayers;
+            if ((excluded & LazyConsts.Layers.PLAYER_MASK) != 0) return;
+
+            // Keep floor physics and the separate pickup triggers. A refused or
+            // partially collected orb can become solid again under the keeper.
+            techDropColliders.Add(__instance, ___smallItemCollider);
+            ___smallItemCollider.excludeLayers = excluded | LazyConsts.Layers.PLAYER_MASK;
+        }
+
+        private static void RestoreDropCollision(DropView __instance)
+        {
+            if (!techDropColliders.TryGetValue(__instance, out CapsuleCollider collider)) return;
+            techDropColliders.Remove(__instance);
+            if (collider != null)
+                collider.excludeLayers = (int)collider.excludeLayers & ~LazyConsts.Layers.PLAYER_MASK;
         }
 
         private static bool DropQuestReward(Item droppableItem, ref bool __result)
@@ -1263,25 +1295,22 @@ namespace GK2Coop
             }
 
             bool isResource = Convert.ToBoolean(CoopDiagnostics.GetMember(drop, "IsResDrop"));
-            bool sharedTech = isResource && IsTechDrop(itemId) && CoopSharedGems.Shared;
+            bool isTech = isResource && IsTechDrop(itemId);
+            bool sharedTech = isTech && CoopSharedGems.Shared;
             object playerData = sharedTech ? MainGame.PlayerData : ResolvePlayerData(actorClientId);
             object inventory = playerData == null ? null : CoopDiagnostics.GetMember(playerData, "inventory");
             object sourceItem = CoopDiagnostics.GetMember(drop, "Item");
-            // A joiner that told how much its own bag takes is believed: the host's copy of that bag
-            // can be behind. The copy is still credited, as far as it takes it.
+            // The guest's live bag can differ from the host's copy of it.
             bool joinerSaid = !isResource && joinerRoom >= 0 && actorClientId != netcode.LocalClientId;
-            int accepted = isResource ? remaining
+            int requested = isResource ? remaining
                 : joinerSaid ? Math.Min(remaining, joinerRoom)
                 : GetAcceptedCount(inventory, sourceItem);
-            bool credited = isResource
-                ? CreditResource(playerData, itemId, accepted)
-                : CreditInventory(inventory, itemId, accepted);
-            if (joinerSaid && accepted > 0 && !credited)
-            {
-                Detail("Host's copy of client " + actorClientId + "'s bag did not take " + itemId + " x" + accepted + "; their own bag does.");
-                credited = true;
-            }
-            if (accepted <= 0 || !credited)
+            int? credited = isResource ? CreditResource(playerData as PlayerData, itemId, requested)
+                : CreditInventory(inventory, itemId, requested) ? requested : 0;
+            // The native resource system caps the balance. Tech orbs still
+            // leave the ground in full, even if none of their points fit.
+            int taken = isTech && credited.HasValue ? remaining : joinerSaid ? requested : credited.GetValueOrDefault();
+            if (taken <= 0)
             {
                 pickupRejected++;
                 SendPickupResult(netcode, actorClientId, uniqueId, itemId, 0, remaining, false);
@@ -1289,7 +1318,7 @@ namespace GK2Coop
                 return;
             }
 
-            remaining -= accepted;
+            remaining -= taken;
             if (remaining <= 0)
             {
                 rewardDrops.Remove(uniqueId);
@@ -1302,22 +1331,19 @@ namespace GK2Coop
                 SetDropCount(drop, remaining);
             }
             pickupAccepted++;
-            SendPickupResult(netcode, actorClientId, uniqueId, itemId, accepted, remaining, true);
+            // A personal balance is credited on the owning guest, which
+            // may have spent points since the host last saw its profile.
+            int added = credited.GetValueOrDefault();
+            SendPickupResult(netcode, actorClientId, uniqueId, itemId, sharedTech ? added : taken, remaining, true);
             if (actorClientId == netcode.LocalClientId)
             {
-                if (isResource) ApplyPickupEffects(itemId, accepted);
-                else FinishInventoryPickup(playerData as PlayerData, itemId, accepted);
+                if (isResource) ApplyPickupEffects(itemId, added);
+                else FinishInventoryPickup(playerData as PlayerData, itemId, taken);
+                if (isTech) ShowTechPickup();
             }
-            if (sharedTech)
-            {
-                CoopSharedGems.PublishHostBalance();
-            }
-            if (actorClientId == netcode.LocalClientId && IsTechDrop(itemId))
-            {
-                ShowTechPickup();
-            }
+            if (sharedTech && added > 0) CoopSharedGems.PublishHostBalance();
             Detail("Host accepted pickup " + Shorten(uniqueId) + " for client " + actorClientId +
-                   ": " + itemId + " x" + accepted + ", remaining=" + remaining + ".");
+                   ": " + itemId + " x" + taken + ", remaining=" + remaining + ".");
         }
 
         private static void SendPickupResult(NetworkManager netcode, ulong actorClientId, string uniqueId,
@@ -1375,7 +1401,9 @@ namespace GK2Coop
                 if (actorClientId == (int)netcode.LocalClientId || remaining <= 0)
                     pickupAwaitingReply.Remove(key);
                 object localPlayerData = CoopDiagnostics.GetStatic(Plugin.FindGameType("MainGame"), "PlayerData");
-                bool mine = success && actorClientId == (int)netcode.LocalClientId && accepted > 0;
+                bool collectedHere = success && actorClientId == (int)netcode.LocalClientId;
+                bool mine = collectedHere && accepted > 0;
+                bool isTech = IsTechDrop(awardedItemId);
                 if (success && IsOverheadItem(awardedItemId))
                 {
                     reader.ReadValueSafe(out int length);
@@ -1400,16 +1428,13 @@ namespace GK2Coop
                 object pending = mine ? FindDrop(key) : null;
                 if (mine && awardedItemId.StartsWith("game_res_", StringComparison.Ordinal))
                 {
-                    bool sharedTech = IsTechDrop(awardedItemId) && CoopSharedGems.Shared;
-                    if (!sharedTech && !CreditResource(localPlayerData, awardedItemId, accepted))
-                    {
-                        unresolved++;
-                        log.LogError("Host awarded " + awardedItemId + " x" + accepted + " but the local player state rejected it; state needs resync.");
-                    }
-                    else
-                    {
-                        ApplyPickupEffects(awardedItemId, accepted);
-                    }
+                    bool sharedTech = isTech && CoopSharedGems.Shared;
+                    int? credited = sharedTech ? accepted
+                        : CreditResource(localPlayerData as PlayerData, awardedItemId, accepted);
+                    int added = credited.GetValueOrDefault();
+                    if (!credited.HasValue || (!isTech && added < accepted))
+                        PutBack(localPlayerData, pending, awardedItemId, accepted - added);
+                    ApplyPickupEffects(awardedItemId, added);
                 }
                 else if (mine)
                 {
@@ -1432,7 +1457,7 @@ namespace GK2Coop
                 // The committed carry result clears the ground item. A losing request can
                 // arrive on another channel after that same item has been dropped again.
                 if (!success && drop is DropData refused && !refused.IsResDrop && refused.Size == ItemSize.Big) return;
-                if (success && remaining <= 0 && IsTechDrop(awardedItemId))
+                if (success && remaining <= 0 && isTech)
                 {
                     // A result can arrive before a spawn sent on the fragmented channel.
                     completedPickups.Add(key);
@@ -1454,7 +1479,7 @@ namespace GK2Coop
                     unresolved++;
                 }
                 pickupResultsApplied++;
-                if (mine && IsTechDrop(awardedItemId))
+                if (collectedHere && isTech)
                 {
                     ShowTechPickup();
                 }
@@ -1592,39 +1617,24 @@ namespace GK2Coop
             return getTotal == null ? 0 : Math.Max(0, Convert.ToInt32(getTotal.Invoke(data, new object[] { itemId, null, false })));
         }
 
-        private static bool CreditResource(object playerData, string itemId, int count)
+        private static int? CreditResource(PlayerData playerData, string itemId, int count)
         {
             if (playerData == null || string.IsNullOrEmpty(itemId) || count <= 0 ||
                 !itemId.StartsWith("game_res_", StringComparison.Ordinal))
             {
-                return false;
+                return null;
             }
             try
             {
                 string resourceId = itemId.Substring("game_res_".Length);
-                MethodInfo get = AccessTools.Method(playerData.GetType(), "GetResInt", new[] { typeof(string) });
-                MethodInfo add = AccessTools.Method(playerData.GetType(), "AddRes", new[] { typeof(string), typeof(float) });
-                if (get == null || add == null)
-                {
-                    return false;
-                }
-                int before = Convert.ToInt32(get.Invoke(playerData, new object[] { resourceId }));
-                add.Invoke(playerData, new object[] { resourceId, (float)count });
-                int after = Convert.ToInt32(get.Invoke(playerData, new object[] { resourceId }));
-                if (after - before != count)
-                {
-                    // A GameResSystem can clamp its resource (happiness is capped by town quality),
-                    // so a short credit is a game rule, not a transport fault.
-                    log.LogWarning("Resource " + resourceId + " credit of " + count + " moved it from " +
-                                   before + " to " + after + "; the pickup is left in the world.");
-                    return false;
-                }
-                return true;
+                int before = playerData.GetResInt(resourceId);
+                playerData.AddRes(resourceId, count);
+                return Mathf.Clamp(playerData.GetResInt(resourceId) - before, 0, count);
             }
             catch (Exception ex)
             {
                 log.LogWarning("Could not credit a resource pickup: " + ex.Message);
-                return false;
+                return null;
             }
         }
 

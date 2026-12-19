@@ -17,9 +17,16 @@ namespace GK2Coop
         {
             recipient = null;
             itemId = null;
-            search = string.Empty;
-            page = 0;
             CoopServerOperators.ClearItemGrantFeedback();
+        }
+
+        internal static bool Back()
+        {
+            if (!CoopServerOperators.CanGiveItems || !recipient.HasValue) return false;
+            if (itemId == null) recipient = null;
+            else itemId = null;
+            CoopServerOperators.ClearItemGrantFeedback();
+            return true;
         }
 
         internal static void Draw(GameUiPanel panel)
@@ -30,7 +37,11 @@ namespace GK2Coop
                 return;
             }
             ulong[] players = CoopSession.PlayingIds;
-            if (recipient.HasValue && !players.Contains(recipient.Value)) recipient = null;
+            if (recipient.HasValue && !players.Contains(recipient.Value))
+            {
+                Open();
+                panel.ResetNavigation();
+            }
             if (!recipient.HasValue)
             {
                 panel.Label(L.T("Choose a player"), GameUi.TextKind.Emphasis);
@@ -51,8 +62,7 @@ namespace GK2Coop
                 panel.EndRow();
                 if (changePlayer)
                 {
-                    recipient = null;
-                    CoopServerOperators.ClearItemGrantFeedback();
+                    Open();
                     panel.ResetNavigation();
                     return;
                 }
@@ -106,12 +116,13 @@ namespace GK2Coop
             panel.EndRow();
             if (changeItem)
             {
-                itemId = null;
-                CoopServerOperators.ClearItemGrantFeedback();
+                Back();
                 panel.ResetNavigation();
                 return;
             }
-            int max = CoopServerOperators.MaxGrantQuantity(itemId);
+            var definition = GameBalance.Me?.GetDataOrNull<ItemDef>(itemId);
+            bool nearby = CoopServerOperators.DropsNearby(definition);
+            int max = CoopServerOperators.MaxGrantQuantity(definition);
             int amount = 1;
             bool valid = true;
             panel.BeginRow();
@@ -123,7 +134,7 @@ namespace GK2Coop
                 valid = int.TryParse(quantity, out amount) && amount >= 1 && amount <= max;
             }
             panel.EndRow();
-            if (panel.Button(L.T("Give items"), enabled: valid && !CoopServerOperators.ItemGrantBusy))
+            if (panel.Button(nearby ? L.T("Place nearby") : L.T("Give items"), enabled: valid && !CoopServerOperators.ItemGrantBusy))
                 CoopServerOperators.GiveItems(recipient.Value, itemId, amount);
         }
 
@@ -132,18 +143,69 @@ namespace GK2Coop
             if (catalog.Length == 0 || language != L.Language)
             {
                 language = L.Language;
-                catalog = CoopInventoryRules.Items().Where(CoopServerOperators.IsGrantable)
-                    .Select(item => (Id: item.id, Name: item.GetHeader()))
-                    .Select(item => (item.Id, Name: string.IsNullOrEmpty(item.Name) ? item.Id : item.Name))
-                    .OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(item => item.Id).ToArray();
+                catalog = BuildCatalog();
                 lastSearch = null;
             }
             if (search == lastSearch) return;
             lastSearch = search;
-            string term = search.Trim();
-            matches = catalog.Where(item => item.Name.IndexOf(term, StringComparison.CurrentCultureIgnoreCase) >= 0 ||
-                item.Id.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
+            string[] terms = search.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+            matches = catalog.Where(item => terms.All(term =>
+                item.Name.IndexOf(term, StringComparison.CurrentCultureIgnoreCase) >= 0 ||
+                item.Id.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0)).ToArray();
             page = 0;
+        }
+
+        private static (string Id, string Name)[] BuildCatalog()
+        {
+            var comparer = StringComparer.CurrentCultureIgnoreCase;
+            var rows = CoopInventoryRules.Items().Where(CoopServerOperators.IsGrantable)
+                .Select(item =>
+                {
+                    string header = item.GetHeader();
+                    return (Item: item, Header: string.IsNullOrEmpty(header) ? item.id : header);
+                })
+                .GroupBy(entry => entry.Header, comparer)
+                .SelectMany(group =>
+                {
+                    bool hasStars = group.Any(entry => entry.Item.qualityType == ItemDef.QualityType.Star);
+                    bool hasVariants = group.Count() > 1;
+                    return group.Select(entry => (Id: entry.Item.id, entry.Header, Rank: entry.Item.quality,
+                        Name: VariantName(entry.Item, entry.Header, hasStars, hasVariants)));
+                }).ToArray();
+            var names = rows.ToLookup(row => row.Name, comparer);
+            return rows.OrderBy(row => row.Header, comparer).ThenBy(row => row.Rank)
+                .ThenBy(row => row.Id, StringComparer.Ordinal)
+                .Select(row => (row.Id, names[row.Name].Count() > 1 ? $"{row.Name} [{row.Id}]" : row.Name))
+                .ToArray();
+        }
+
+        private static string VariantName(ItemDef item, string name, bool hasStars, bool hasVariants)
+        {
+            string detail = QualityName(item, hasStars);
+            if (hasVariants && (item.type == ItemType.Skull || item.itemGroupIds?.Contains("bodypart") == true))
+            {
+                string skulls = L.F("{0} red / {1} white", item.redSkulls, item.whiteSkulls);
+                detail = detail == null ? skulls : detail + ", " + skulls;
+            }
+            return detail == null ? name : $"{name} ({detail})";
+        }
+
+        private static string QualityName(ItemDef item, bool hasStars)
+        {
+            if (item.qualityType == ItemDef.QualityType.Star)
+            {
+                return item.quality switch
+                {
+                    0 => L.T("No star"),
+                    1 => L.T("Bronze star"),
+                    2 => L.T("Silver star"),
+                    3 => L.T("Gold star"),
+                    _ => L.F("Quality {0}", item.quality)
+                };
+            }
+            if (!string.IsNullOrEmpty(item.qualityIcon) && item.quality != 0)
+                return L.F("Quality {0}", item.quality);
+            return hasStars ? L.T("No star") : null;
         }
     }
 }

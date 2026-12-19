@@ -71,6 +71,7 @@ namespace GK2Coop
                 // Repaired stations must have their final definition before canonical contents.
                 CoopCraftEndSync.SendSnapshotTo(clientId);
                 zombies = CoopZombieSync.SendSnapshotTo(clientId);
+                CoopZombieProgress.SendSnapshotTo(clientId);
                 containers = CoopContainerSync.SendSnapshotTo(clientId);
                 CoopTakeAll.SendSnapshotTo(clientId);
                 CoopBodySync.SendResurrectionSnapshot(clientId);

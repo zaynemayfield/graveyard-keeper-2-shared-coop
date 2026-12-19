@@ -19,14 +19,15 @@ A chest, barrel or any other world container has one content for everyone.
   The host sends the current body in each [grave or autopsy table](work-lock.md)
   after it processes a corpse move or autopsy job.
 - **Naming a container.** By the unique id of the world object that owns it, the same on every
-  machine. An inventory does not know its owner, so the mod keeps a map from inventory id to
-  owner id, rebuilt when an unknown inventory changes. An inventory found to belong to nobody in
-  the world (a backpack, a tool belt) is remembered as such; a change to the joiner's own
-  backpack goes to [player profiles](player-profiles.md) instead.
+  machine. The mod indexes inventories when the world's objects change and updates nested items
+  when their container changes. Temporary crafting inventories can be checked without scanning
+  the world. A change to the joiner's own backpack goes to [player profiles](player-profiles.md).
 - **Linked access points.** Upper and lower conveyor access points can expose the same stock.
   The original container retains the stock ID. The host accepts a transfer when the guest is
   close to the original container or to a native access point for the same inventory in their scene.
 - **Join.** The host's [join snapshot](joining.md) sends every container changed this session.
+  Guests apply the complete set of host stacks together, even if their copy still has older
+  size or stack settings. Local restrictions still apply to ordinary deposits and withdrawals.
 
 ## Files
 
@@ -43,6 +44,15 @@ A chest, barrel or any other world container has one content for everyone.
 ## Settings
 
 `[Coop] ShareContainers` (true).
+
+## Morgue capacity
+
+On a hosted save with regular corpse deliveries unlocked, Shared Co-op checks the morgue count
+once while the host has control and is the only connected player. It checks bodies on pallets,
+tables, in open graves, on the ground, and in the host's and saved guests' carried items. Finished
+graves, cremators already processing a body, and bodies discarded in the river have already freed
+their slots. The recount corrects an inflated count and leaves the bodies in place. Guests receive
+the host's count when they join and the next world save keeps the correction.
 
 ## Limits
 
@@ -73,3 +83,8 @@ recorded result before the inventory can unlock. F9 includes pending transfers a
 
 Regression runs `surveys`, `mix`, `chaos`; `tests/vm/Verify-VmCoop.ps1` (chest edits both ways
 across a real network).
+
+For the morgue, load private copies of affected saves with an empty and a near-full morgue. Check
+the corrected count on both peers and after saving and rejoining. Use `morgue-delivery|run` on
+the isolated host to exercise the native delivery, then compare the count and pallet body IDs
+on both peers with `morgue-delivery|status`.

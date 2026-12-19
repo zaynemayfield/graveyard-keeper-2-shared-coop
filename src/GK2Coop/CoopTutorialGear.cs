@@ -1,13 +1,14 @@
 using System;
 using System.Linq;
 using BepInEx.Logging;
+using HarmonyLib;
 using LazyBearTechnology;
 using Unity.Netcode;
 using UnityEngine;
 
 namespace GK2Coop
 {
-    // The host records earned story items; every player claims one personal copy.
+    // Shared story progress unlocks personal equipment. Each player claims one copy.
     internal static class CoopTutorialGear
     {
         internal const string WeaponMarker = "gk2coop_tutorial_weapon_v1";
@@ -18,6 +19,9 @@ namespace GK2Coop
         internal const string MedallionId = "intro_prison_medallion";
         internal const string HammerMarker = "gk2coop_tutorial_hammer_v1";
         internal const string ShovelMarker = "gk2coop_tutorial_shovel_v1";
+        internal const string FishingRodMarker = "gk2coop_story_fishing_rod_v1";
+        private const string FishingRodQuest = "163_village_fish_rod";
+        private const string PotteryQuest = "9_village_brothers_pottery";
         private const string PrisonKey = "intro_prison_key";
         internal const string PrisonSignet = "intro_prison_kings_signet";
         private sealed class Reward
@@ -29,6 +33,7 @@ namespace GK2Coop
             internal Reward(string id, string claim, params ItemType[] kinds) { Id = id; Claim = claim; Kinds = kinds; }
         }
         private static readonly Reward Medallion = new Reward(MedallionId, MedallionMarker);
+        private static readonly Reward FishingRod = new Reward("basic_rod", FishingRodMarker, ItemType.FishingRod);
         private static readonly Reward[] Rewards = {
             new Reward("pickaxe_0", PickaxeMarker, ItemType.Pickaxe), new Reward("axe_0", AxeMarker, ItemType.Axe),
             new Reward("sword_0", WeaponMarker, ItemType.Sword, ItemType.Bow, ItemType.Pike), new Reward("armor_0", ArmorMarker, ItemType.BodyArmor),
@@ -39,11 +44,49 @@ namespace GK2Coop
         };
         private static float nextGrantAttempt;
         private static bool checkedRecordedItems;
+        private static bool fishingRodInstalled;
+        private static bool replacingFishingRodDrop;
+        private static bool SharesFishingRod => fishingRodInstalled && Enabled && CoopQuestSync.Enabled;
         internal static bool Enabled { get; set; } = true;
         private static ManualLogSource log;
         internal static void Init(ManualLogSource source) { log = source; }
         internal static void ResetSession() { nextGrantAttempt = 0f; checkedRecordedItems = false; }
         internal static void GrantStartingMedallion(PlayerData player, GameRes resources) => Grant(player, resources, Medallion);
+
+        internal static void Install(Harmony harmony)
+        {
+            try
+            {
+                harmony.Patch(AccessTools.Method(typeof(QuestData), nameof(QuestData.Complete)),
+                    prefix: new HarmonyMethod(typeof(CoopTutorialGear), nameof(BeforeQuestCompletion)),
+                    finalizer: new HarmonyMethod(typeof(CoopTutorialGear), nameof(AfterQuestCompletion)));
+                harmony.Patch(AccessTools.Method(typeof(DropSystem), nameof(DropSystem.DropItem)),
+                    prefix: new HarmonyMethod(typeof(CoopTutorialGear), nameof(ReplaceFishingRodDrop)));
+                fishingRodInstalled = true;
+            }
+            catch (Exception ex)
+            {
+                log.LogWarning("Shared fishing rod reward unavailable: " + Plugin.Unwrap(ex).Message);
+            }
+        }
+
+        private static void BeforeQuestCompletion(QuestData __instance, out bool __state)
+        {
+            __state = replacingFishingRodDrop;
+            replacingFishingRodDrop = __instance.id == PotteryQuest && SharesFishingRod &&
+                NetworkManager.Singleton?.IsListening == true;
+        }
+
+        private static void AfterQuestCompletion(bool __state) => replacingFishingRodDrop = __state;
+
+        private static bool ReplaceFishingRodDrop(Item droppableItem, ref bool __result)
+        {
+            // Jeffry's pottery quest creates a single ground drop. Each keeper gets an
+            // inventory copy through the shared journal, even if they were away at the time.
+            if (!replacingFishingRodDrop || droppableItem?.id != FishingRod.Id) return true;
+            __result = true;
+            return false;
+        }
 
         internal static bool HasMedallion(PlayerData player) => HasExact(player, MedallionId) ||
             player?.inventory?.Data?.Inventory.Any(item => item.IsBag && item.GetTotalCountInInventory(MedallionId) > 0) == true;
@@ -98,6 +141,8 @@ namespace GK2Coop
                 }
                 if (Time.unscaledTime < nextGrantAttempt) return;
                 bool changed = false;
+                if (SharesFishingRod && !CoopDedicatedHost.Enabled && (Completed(FishingRodQuest) || Completed(PotteryQuest)))
+                    changed |= Grant(player, resources, FishingRod);
                 foreach (var reward in Rewards)
                 {
                     // The party earns these from the prison wall. Only its story leader
@@ -117,7 +162,8 @@ namespace GK2Coop
             }
         }
 
-        private static bool Completed(string id) => MainGame.Instance.GameSave.questSystemData.questCollection.quests.Any(q => q.id == id && q.status.ToString() == "Completed");
+        private static bool Completed(string id) =>
+            MainGame.Instance.GameSave.questSystemData.IsQuestInStatus(id, QuestStatus.Completed);
         private static bool HasExact(PlayerData player, string id) => (player?.inventory?.Data?.GetTotalCountInInventory(id) ?? 0) +
             (player?.toolBeltInventory?.Data?.GetTotalCountInInventory(id) ?? 0) > 0;
 

@@ -164,6 +164,7 @@ namespace GK2Coop
             });
             Run("chest bookkeeping", CoopContainerSync.ResetSession);
             Run("body transfers", CoopBodySync.ResetSession);
+            Run("zombie progression", CoopZombieProgress.Reset);
             Run("drop bookkeeping", CoopDropSync.ResetSession);
             Run("death bookkeeping", CoopWorldSync.ResetSession);
             Run("quest bookkeeping", CoopQuestSync.ResetSession);
@@ -174,7 +175,9 @@ namespace GK2Coop
             Run("story marker check", CoopStoryMarkers.Reset);
             Run("donkey departure", CoopDonkeyDeparture.Reset);
             Run("morgue deliveries", CoopScheduledDeliveries.Reset);
+            Run("morgue recount", CoopMorgueRecount.Reset);
             Run("concurrent work", CoopConcurrentWork.Reset);
+            Run("held work input", CoopWorkHold.Reset);
             Run("crew activities", CoopCrewActivities.Reset);
             Run("crew achievements", CoopCrewAchievements.Reset);
             Run("contributions", CoopContributionStats.Reset);

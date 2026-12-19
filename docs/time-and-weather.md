@@ -8,7 +8,9 @@ It does not force the clock ahead to morning.
 [CoopSleepSync.cs](../src/GK2Coop/CoopSleepSync.cs) announces bed requests.
 With `NightPasses = Everyone`, time stays normal until all connected players are asleep.
 With `NightPasses = Host`, the host's bed request puts the party to bed. The host then
-waits for actual sleep confirmations before accelerating time.
+waits for actual sleep confirmations before accelerating time. Guests picking bait or
+fishing decline that request and can go to bed when ready. Time stays at normal speed
+in the meantime.
 
 Every ordinary sleeper has a **Wake up** button, with Escape or controller Back as
 alternatives. Waking withdraws that player's vote immediately and stops shared time

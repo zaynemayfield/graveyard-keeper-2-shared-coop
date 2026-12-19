@@ -20,6 +20,7 @@ namespace GK2Coop
         private static int page, lastSlots = -1;
         private static bool lastLobby;
         private static string search = "", selected, stackInput = "", slotsInput;
+        private static string stackAmountInput = "";
         private static string catalogLanguage, lastSearch;
         private static Option? editingValue;
         private static string valueInput;
@@ -230,6 +231,11 @@ namespace GK2Coop
                 !lobby && CoopServerOperators.CanEditWorld ? CoopServerOperators.SetStackMultiplier(value) :
                 CoopInventoryRules.SetStackMultiplier(value, lobby);
 
+        private static bool ChangeStackAmount(int value, bool lobby) =>
+            serverRules != null ? serverRules.SetAllStacks(value) :
+                !lobby && CoopServerOperators.CanEditWorld ? CoopServerOperators.SetAllStacks(value) :
+                CoopInventoryRules.SetAllStacks(value, lobby);
+
         private static bool BeginPartyRow(CoopMenu.IMenuUi ui, string label, string display, bool readOnly, bool locked)
         {
             ui.BeginRow();
@@ -297,7 +303,7 @@ namespace GK2Coop
             ui.Label(L.T("Crew options"), GameUi.TextKind.Header);
             PartyToggle(ui, L.T("Help with active work"), Option.HelpWithWork, lobby, readOnly);
             PartyToggle(ui, L.T("Town orders for the crew"), Option.CrewOrders, lobby, readOnly);
-            PartyPercentage(ui, L.T("Shop stock per extra player"), Option.ShopStockIncrease, lobby, readOnly);
+            PartyPercentage(ui, L.T("Shop stock and cash per guest"), Option.ShopStockIncrease, lobby, readOnly);
             PartyToggle(ui, L.T("Battle difficulty by participants"), Option.PartyBattleDifficulty, lobby, readOnly);
             PartyToggle(ui, L.T("Extra morgue deliveries"), Option.CrewMorgue, lobby, readOnly);
             PartyToggle(ui, L.T("Meals for the crew"), Option.CrewMeals, lobby, readOnly);
@@ -361,6 +367,7 @@ namespace GK2Coop
             {
                 browsingStacks = true;
                 selected = null;
+                stackAmountInput = "";
                 page = 0;
                 ui.ScrollToTop();
             }
@@ -369,7 +376,11 @@ namespace GK2Coop
         private static void DrawStacks(CoopMenu.IMenuUi ui, bool lobby, bool readOnly)
         {
             ui.Label(L.T("Item stack limits"));
-            if (!readOnly) DrawStackMultiplier(ui, lobby);
+            if (!readOnly)
+            {
+                DrawStackMultiplier(ui, lobby);
+                DrawStackAmount(ui, lobby);
+            }
             ui.Label(L.T("Find an item"));
             search = ui.Input(search, 60);
             RefreshItems();
@@ -433,6 +444,19 @@ namespace GK2Coop
                 }
             }
             ui.Label(L.T("Multiplies the default limit of every editable item."), GameUi.TextKind.Hint);
+            ui.Space(8f);
+        }
+
+        private static void DrawStackAmount(CoopMenu.IMenuUi ui, bool lobby)
+        {
+            ui.Label(L.F("Fixed stack limit (1–{0})", CoopInventoryRules.MaxStack));
+            ui.BeginRow();
+            stackAmountInput = ui.Input(stackAmountInput, 9, 120f);
+            bool valid = int.TryParse(stackAmountInput, NumberStyles.None, CultureInfo.InvariantCulture, out int amount) &&
+                amount >= 1 && amount <= CoopInventoryRules.MaxStack;
+            if (ui.Button(L.T("Apply amount to all"), 220f, enabled: valid) && ChangeStackAmount(amount, lobby))
+                selected = null;
+            ui.EndRow();
             ui.Space(8f);
         }
 

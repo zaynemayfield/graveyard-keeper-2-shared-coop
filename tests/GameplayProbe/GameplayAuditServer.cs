@@ -29,6 +29,78 @@ public sealed partial class GameplayProbe
                 return "OP permissions=" + Convert.ToInt32(G(operators, "Access"));
             case "item-feedback":
                 return "OP feedback=" + G(operators, "ItemGrantFeedback");
+            case "inventory-item-slots":
+                var items = MainGame.PlayerData.inventory.Data.Inventory.Where(item => item.id == args[2]).ToArray();
+                return $"OP count={items.Sum(item => item.Count)} slots={items.Length} unique={items.Select(item => item.UniqueId).Distinct().Count()}";
+            case "rusty-equipment":
+            {
+                var player = MainGame.PlayerData;
+                var bag = player.inventory;
+                var belt = player.toolBeltInventory;
+                if (args[2] == "fixture")
+                {
+                    var definition = GameBalance.Me.GetData<ItemDef>(args[3]);
+                    foreach (var inventory in new[] { bag, belt })
+                        foreach (var gear in inventory.Data.Inventory.Where(item => item.Definition?.type == definition.type).ToArray())
+                            inventory.RemoveItemFromInventoryByUID(gear);
+                    if (!bag.AddItemToInventory(new Item(definition.id))) throw new InvalidOperationException("Test backpack is full.");
+                    if (args.Length > 4)
+                    {
+                        var replacement = new Item(args[4]);
+                        if (args.Length > 5 && args[5] == "belt") player.EquipItem(replacement);
+                        else if (!bag.AddItemToInventory(replacement)) throw new InvalidOperationException("Test backpack is full.");
+                    }
+                    return "RUSTY fixture ready";
+                }
+                var item = bag.Data.Inventory.First(gear => gear.id == args[3]);
+                var holder = new UnityEngine.GameObject("Rusty Equipment Test", typeof(UnityEngine.RectTransform));
+                holder.SetActive(false);
+                var window = LazyBearTechnology.LazyUI.GetWindow<UIContextMenuWindow>();
+                try
+                {
+                    var cell = holder.AddComponent<UIItemCell>();
+                    typeof(UIItemCell).GetField("displayingItem", Flags).SetValue(cell, item);
+                    new PlayerInventoryUIItemOpHandler(player).OnPlayerInvItemPressed2(cell);
+                    var options = ((UIContextMenuWindowData)G(window, "data")).Options;
+                    var destroy = options.Single(entry => entry.name == LazyBearTechnology.LLBase.L("ui_destroy"));
+                    if (destroy.enabled && args[2] == "destroy")
+                    {
+                        if (args.Length > 4) bag.Data.RemoveItemFromInventoryById(args[4], 1);
+                        destroy.callback();
+                    }
+                    return $"RUSTY enabled={destroy.enabled} remaining={bag.Data.GetTotalCountInInventory(item.id)} protectedDefinition={item.Definition.CanNotBeDestroyed}";
+                }
+                finally
+                {
+                    if (window.IsShown) window.Close();
+                    UnityEngine.Object.Destroy(holder);
+                }
+            }
+            case "header-close":
+            {
+                var closeButton = (UnityEngine.UI.Button)(args[2] switch
+                {
+                    "main" => G(G(G(T("GK2Coop.CoopMenu"), "gameUi"), "Panel"), "close"),
+                    "status" => G(T("GK2Coop.CoopProgressWindow"), "close"),
+                    _ => G(G(T("GK2Coop.CoopPauseEntry"), "panel"), "close")
+                });
+                if (closeButton == null || !closeButton.gameObject.activeInHierarchy || !closeButton.IsInteractable()) return "OP header close unavailable";
+                UnityEngine.Canvas.ForceUpdateCanvases();
+                var rect = (UnityEngine.RectTransform)closeButton.transform;
+                var canvas = closeButton.GetComponentInParent<UnityEngine.Canvas>().rootCanvas;
+                var pointer = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current)
+                {
+                    position = UnityEngine.RectTransformUtility.WorldToScreenPoint(
+                        canvas.renderMode == UnityEngine.RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera,
+                        rect.TransformPoint(rect.rect.center))
+                };
+                var hits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+                UnityEngine.EventSystems.EventSystem.current.RaycastAll(pointer, hits);
+                bool hit = hits.Count > 0 && hits[0].gameObject.transform.IsChildOf(rect);
+                if (hit && args.Length > 3 && args[3] == "click")
+                    T("GK2Coop.GameUi").GetMethod("ClickForTest", Flags).Invoke(null, new object[] { closeButton });
+                return "OP header close clickable=" + hit;
+            }
             case "story-feedback":
                 return "OP feedback=" + G(operators, "StoryFeedback");
             case "f4":
@@ -111,6 +183,7 @@ public sealed partial class GameplayProbe
             case "item-field":
                 var itemPanel = G(T("GK2Coop.CoopPauseEntry"), "panel");
                 var itemField = List(itemPanel, "items").Cast<object>().Single(field => G(field, "Input") != null);
+                Call(G(itemField, "Input"), "SetTextWithoutNotify", args[2]);
                 itemField.GetType().GetField("Typed", Flags).SetValue(itemField, args[2]);
                 return "OP item field filled";
             case "keep-resolution":

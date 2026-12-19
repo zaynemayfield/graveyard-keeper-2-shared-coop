@@ -349,6 +349,7 @@ namespace GK2Coop
                 {
                     setRaw.Invoke(res, new object[] { change.Key, value });
                 }
+                if (change.Key == CoopMorgueRecount.BodyCount) CoopMorgueRecount.RefreshWidget();
                 changed++;
             }
             return changed;

@@ -38,6 +38,39 @@ release test runner writes its summaries under `testbed/GK2Coop-Artifacts/`.
 
 The harness checks personal save hashes when it removes the test processes.
 
+### Zombie points and talents
+
+Use a private progressed save pair in the test environment and supply its path without the `.dat` or `.info` extension. The test adds a worker to a disposable copy. Build the mod and gameplay probe in Release mode first. The dedicated run also needs a third private copy at `testbed/GK2Coop-Third`.
+
+```powershell
+.\tests\Verify-ZombieProgress.ps1 -Fixture path\to\checkpoint
+.\tests\Verify-ZombieProgress.ps1 -Fixture path\to\checkpoint -Dedicated
+```
+
+The test checks grant permissions, the points preview, open talent windows, duplicate purchase requests, pickup and placement, and persistence after restarting the host and rejoining. [Results](verification/README.md)
+
+### Native regrowth and the Nun's church walk
+
+```powershell
+.\tests\Verify-Reliability.ps1 -PlayerCount 2 -RegrowthAndNunOnly -PostBoatFixture path\to\before-sermon-checkpoint
+```
+
+Use a checkpoint with the church quality objective in progress. The two private
+copies check startup, two successive native growth stages for trees and bushes,
+and the Nun's church conversation with the viewer joining from Prison. The
+scenario checks the NPC's final position, shared quest state, and input release.
+
+### Waystones and session recovery
+
+```powershell
+.\tests\Verify-Reliability.ps1 -PlayerCount 5 -Headless -SessionRepairOnly
+```
+
+The scenario uses the native waystone map on the host and a guest, checks a shared
+chest with different local limits, and calls the zombie status widget while its
+assignment is missing. It also checks timed craft takeover after a disconnect
+and a full-party rejoin and rest on the direct IP transport.
+
 ### Quest turn-in prices
 
 ```powershell
@@ -158,13 +191,21 @@ then confirms shutdown. It restarts the server and joins with the local game's
 .\tests\Verify-Reliability.ps1 -PlayerCount 2 -EverydayViewsOnly
 .\tests\Verify-Reliability.ps1 -PlayerCount 2 -EverydayViewsOnly -AnimationDelayMs 110
 .\tests\Verify-Reliability.ps1 -PlayerCount 3 -EverydayViewsOnly -AnimationDelayMs 110
+.\tests\Verify-Reliability.ps1 -PlayerCount 2 -ZombieCarryOnly -AnimationDelayMs 110
+.\tests\Verify-Reliability.ps1 -PlayerCount 2 -ZombieMotionOnly -AnimationDelayMs 110
+.\tests\Verify-Reliability.ps1 -PlayerCount 2 -RemoteArmsOnly
 ```
 
 The rendered tests compare both game views, then check native animation state,
 held item IDs, and shared work. The two-player case interrupts a fishing cast by
 changing rooms, checks that the window and controls clear on the actor and the
 pose clears on both copies, then starts another cast. The three-player case checks
-guest-to-guest crafting and appearance and a rejoin during a carry.
+guest-to-guest crafting and appearance and a rejoin during a carry. The zombie
+case compares the rendered mesh and palette when each player picks up the same
+worker, then checks that placement clears the carry pose on both screens.
+The zombie motion case starts a native path and checks that both copies play the
+walk clip at the same pace and facing, then switch from walking to idle and working.
+The guest rejoins while the worker is still working and sees the current pose.
 
 ### Personal cutscene preferences
 

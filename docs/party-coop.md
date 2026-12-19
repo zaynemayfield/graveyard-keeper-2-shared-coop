@@ -17,6 +17,9 @@ their inventory, equipment, and appearance across sessions.
   rule that starts rest when they go to sleep.
 - **Combat.** The host runs the enemies and shared battle outcome. A
   knocked-out player waits for the result while other players can keep fighting.
+  Choose your zombie squads in the battle planner. Paid mercenaries take one
+  squad slot. The host also deploys them if a battle with a defence requirement
+  reaches the arena with an empty roster.
 - **Trading.** A vendor serves one player at a time. Different vendors can be
   open at the same time.
 
@@ -40,8 +43,12 @@ session.
 
 - **Pause → Co-op → World → Give items** opens the player picker. Choose a
   connected player, search for an item, and enter the quantity. The mod delivers
-  the grant directly to that backpack and reports whether it fit. The catalog
-  includes ordinary items and equipment plus the Inquisitor’s Medallion.
+  the grant directly to that backpack and reports whether it fit. Each piece of
+  non-stackable equipment uses its own slot. Search by name,
+  item ID, or quality, such as `skull silver`. The picker and quantity screen
+  show star levels and the red and white counts that distinguish skull variants.
+  **Back** returns to the previous step and the search stays when you reopen the picker.
+  The catalog includes ordinary items and equipment plus the Inquisitor’s Medallion.
   Choose the medallion to restore one copy to a player who is missing it,
   including yourself. New tutorial-skip games include the medallion in the
   starter kit for the host and guests.

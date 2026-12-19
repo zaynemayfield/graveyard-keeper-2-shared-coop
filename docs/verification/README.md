@@ -1,4 +1,19 @@
-# Verification for 0.66.126
+# Multiplayer verification
+
+## 0.66.189 release checks
+
+The zombie progression tests used private game copies on one Windows PC. The regular session had a host and a guest. The dedicated session had a headless host and two guests.
+
+| Check | Result |
+| --- | --- |
+| Grant points through the menu | The open zombie window and all peers showed 500 red, 600 green and 700 blue points. |
+| Request the same talent twice | The worker gained one talent and paid its cost once. |
+| Pick up and place the worker, save, restart and rejoin | The balance and talent stayed with that zombie on each copy. |
+| Check access | Ordinary guests could not grant points. The server rejected a save-only operator's request and accepted it with the grant permission enabled. |
+
+[Run the progression checks](../testing.md#zombie-points-and-talents)
+
+## Gameplay catalog through 0.66.126
 
 The catalog audit covers game 1.012.7. The checked entries combine native actions in private game copies, prepared fixtures, and checkpoints. The public files record the results and their scope. Raw logs and saves stay with the test environment.
 
@@ -25,7 +40,7 @@ Three originally placed barricades moved from reference to pass. A host and gues
 
 ## Remaining release verification
 
-- Run a separate-PC check of the packaged 0.66.126 build.
+- Repeat the packaged 0.66.189 tests across separate physical PCs.
 - Measure longer play and reconnects with three or more physical PCs. Earlier eight-player checks used headless processes and rendered tests used up to three local copies.
 - Check Steam invitations and a world copy across separate accounts over the internet. The documented automated Steam case used one account.
 

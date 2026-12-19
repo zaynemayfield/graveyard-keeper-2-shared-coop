@@ -51,8 +51,10 @@ The owner can pin individual options and item stack limits in the `[World]` entr
   **Item stack limits** has a searchable, scrollable catalog with 20 items per
   page. Choose a **Stack multiplier** from **2×** through **10×**, then choose
   **Apply to all**. This replaces editable limits with a multiple of each item's
-  game default, including items outside the current search. Overrides cap at
-  9,999. Items pinned in the server config keep their configured limits.
+  game default. To give every editable item the same limit, enter a **Fixed stack
+  limit** from 1 to 9,999 and choose **Apply amount to all**. Both actions include
+  items outside the current search. Overrides cap at 9,999. Items pinned in the
+  server config keep their configured limits.
   Use **<** and **>** to change pages. Select a stackable item to open its
   editor underneath, then select it again to collapse it. **Apply** saves a limit
   from 1 to 9,999 and **Default** restores the native limit. Equipment,
@@ -77,7 +79,7 @@ these values in the `[World]` section.
 | --- | --- |
 | **Help with active work** | Each keeper working an ordinary manual craft adds their own tool ticks and spends their own energy. Two keepers with equal tools and mastery can put about twice as much work into the same batch per work cycle. |
 | **Town orders for the crew** | Open **Pause → Co-op → Crew** to start a repeatable town order. The required quantities use the party size at acceptance. Each keeper can deliver some goods from their bag. A completed order grants town happiness once and the next opens on a new day. |
-| **Shop stock per extra player** | Choose 25%, 50%, 75%, or 100%. Enter 0 or choose **Default (Off)** in the editor to turn scaling off. Eligible seeds, bait, and staples have a higher target at a vendor's normal bank restock. Vendors still buy stock with their own funds. |
+| **Shop stock and cash per guest** | Choose 25%, 50%, 75%, or 100%. Enter 0 or choose **Default (Off)** to turn scaling off. Eligible seeds, bait, and staples have a higher stock target. Each vendor receives the same percentage of extra daily income per guest after the bank restocks the shop. |
 | **Battle difficulty by participants** | Guests can join or stay behind for later Sewer Arena rounds. Every keeper after the first adds 25% enemy health. The count is fixed when the waves start. |
 | **Extra morgue deliveries** | A normal Donkey visit after the opening quest can bring one more body per extra player, up to the room's available capacity. |
 | **Meals for the crew** | At the keeper's home or a battle camp, open **Crew** to serve bread from your bag. Each keeper can take one serving per day at that site for 25% of their maximum energy. |

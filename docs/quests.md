@@ -30,6 +30,9 @@ Quest progress is shared: one player doing the work advances the story for every
   This also repairs a previously saved journal with the unused entry still active.
 - Returning the Old God's eye also updates his persistent appearance for players who skip
   the conversation and for co-op saves that already recorded the hand-in.
+- Jeffry's pottery trade unlocks a personal basic fishing rod for each player. Players who
+  already have a rod keep it. A full backpack delays delivery until there is room, and players
+  who join a world with the quest already completed can receive their reward too.
 - The [join snapshot](joining.md) replays the transitions made since the host's session began.
 - Story scenes that a transition starts play only for the player who caused them; the others
   are asked whether to watch ([story scenes](scenes.md)).
@@ -54,6 +57,9 @@ The [completion notes](quest-checklist.md#compatibility-objectives-in-10127) doc
 the replacement milestones and two-player retests for game version 1.012.7.
 
 Regression runs `knowledge`, `mix`.
+
+`tests/Verify-Reliability.ps1 -PlayerCount 2 -FishingRodOnly` checks the pottery hand-in,
+personal rod delivery, a full backpack, and returning and new guest profiles.
 
 ## Quest turn-in scaling audit
 

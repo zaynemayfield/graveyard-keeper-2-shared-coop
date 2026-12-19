@@ -4,7 +4,7 @@ Players connect, the host checks that both run the same wire format, everyone le
 others' names, and the joiners' clocks follow the host's. When a session ends, every part of the
 mod is reset in one place.
 
-The development build is **0.66.155**, protocol **106**, for game **1.012.7**.
+Shared Co-op **0.66.189** uses protocol **116** for game **1.012.7**.
 The server uses the same direct-IP handshake and save-copy join. It tells guests to
 exclude its internal player record from the visible party. [Server setup](headless-server.md)
 

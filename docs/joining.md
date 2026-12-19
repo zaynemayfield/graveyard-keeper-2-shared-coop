@@ -19,6 +19,8 @@ saves by day and date. Continue Hosted Game opens the last successfully hosted s
 `CoopMenu` validates the LAN port before launching. The startup driver attaches hosting
 when the world is ready. It announces successful startup or shows a persistent error
 in `CoopStatus` and the HUD if the native host call fails.
+Direct IP uses at least 4,096 UDP packet slots on both sides so the transport
+can handle bursts of updates during joins and shared rest.
 Before opening the listener, `CoopSaveBootstrap.EnsureHostSave` checks that the
 loaded slot has both its `.dat` and `.info` files. If either is absent, it calls
 the game's synchronous `SaveSystem.Save` and verifies its success callback and

@@ -10,8 +10,13 @@ money follows the host's [shared resource pool setting](knowledge.md#action-gems
   Players can trade at different shops simultaneously.
 - A successful native deal sends the committed shop state to the host, which keeps the
   warehouse orders and sends the resulting state to the party.
+- Existing saves restore the game's ability to expand a vendor's stock when it buys a new
+  item. The vendor still needs enough cash and a valid deal.
 - Closing the window cancels any unpaid basket before releasing the reservation. A disconnect
   also releases the reservation. The host applies any deferred daily restocks on release.
+- **Shop stock and cash per guest** raises eligible stock targets and pays extra income
+  after restocking. At 100%, each guest adds one normal day's income. Players can spend
+  that purse through normal trades until the next daily restock.
 - Either player can select an order on the warehouse board. The host checks the order and
   slot, and runs the game's normal order fulfillment when an order is selected or a guest
   stocks a pallet. Everyone sees the same slot and remaining items.
@@ -37,6 +42,14 @@ money follows the host's [shared resource pool setting](knowledge.md#action-gems
 The `vendor` regression tests the last item with either player buying. It also covers
 different shops staying available and canceled baskets returning their stock.
 [Verification summary](verification/README.md).
+
+`tests/Verify-Reliability.ps1 -PlayerCount 2 -ShopIncomeOnly` checks Herm's daily
+income with scaling off and on, a restock deferred until the shop closes, and a
+guest sale using the replenished cash.
+
+The vendor capacity regression uses a disposable copy of the affected save. The host
+sells a burial certificate to Januarius and the guest sells 50 wheat to Herm. Both copies
+check the stock, payment, and cash after the sale.
 
 In the physical two-PC campaign, the host crafted the iron crate and the guest carried it to the
 warehouse pallet. the guest then picked the iron order on the original board, and both PCs saw the

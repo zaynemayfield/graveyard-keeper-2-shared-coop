@@ -18,21 +18,23 @@ namespace GK2Coop
     {
         internal const string RequestMessage = "GK2Coop.OperatorRequest.v3";
         internal const string StateMessage = "GK2Coop.OperatorState.v5";
-        private enum Action { Authenticate, Pair, Save, Setting, Stack, Kick, Stop, GiveItems, ContinueScene, RecoverGate, RegroupParty, RecoverQuest, AssignStoryLeader, CheckMarkers, StackMultiplier }
+        private enum Action { Authenticate, Pair, Save, Setting, Stack, Kick, Stop, GiveItems, ContinueScene, RecoverGate, RegroupParty, RecoverQuest, AssignStoryLeader, CheckMarkers, StackMultiplier, StackAmount, GrantZombiePoints }
         private enum Result { Challenge, Accepted, Denied, Revoked, SaveQueued, Saved, AccessChanged, StopQueued,
             ItemsDelivered, ItemsFull, ItemsPartial, ItemsStored, SceneAdvanced, ChoiceRequired, SceneUnavailable,
             GateRecovered, GateUnavailable, RegroupSent, LandingUnavailable, QuestAdvanced, QuestChanged,
-            QuestNeedsObjective, QuestNeedsMorgue, QuestBusy, MarkerCheckSent, MarkerCheckUnavailable, ItemsAlreadyOwned }
+            QuestNeedsObjective, QuestNeedsMorgue, QuestBusy, MarkerCheckSent, MarkerCheckUnavailable, ItemsAlreadyOwned,
+            ItemsPlaced, ItemsPartlyPlaced, ItemsNotPlaced }
         [Flags]
         internal enum Permission : byte
         {
             None = 0, Save = 1, WorldSettings = 2, ManagePlayers = 4, StopServer = 8, GiveItems = 16,
-            StoryRecovery = 32,
-            Standard = Save | WorldSettings | ManagePlayers, All = Standard | StopServer | GiveItems | StoryRecovery
+            StoryRecovery = 32, GrantZombiePoints = 64,
+            Standard = Save | WorldSettings | ManagePlayers, All = Standard | StopServer | GiveItems | StoryRecovery | GrantZombiePoints
         }
         internal enum RequestStatus { Ready, Sending, Queued, Declined, TimedOut }
         private const int MaxOperators = 32;
         private const int MaxPinnedItems = 1024;
+        private const int MaxNearbyItems = 16;
 
         private sealed class Operator
         {
@@ -66,6 +68,7 @@ namespace GK2Coop
         private static bool pairingDeclined, saveDeclined, saveQueued, stopDeclined, stopQueued;
         private static Result? itemGrantResult, storyResult;
         private static Result? markerResult;
+        private static Result? zombieGrantResult;
         private static bool hostGrantPending;
         internal static bool Available => remoteNonce != null;
         internal static Permission Access { get; private set; }
@@ -77,8 +80,32 @@ namespace GK2Coop
         internal static bool CanUseHostTools => NetworkManager.Singleton is { IsHost: true, IsListening: true } &&
             !CoopDedicatedHost.Enabled && MainGame.Instance?.gameState == MainGame.GameState.InGame;
         internal static bool CanGiveItems => CanUseHostTools || HasAccess(Access, Permission.GiveItems);
+        internal static bool CanGrantZombiePoints => CoopZombieProgress.Available &&
+            (CanUseHostTools || HasAccess(Access, Permission.GrantZombiePoints));
         internal static bool CanRecoverStory => CanUseHostTools || HasAccess(Access, Permission.StoryRecovery);
         internal static bool RequestInFlight => pendingKey != null && Time.unscaledTime < pendingUntil;
+        internal static void ClearZombieGrantFeedback() => zombieGrantResult = null;
+        internal static string ZombieGrantFeedback
+        {
+            get
+            {
+                if (pendingAction == Action.GrantZombiePoints && pendingKey != null)
+                    return RequestInFlight ? L.T("Waiting for the server…") : L.T("The server did not answer. Check the world before trying again.");
+                if (zombieGrantResult == Result.Accepted) return L.T("Zombie points granted.");
+                return zombieGrantResult == Result.Denied ? L.T("Could not grant zombie points.") : null;
+            }
+        }
+
+        internal static bool GrantZombiePoints(string id, int red, int green, int blue)
+        {
+            if (!CanGrantZombiePoints || RequestInFlight || !CoopZombieProgress.CanGrant(CoopZombieProgress.Find(id), red, green, blue))
+                return false;
+            zombieGrantResult = null;
+            if (!CanUseHostTools) return Send(Action.GrantZombiePoints, clientKey, option: red, amount: green, target: (ulong)blue, item: id);
+            bool granted = CoopZombieProgress.Grant(id, red, green, blue);
+            zombieGrantResult = granted ? Result.Accepted : Result.Denied;
+            return granted;
+        }
         internal static bool ItemGrantBusy => hostGrantPending || RequestInFlight;
         internal static string MarkerFeedback
         {
@@ -102,8 +129,8 @@ namespace GK2Coop
             {
                 if (hostGrantPending) return L.T("Waiting for the player’s inventory…");
                 if (pendingAction == Action.GiveItems && pendingKey != null)
-                    return RequestInFlight ? L.T("Waiting for the player’s inventory…") :
-                        L.T("Delivery is unconfirmed. Check the player’s inventory before sending again.");
+                    return RequestInFlight ? L.T("Waiting for the server…") :
+                        L.T("Delivery is unconfirmed. Check with the player before sending again.");
                 switch (itemGrantResult)
                 {
                     case Result.ItemsDelivered: return L.T("Items delivered to the player’s backpack.");
@@ -111,6 +138,9 @@ namespace GK2Coop
                     case Result.ItemsPartial: return L.T("Only some items fit. Check the player’s backpack.");
                     case Result.ItemsStored: return L.T("The items were saved for the player’s next join.");
                     case Result.ItemsAlreadyOwned: return L.T("The player already has the Inquisitor’s Medallion.");
+                    case Result.ItemsPlaced: return L.T("Items placed beside the player.");
+                    case Result.ItemsPartlyPlaced: return L.T("Only some items were placed beside the player.");
+                    case Result.ItemsNotPlaced: return L.T("Could not place items beside the player.");
                     case Result.Denied: return L.T("Could not give items. Check that the player is connected and ready.");
                     default: return null;
                 }
@@ -295,7 +325,7 @@ namespace GK2Coop
             sequence = pendingSequence = 0;
             pinnedMask = 0;
             pairingDeclined = saveDeclined = saveQueued = stopDeclined = stopQueued = false;
-            itemGrantResult = storyResult = markerResult = null;
+            itemGrantResult = storyResult = markerResult = zombieGrantResult = null;
             hostGrantPending = false;
             Access = Permission.None;
         }
@@ -383,24 +413,29 @@ namespace GK2Coop
         internal static bool IsGrantable(ItemDef item) => item != null && !string.IsNullOrEmpty(item.id) &&
             !item.id.StartsWith("test_", StringComparison.OrdinalIgnoreCase) &&
             Encoding.UTF8.GetByteCount(item.id) <= FixedString128Bytes.UTF8MaxLengthInBytes &&
-            item.stackCount > 0 && !item.isBag && !item.isLinkedToWgo && item.itemSize != ItemSize.Big &&
-            (item.id == CoopTutorialGear.MedallionId || !item.isQuestItem && !item.CanNotBeDestroyed);
+            !item.isBag && !item.isLinkedToWgo &&
+            (DropsNearby(item) ? !item.isFuel && !item.isTechPoint && item.itemGroupIds?.Contains("body") != true : item.stackCount > 0) &&
+            (item.id == CoopTutorialGear.MedallionId || item.id == "dynamite" || !item.isQuestItem && !item.CanNotBeDestroyed);
 
-        internal static int MaxGrantQuantity(string item) => item == CoopTutorialGear.MedallionId ? 1 : CoopInventoryRules.MaxStack;
+        internal static bool DropsNearby(ItemDef item) => item?.itemSize == ItemSize.Big;
+
+        internal static int MaxGrantQuantity(ItemDef item) => item?.id == CoopTutorialGear.MedallionId ? 1 :
+            DropsNearby(item) ? MaxNearbyItems : CoopInventoryRules.MaxStack;
 
         internal static bool GiveItems(ulong target, string item, int quantity)
         {
-            if (!CanGiveItems || ItemGrantBusy || quantity < 1 || quantity > MaxGrantQuantity(item) ||
-                !CoopSession.PlayingIds.Contains(target) || !IsGrantable(GameBalance.Me?.GetDataOrNull<ItemDef>(item))) return false;
+            if (!CanGiveItems || ItemGrantBusy || !CoopSession.PlayingIds.Contains(target)) return false;
+            var definition = GameBalance.Me?.GetDataOrNull<ItemDef>(item);
+            if (!IsGrantable(definition) || quantity < 1 || quantity > MaxGrantQuantity(definition)) return false;
             if (!CanUseHostTools) return Send(Action.GiveItems, clientKey, amount: quantity, target: target, item: item);
             hostGrantPending = true;
             itemGrantResult = null;
             try
             {
-                CoopTransfers.GrantItems(target, new Item(item, quantity), outcome =>
+                DeliverItems(target, definition, quantity, outcome =>
                 {
                     hostGrantPending = false;
-                    itemGrantResult = ItemResult(outcome);
+                    itemGrantResult = outcome;
                     Plugin.Instance.LogSource.LogInfo("The host requested " + quantity + " " + item + " for player " + target + ". Delivery result: " + outcome + ".");
                 });
             }
@@ -418,6 +453,8 @@ namespace GK2Coop
             CanEdit(item) && Send(Action.Stack, clientKey, amount: value, item: item);
         internal static bool SetStackMultiplier(int multiplier) =>
             CanEditWorld && Send(Action.StackMultiplier, clientKey, amount: multiplier);
+        internal static bool SetAllStacks(int amount) =>
+            CanEditWorld && Send(Action.StackAmount, clientKey, amount: amount);
 
         private static bool Send(Action action, byte[] key, int option = 0, int amount = 0, ulong target = 0, string item = "")
         {
@@ -535,9 +572,10 @@ namespace GK2Coop
         private static void GiveItemsToPlayer(NetworkManager net, ulong sender, Peer peer, string id, int current,
             ulong target, string item, int quantity, byte[] key)
         {
+            var definition = GameBalance.Me?.GetDataOrNull<ItemDef>(item);
             if (!HasAccess(operators[id].Access, Permission.GiveItems) || !CoopSession.IsKnownGuest(target) ||
-                !net.ConnectedClientsIds.Contains(target) || quantity < 1 || quantity > MaxGrantQuantity(item) ||
-                !IsGrantable(GameBalance.Me?.GetDataOrNull<ItemDef>(item)))
+                !net.ConnectedClientsIds.Contains(target) || !IsGrantable(definition) ||
+                quantity < 1 || quantity > MaxGrantQuantity(definition))
             {
                 SendResult(sender, peer, Result.Denied, current, key);
                 return;
@@ -545,13 +583,53 @@ namespace GK2Coop
 
             string actor = Actor(sender, id);
             string recipient = SafeName(target);
-            CoopTransfers.GrantItems(target, new Item(item, quantity), outcome =>
+            DeliverItems(target, definition, quantity, outcome =>
             {
                 log.LogInfo(actor + " requested " + quantity + " " + item + " for guest " + target +
                     " (" + recipient + "). Delivery result: " + outcome + ".");
                 if (net.ConnectedClientsIds.Contains(sender) && peer.OperatorId == id)
-                    SendResult(sender, peer, ItemResult(outcome), current, key);
+                    SendResult(sender, peer, outcome, current, key);
             });
+        }
+
+        private static void DeliverItems(ulong target, ItemDef item, int quantity, Action<Result> complete)
+        {
+            if (DropsNearby(item))
+                complete(PlaceItemsNearby(target, item.id, quantity));
+            else
+                CoopTransfers.GrantItems(target, new Item(item.id, quantity), outcome => complete(ItemResult(outcome)));
+        }
+
+        private static Result PlaceItemsNearby(ulong target, string id, int quantity)
+        {
+            if (!CoopDropSync.Enabled || !CoopSceneSync.TryGetLocation(target, out string sceneId, out Vector3 position) ||
+                !(position.sqrMagnitude <= 1e12f)) return Result.ItemsNotPlaced;
+            var scene = MainGame.WorldData?.GetGameSceneDataById(sceneId);
+            var drops = MainGame.Instance?.dropSystem;
+            if (scene == null || drops == null) return Result.ItemsNotPlaced;
+
+            int placed = 0;
+            Item item = null;
+            try
+            {
+                const int perRing = 8;
+                for (int i = 0; i < quantity; i++)
+                {
+                    float angle = (i % perRing) * (2f * Mathf.PI / perRing);
+                    float radius = 0.85f + 0.5f * (i / perRing);
+                    Vector3 point = position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+                    item = new Item(id, 1);
+                    if (drops.DropItem(item, sceneId, point)) placed++;
+                    item = null;
+                }
+            }
+            catch (Exception ex)
+            {
+                // The native drop can already be registered when a view callback fails.
+                if (item != null && scene.droppedItems.Concat(scene.queuedDrops).Any(drop => ReferenceEquals(drop?.Item, item))) placed++;
+                log.LogWarning("Could not place every granted item: " + Plugin.Unwrap(ex).Message);
+            }
+            return placed == quantity ? Result.ItemsPlaced : placed == 0 ? Result.ItemsNotPlaced : Result.ItemsPartlyPlaced;
         }
 
         private static Result ItemResult(CoopTransfers.ItemGrantResult outcome) => outcome switch
@@ -608,10 +686,12 @@ namespace GK2Coop
                 case Action.Save: required = Permission.Save; break;
                 case Action.Setting:
                 case Action.Stack:
+                case Action.StackAmount:
                 case Action.StackMultiplier: required = Permission.WorldSettings; break;
                 case Action.Kick:
                 case Action.AssignStoryLeader: required = Permission.ManagePlayers; break;
                 case Action.Stop: required = Permission.StopServer; break;
+                case Action.GrantZombiePoints: required = Permission.GrantZombiePoints; break;
                 case Action.ContinueScene:
                 case Action.RecoverGate:
                 case Action.CheckMarkers:
@@ -622,6 +702,11 @@ namespace GK2Coop
             string actor = Actor(sender, id);
             switch (action)
             {
+                case Action.GrantZombiePoints:
+                    if (target > CoopZombieProgress.MaxGrant || !CoopZombieProgress.Grant(item, option, amount, (int)target))
+                        return Result.Denied;
+                    log.LogInfo(actor + " granted zombie points to " + item + ".");
+                    return Result.Accepted;
                 case Action.ContinueScene:
                     var advance = CoopSceneShare.ContinueServerScene();
                     if (advance == CoopSceneShare.OperatorSceneAdvance.ChoiceRequired) return Result.ChoiceRequired;
@@ -669,6 +754,10 @@ namespace GK2Coop
                 case Action.StackMultiplier:
                     if (!CoopInventoryRules.SetStackMultiplier(amount, lobby: false)) return Result.Denied;
                     log.LogInfo(actor + " applied a " + amount + "x multiplier to editable stack limits.");
+                    return Result.Accepted;
+                case Action.StackAmount:
+                    if (!CoopInventoryRules.SetAllStacks(amount, lobby: false)) return Result.Denied;
+                    log.LogInfo(actor + " set editable stack limits to " + amount + ".");
                     return Result.Accepted;
                 case Action.Kick:
                     if (target == sender || target == NetworkManager.ServerClientId || !CoopSession.IsKnownGuest(target) ||
@@ -736,7 +825,7 @@ namespace GK2Coop
                     if (ValidAccess(access) && ValidResponse(clientKey, result, current, access, proof.ToString()))
                     {
                         Access = access;
-                        storyResult = markerResult = null;
+                        storyResult = markerResult = zombieGrantResult = null;
                     }
                     return;
                 }
@@ -771,7 +860,13 @@ namespace GK2Coop
                 {
                     itemGrantResult = result;
                     if (!CoopPauseEntry.ShowingServerAdministration)
-                        CoopStatus.Announce(ItemGrantFeedback, result == Result.Denied || result == Result.ItemsFull);
+                        CoopStatus.Announce(ItemGrantFeedback, result == Result.Denied || result == Result.ItemsFull ||
+                            result == Result.ItemsNotPlaced || result == Result.ItemsPartlyPlaced);
+                }
+                else if (pendingAction == Action.GrantZombiePoints)
+                {
+                    zombieGrantResult = result;
+                    if (!CoopPauseEntry.ShowingServerAdministration) CoopStatus.Announce(ZombieGrantFeedback, result != Result.Accepted);
                 }
                 else if (pendingAction >= Action.ContinueScene && pendingAction <= Action.RecoverQuest)
                 {
